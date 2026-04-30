@@ -1,0 +1,550 @@
+package bootstrap
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultModel         = "llama3.2:3b"
+	ollamaEndpoint       = "http://127.0.0.1:11434"
+	manualInstallURLMac  = "https://ollama.com/download/mac"
+	testPrompt           = "Write one short sentence about a productive coding day."
+	defaultHTTPTimeout   = 12 * time.Second
+	defaultStartupWait   = 20 * time.Second
+	startupGracePeriod   = 3 * time.Second
+	defaultPollingTicker = 750 * time.Millisecond
+	testRetryAttempts    = 3
+	testRetryDelay       = 1500 * time.Millisecond
+)
+
+type SetupStep string
+
+const (
+	StepCheckingLocalAI SetupStep = "Checking local AI"
+	StepInstalling      SetupStep = "Installing Ollama if needed"
+	StepStarting        SetupStep = "Starting Ollama"
+	StepDownloading     SetupStep = "Downloading lightweight model"
+	StepTesting         SetupStep = "Testing story generation"
+	StepReady           SetupStep = "Ready to write your Katha"
+)
+
+type SetupStatus struct {
+	Installed         bool     `json:"installed"`
+	Running           bool     `json:"running"`
+	ModelAvailable    bool     `json:"modelAvailable"`
+	TestPassed        bool     `json:"testPassed"`
+	TestPreview       string   `json:"testPreview"`
+	CurrentStep       string   `json:"currentStep"`
+	ErrorMessage      string   `json:"errorMessage"`
+	ActionableMessage string   `json:"actionableMessage"`
+	Details           string   `json:"details"`
+	ErrorCode         string   `json:"errorCode"`
+	ProgressMessage   string   `json:"progressMessage"`
+	SuggestedActions  []string `json:"suggestedActions"`
+	CanOpenOllama     bool     `json:"canOpenOllama"`
+}
+
+type OllamaBootstrapper interface {
+	CheckStatus(ctx context.Context, modelName string) SetupStatus
+	Bootstrap(ctx context.Context, modelName string) SetupStatus
+	RunModelTest(ctx context.Context, modelName string) SetupStatus
+	IsInstalled(ctx context.Context) bool
+	IsRunning(ctx context.Context) bool
+	Start(ctx context.Context) error
+	EnsureModel(ctx context.Context, modelName string) error
+	TestModel(ctx context.Context, modelName string) error
+}
+
+type DefaultOllamaBootstrapper struct {
+	httpClient *http.Client
+}
+
+func NewOllamaBootstrapper() *DefaultOllamaBootstrapper {
+	return &DefaultOllamaBootstrapper{
+		httpClient: &http.Client{Timeout: defaultHTTPTimeout},
+	}
+}
+
+func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName string) SetupStatus {
+	model := resolveModel(modelName)
+	status := SetupStatus{
+		CurrentStep:     string(StepCheckingLocalAI),
+		ProgressMessage: "Looking for Ollama...",
+		CanOpenOllama:   runtime.GOOS == "darwin",
+	}
+	status.Installed = b.IsInstalled(ctx)
+	if !status.Installed {
+		status.ActionableMessage = "I couldn't find Ollama on this machine yet."
+		status.SuggestedActions = []string{
+			"Click Set up local AI to install it automatically.",
+			"If install does not start, install Ollama manually and retry.",
+		}
+		return status
+	}
+	status.ProgressMessage = "Checking your local writer..."
+	status.Running = b.IsRunning(ctx)
+	if !status.Running {
+		status.ErrorCode = string(ErrCodeNotRunning)
+		status.ActionableMessage = "Ollama isn't running yet. Let's try starting it again."
+		status.SuggestedActions = []string{
+			"Click Check Again to rerun the full readiness check.",
+			"Open Ollama manually, then click Retry.",
+			"Restart the app if needed.",
+		}
+		return status
+	}
+	status.ProgressMessage = "Warming up your storytelling engine..."
+	status.ModelAvailable = b.isModelAvailable(ctx, model)
+	if !status.ModelAvailable {
+		status.ErrorCode = string(ErrCodeModelNotFound)
+		status.ActionableMessage = "The storytelling model isn't ready yet. I'll download it now."
+		status.SuggestedActions = []string{
+			"Click Set up local AI to download the default model.",
+			"Keep this app open while the download finishes.",
+		}
+		return status
+	}
+	if err := b.TestModel(ctx, model); err != nil {
+		friendly, action, code, suggestions := friendlyError(err)
+		status.ErrorMessage = friendly
+		status.ActionableMessage = action
+		status.Details = err.Error()
+		status.ErrorCode = string(code)
+		status.SuggestedActions = suggestions
+		return status
+	}
+	status.TestPassed = true
+	preview, _ := b.testModelPreview(ctx, model)
+	status.TestPreview = preview
+	status.CurrentStep = string(StepReady)
+	status.ProgressMessage = "Almost ready to tell your story..."
+	return status
+}
+
+func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName string) SetupStatus {
+	model := resolveModel(modelName)
+	status := SetupStatus{
+		CurrentStep:     string(StepCheckingLocalAI),
+		ProgressMessage: "Looking for Ollama...",
+		CanOpenOllama:   runtime.GOOS == "darwin",
+	}
+	status.Installed = b.IsInstalled(ctx)
+	if !status.Installed {
+		status.CurrentStep = string(StepInstalling)
+		status.ProgressMessage = "Preparing local AI setup..."
+		if err := b.installOllama(ctx); err != nil {
+			return withError(status, err)
+		}
+		status.Installed = b.IsInstalled(ctx)
+		if !status.Installed {
+			return withError(status, errors.New("ollama installation was attempted but Ollama is still unavailable"))
+		}
+	}
+
+	status.CurrentStep = string(StepStarting)
+	status.ProgressMessage = "Starting your local writer..."
+	if !b.IsRunning(ctx) {
+		if err := b.Start(ctx); err != nil {
+			return withError(status, err)
+		}
+	}
+	time.Sleep(startupGracePeriod)
+	status.ProgressMessage = "Waiting for it to respond..."
+	status.Running = b.IsRunning(ctx)
+	if !status.Running {
+		startErr := b.Start(ctx)
+		if startErr != nil {
+			return withError(status, startErr)
+		}
+		time.Sleep(startupGracePeriod)
+		status.Running = b.IsRunning(ctx)
+		if !status.Running {
+			return withError(status, newBootstrapError(ErrCodeNotReachable, errors.New("ollama did not become reachable after retrying startup")))
+		}
+	}
+
+	status.CurrentStep = string(StepDownloading)
+	status.ProgressMessage = "Downloading the storytelling model..."
+	if err := b.EnsureModel(ctx, model); err != nil {
+		return withError(status, err)
+	}
+	status.ModelAvailable = true
+
+	status.CurrentStep = string(StepTesting)
+	status.ProgressMessage = "Testing a short Katha..."
+	if err := b.TestModel(ctx, model); err != nil {
+		return withError(status, err)
+	}
+	status.TestPassed = true
+	preview, _ := b.testModelPreview(ctx, model)
+	status.TestPreview = preview
+	status.CurrentStep = string(StepReady)
+	status.ActionableMessage = "Ready. Your work can now be told as a story."
+	status.ProgressMessage = "Almost ready to tell your story..."
+	return status
+}
+
+func (b *DefaultOllamaBootstrapper) RunModelTest(ctx context.Context, modelName string) SetupStatus {
+	model := resolveModel(modelName)
+	status := SetupStatus{
+		CurrentStep:     string(StepTesting),
+		ProgressMessage: "Testing a short Katha...",
+		CanOpenOllama:   runtime.GOOS == "darwin",
+	}
+	status.Installed = b.IsInstalled(ctx)
+	if !status.Installed {
+		status.ErrorCode = string(ErrCodeUnknown)
+		status.ActionableMessage = "I couldn't find Ollama on this machine yet."
+		status.SuggestedActions = []string{
+			"Run full setup to install Ollama.",
+		}
+		return status
+	}
+	status.Running = b.IsRunning(ctx)
+	if !status.Running {
+		status.ErrorCode = string(ErrCodeNotRunning)
+		status.ActionableMessage = "Ollama isn't running yet. Please start it, then test again."
+		status.SuggestedActions = []string{
+			"Open Ollama manually, then click Test again.",
+		}
+		return status
+	}
+	status.ModelAvailable = b.isModelAvailable(ctx, model)
+	if !status.ModelAvailable {
+		status.ErrorCode = string(ErrCodeModelNotFound)
+		status.ActionableMessage = "The storytelling model isn't ready yet. Run setup to download it."
+		status.SuggestedActions = []string{
+			"Run full setup to download the model.",
+		}
+		return status
+	}
+	preview, err := b.testModelPreview(ctx, model)
+	if err != nil {
+		return withError(status, err)
+	}
+	status.TestPassed = true
+	status.TestPreview = preview
+	status.CurrentStep = string(StepReady)
+	status.ProgressMessage = "Story test complete."
+	status.ActionableMessage = "Ready. Your work can now be told as a story."
+	return status
+}
+
+func (b *DefaultOllamaBootstrapper) IsInstalled(ctx context.Context) bool {
+	cmd := exec.CommandContext(ctx, "ollama", "--version")
+	return cmd.Run() == nil
+}
+
+func (b *DefaultOllamaBootstrapper) IsRunning(ctx context.Context) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ollamaEndpoint+"/api/tags", nil)
+	if err != nil {
+		return false
+	}
+	res, err := b.httpClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	return res.StatusCode >= 200 && res.StatusCode < 300
+}
+
+func (b *DefaultOllamaBootstrapper) Start(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "ollama", "serve")
+	if err := cmd.Start(); err != nil {
+		return newBootstrapError(ErrCodeStartFailed, fmt.Errorf("unable to start Ollama: %w", err))
+	}
+	if err := waitForRunning(ctx, b, defaultStartupWait); err != nil {
+		return newBootstrapError(ErrCodeTimeout, fmt.Errorf("ollama server fails to start: %w", err))
+	}
+	return nil
+}
+
+func (b *DefaultOllamaBootstrapper) EnsureModel(ctx context.Context, modelName string) error {
+	model := resolveModel(modelName)
+	if b.isModelAvailable(ctx, model) {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, "ollama", "pull", model)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return newBootstrapError(ErrCodeModelPullFailed, fmt.Errorf("failed to pull model %s: %w (%s)", model, err, strings.TrimSpace(string(output))))
+	}
+	return nil
+}
+
+func (b *DefaultOllamaBootstrapper) TestModel(ctx context.Context, modelName string) error {
+	var lastErr error
+	for attempt := 1; attempt <= testRetryAttempts; attempt++ {
+		if attempt > 1 {
+			select {
+			case <-ctx.Done():
+				return newBootstrapError(ErrCodeTimeout, ctx.Err())
+			case <-time.After(testRetryDelay):
+			}
+		}
+		err := b.testModelOnce(ctx, modelName)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !isRetryableTestError(err) {
+			return err
+		}
+	}
+	if lastErr != nil {
+		return newBootstrapError(ErrCodeTestRetriesExhausted, fmt.Errorf("model test failed after retries: %w", lastErr))
+	}
+	return newBootstrapError(ErrCodeUnknown, errors.New("model test failed"))
+}
+
+func (b *DefaultOllamaBootstrapper) testModelOnce(ctx context.Context, modelName string) error {
+	_, err := b.testModelPreview(ctx, modelName)
+	return err
+}
+
+func (b *DefaultOllamaBootstrapper) testModelPreview(ctx context.Context, modelName string) (string, error) {
+	payload := map[string]any{
+		"model":  resolveModel(modelName),
+		"stream": false,
+		"prompt": testPrompt,
+	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollamaEndpoint+"/api/generate", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := b.httpClient.Do(req)
+	if err != nil {
+		return "", classifyHTTPErr(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		responseBody, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+		bodyText := strings.TrimSpace(string(responseBody))
+		if strings.Contains(strings.ToLower(bodyText), "model") && strings.Contains(strings.ToLower(bodyText), "not found") {
+			return "", newBootstrapError(ErrCodeModelNotFound, fmt.Errorf("test generation failed with status %d: %s", res.StatusCode, bodyText))
+		}
+		if res.StatusCode == http.StatusServiceUnavailable || res.StatusCode == http.StatusBadGateway || res.StatusCode == http.StatusGatewayTimeout {
+			return "", newBootstrapError(ErrCodeTimeout, fmt.Errorf("test generation failed with status %d: %s", res.StatusCode, bodyText))
+		}
+		return "", newBootstrapError(ErrCodeTestFailed, fmt.Errorf("test generation failed with status %d: %s", res.StatusCode, bodyText))
+	}
+	var parsed struct {
+		Response string `json:"response"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&parsed); err != nil {
+		return "", newBootstrapError(ErrCodeTestFailed, fmt.Errorf("invalid generation response: %w", err))
+	}
+	response := strings.TrimSpace(parsed.Response)
+	if response == "" {
+		return "", newBootstrapError(ErrCodeTestFailed, errors.New("model returned an empty test response"))
+	}
+	return response, nil
+}
+
+func (b *DefaultOllamaBootstrapper) isModelAvailable(ctx context.Context, modelName string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ollamaEndpoint+"/api/tags", nil)
+	if err != nil {
+		return false
+	}
+	res, err := b.httpClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return false
+	}
+	var parsed struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&parsed); err != nil {
+		return false
+	}
+	for _, model := range parsed.Models {
+		if model.Name == modelName {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *DefaultOllamaBootstrapper) installOllama(ctx context.Context) error {
+	if runtime.GOOS != "darwin" {
+		return newBootstrapError(ErrCodeInstallUnsupported, errors.New("automatic installation is currently available on macOS only"))
+	}
+	brewPath, err := exec.LookPath("brew")
+	if err != nil {
+		return newBootstrapError(ErrCodeHomebrewMissing, fmt.Errorf("homebrew missing: %w", err))
+	}
+	cmd := exec.CommandContext(ctx, brewPath, "install", "ollama")
+	if output, runErr := cmd.CombinedOutput(); runErr != nil {
+		return newBootstrapError(ErrCodeInstallFailed, fmt.Errorf("homebrew install failed: %w (%s)", runErr, strings.TrimSpace(string(output))))
+	}
+	return nil
+}
+
+func resolveModel(modelName string) string {
+	if strings.TrimSpace(modelName) == "" {
+		return DefaultModel
+	}
+	return modelName
+}
+
+func waitForRunning(ctx context.Context, b *DefaultOllamaBootstrapper, timeout time.Duration) error {
+	pollCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	ticker := time.NewTicker(defaultPollingTicker)
+	defer ticker.Stop()
+
+	for {
+		if b.IsRunning(pollCtx) {
+			return nil
+		}
+		select {
+		case <-pollCtx.Done():
+			return pollCtx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+type BootstrapErrorCode string
+
+const (
+	ErrCodeTimeout              BootstrapErrorCode = "timeout"
+	ErrCodeConnectionRefused    BootstrapErrorCode = "connection_refused"
+	ErrCodeNotReachable         BootstrapErrorCode = "not_reachable"
+	ErrCodeNotRunning           BootstrapErrorCode = "not_running"
+	ErrCodeStartFailed          BootstrapErrorCode = "start_failed"
+	ErrCodeModelNotFound        BootstrapErrorCode = "model_not_found"
+	ErrCodeModelPullFailed      BootstrapErrorCode = "model_pull_failed"
+	ErrCodeTestFailed           BootstrapErrorCode = "test_failed"
+	ErrCodeTestRetriesExhausted BootstrapErrorCode = "test_retries_exhausted"
+	ErrCodeHomebrewMissing      BootstrapErrorCode = "homebrew_missing"
+	ErrCodeInstallUnsupported   BootstrapErrorCode = "install_unsupported"
+	ErrCodeInstallFailed        BootstrapErrorCode = "install_failed"
+	ErrCodeUnknown              BootstrapErrorCode = "unknown"
+)
+
+type BootstrapError struct {
+	Code BootstrapErrorCode
+	Err  error
+}
+
+func (e *BootstrapError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *BootstrapError) Unwrap() error {
+	return e.Err
+}
+
+func newBootstrapError(code BootstrapErrorCode, err error) error {
+	return &BootstrapError{Code: code, Err: err}
+}
+
+func friendlyError(err error) (string, string, BootstrapErrorCode, []string) {
+	code := classifyErrorCode(err)
+	switch code {
+	case ErrCodeHomebrewMissing:
+		return "I couldn't find Homebrew, so I can't install Ollama automatically yet.", "Install Ollama manually from " + manualInstallURLMac + ", or install Homebrew first (`/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"`) and then run `brew install ollama`.", code, []string{
+			"Install Ollama manually and retry.",
+			"If you prefer automation, install Homebrew and run setup again.",
+		}
+	case ErrCodeTimeout:
+		return "I couldn't reach your local AI yet. It may still be starting.", "Please wait a moment and click Retry.", code, []string{
+			"Click Retry to run setup again.",
+			"Open Ollama manually if it is not already open.",
+			"Restart the app if needed.",
+		}
+	case ErrCodeConnectionRefused, ErrCodeNotRunning, ErrCodeNotReachable, ErrCodeStartFailed:
+		return "I couldn't start your local writer yet.", "Ollama isn't running yet. Let's try starting it again.", code, []string{
+			"Try opening Ollama manually.",
+			"Click Retry after it starts.",
+			"Restart the app if needed.",
+		}
+	case ErrCodeModelNotFound:
+		return "The storytelling model isn't ready yet.", "I'll download it now when you retry setup.", code, []string{
+			"Click Retry to download the model.",
+			"Keep your internet connection active during download.",
+		}
+	case ErrCodeModelPullFailed:
+		return "The model download did not finish.", "Check your internet connection and retry.", code, []string{
+			"Retry the setup.",
+			"Verify your network connection.",
+		}
+	default:
+		return "I couldn't finish local AI setup yet.", "Please retry setup. If this keeps happening, open details and share the error.", code, []string{
+			"Click Retry to re-run all setup checks.",
+			"Open details if you need technical diagnostics.",
+		}
+	}
+}
+
+func withError(status SetupStatus, err error) SetupStatus {
+	friendly, actionable, code, suggestions := friendlyError(err)
+	status.ErrorMessage = friendly
+	status.ActionableMessage = actionable
+	status.Details = err.Error()
+	status.ErrorCode = string(code)
+	status.SuggestedActions = suggestions
+	return status
+}
+
+func isNetErr(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr)
+}
+
+func classifyErrorCode(err error) BootstrapErrorCode {
+	var bootstrapErr *BootstrapError
+	if errors.As(err, &bootstrapErr) {
+		return bootstrapErr.Code
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "context deadline exceeded"), strings.Contains(msg, "timeout"):
+		return ErrCodeTimeout
+	case strings.Contains(msg, "connection refused"):
+		return ErrCodeConnectionRefused
+	case strings.Contains(msg, "model") && strings.Contains(msg, "not found"):
+		return ErrCodeModelNotFound
+	default:
+		return ErrCodeUnknown
+	}
+}
+
+func classifyHTTPErr(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "client.timeout exceeded") {
+		return newBootstrapError(ErrCodeTimeout, err)
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "connection refused") {
+		return newBootstrapError(ErrCodeConnectionRefused, err)
+	}
+	if isNetErr(err) {
+		return newBootstrapError(ErrCodeNotReachable, err)
+	}
+	return newBootstrapError(ErrCodeUnknown, err)
+}
+
+func isRetryableTestError(err error) bool {
+	code := classifyErrorCode(err)
+	return code == ErrCodeTimeout || code == ErrCodeConnectionRefused || code == ErrCodeNotReachable || code == ErrCodeNotRunning
+}

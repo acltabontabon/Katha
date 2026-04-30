@@ -36,3 +36,23 @@ export interface KathaEntry {
   raw: string[];
   timeline: TimelineItem[];
 }
+
+export interface SetupStatus {
+  installed: boolean;
+  running: boolean;
+  modelAvailable: boolean;
+  testPassed: boolean;
+  testPreview: string;
+  currentStep: string;
+  errorMessage: string;
+  actionableMessage: string;
+  details: string;
+  errorCode: string;
+  progressMessage: string;
+  suggestedActions: string[];
+  canOpenOllama: boolean;
+  setupCompleted: boolean;
+  modelName: string;
+  needsOnboarding: boolean;
+  isAutoStart: boolean;
+}
