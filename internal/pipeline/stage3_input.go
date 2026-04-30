@@ -1,0 +1,361 @@
+package pipeline
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	stage3PeriodSummaryMaxRunes = 500
+	stage3MaxThemes             = 8
+	stage3MaxTopRepos           = 3
+	stage3MaxEvidencePerRepo    = 2
+	stage3EvidenceLineMaxRunes  = 160
+)
+
+type stage3DistilledJSON struct {
+	DateRange struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	} `json:"dateRange"`
+	ActivityCounts struct {
+		Total        int `json:"total"`
+		Commits      int `json:"commits"`
+		PullRequests int `json:"pullRequests"`
+		Issues       int `json:"issues"`
+		Repositories int `json:"repositories"`
+	} `json:"activityCounts"`
+	Themes          []string               `json:"themes"`
+	PeriodSummary   string                 `json:"periodSummary"`
+	TopRepositories []stage3TopRepoSnippet `json:"topRepositories"`
+}
+
+type stage3TopRepoSnippet struct {
+	Repo          string   `json:"repo"`
+	ActivityCount int      `json:"activityCount"`
+	Evidence      []string `json:"evidence"`
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= maxRunes {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:maxRunes]) + "…"
+}
+
+func capStrings(in []string, maxItems int, maxRunesPerLine int) []string {
+	if maxItems <= 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(in), maxItems))
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		out = append(out, truncateRunes(s, maxRunesPerLine))
+		if len(out) >= maxItems {
+			break
+		}
+	}
+	return out
+}
+
+func interpretationByRepo(items []repoInterpretation) map[string]repoInterpretation {
+	m := make(map[string]repoInterpretation, len(items))
+	for _, it := range items {
+		r := strings.TrimSpace(it.Repo)
+		if r != "" {
+			m[r] = it
+		}
+	}
+	return m
+}
+
+func synthEvidenceForRepo(synth crossRepoSynthesis, repo string) []string {
+	repo = strings.TrimSpace(repo)
+	for _, p := range synth.TopProjects {
+		if strings.TrimSpace(p.Repo) == repo {
+			return p.Evidence
+		}
+	}
+	return nil
+}
+
+func buildStage3DistilledCore(prepared preparedInput, stage1 []repoInterpretation, stage2 crossRepoSynthesis) stage3DistilledJSON {
+	byRepo := interpretationByRepo(stage1)
+	var out stage3DistilledJSON
+	out.DateRange.From = prepared.DateRange.From
+	out.DateRange.To = prepared.DateRange.To
+	out.ActivityCounts.Total = prepared.ActivitySummary.Total
+	out.ActivityCounts.Commits = prepared.ActivitySummary.Commits
+	out.ActivityCounts.PullRequests = prepared.ActivitySummary.PRs
+	out.ActivityCounts.Issues = prepared.ActivitySummary.Issues
+	out.ActivityCounts.Repositories = prepared.ActivitySummary.RepoSize
+	out.Themes = capStrings(stage2.DominantThemes, stage3MaxThemes, 100)
+	out.PeriodSummary = truncateRunes(strings.TrimSpace(stage2.PeriodSummary), stage3PeriodSummaryMaxRunes)
+
+	nTop := min(len(prepared.TopRepositories), stage3MaxTopRepos)
+	out.TopRepositories = make([]stage3TopRepoSnippet, 0, nTop)
+	for i := 0; i < nTop; i++ {
+		tr := prepared.TopRepositories[i]
+		repo := strings.TrimSpace(tr.Repo)
+		if repo == "" {
+			continue
+		}
+		ev := make([]string, 0, stage3MaxEvidencePerRepo)
+		if interp, ok := byRepo[repo]; ok {
+			for _, line := range interp.Evidence {
+				line = strings.TrimSpace(line)
+				if line == "" {
+					continue
+				}
+				ev = append(ev, truncateRunes(line, stage3EvidenceLineMaxRunes))
+				if len(ev) >= stage3MaxEvidencePerRepo {
+					break
+				}
+			}
+		}
+		if len(ev) < stage3MaxEvidencePerRepo {
+			for _, line := range synthEvidenceForRepo(stage2, repo) {
+				line = strings.TrimSpace(line)
+				if line == "" {
+					continue
+				}
+				ev = append(ev, truncateRunes(line, stage3EvidenceLineMaxRunes))
+				if len(ev) >= stage3MaxEvidencePerRepo {
+					break
+				}
+			}
+		}
+		out.TopRepositories = append(out.TopRepositories, stage3TopRepoSnippet{
+			Repo:          repo,
+			ActivityCount: tr.ActivityCount,
+			Evidence:      ev,
+		})
+	}
+	return out
+}
+
+func countStage3EvidenceLines(top []stage3TopRepoSnippet) int {
+	n := 0
+	for _, t := range top {
+		n += len(t.Evidence)
+	}
+	return n
+}
+
+// BuildStage3OpeningScaffold gives the model a deterministic spine for the opening (natural rewrite required).
+func BuildStage3OpeningScaffold(stage2 crossRepoSynthesis, prepared preparedInput) string {
+	topRepo := "the main repository in the distilled JSON"
+	if len(prepared.TopRepositories) > 0 {
+		if r := strings.TrimSpace(prepared.TopRepositories[0].Repo); r != "" {
+			topRepo = r
+		}
+	}
+	th := capStrings(stage2.DominantThemes, 2, 90)
+	theme1 := "the first theme listed for this period"
+	theme2 := "the second theme or a related implementation thread"
+	if len(th) > 0 {
+		theme1 = th[0]
+	}
+	if len(th) > 1 {
+		theme2 = th[1]
+	} else if len(th) == 1 {
+		theme2 = theme1
+	}
+	outcome := extractOutcomeSnippet(stage2.PeriodSummary)
+	if outcome == "" {
+		outcome = "the concrete outcomes described in periodSummary"
+	}
+	return fmt.Sprintf(
+		"Opening scaffold (rewrite into natural prose; keep facts aligned with the JSON below):\n"+
+			"This period centered on %s and the work around %s and %s. Most of the activity came from commits that moved the work toward %s.\n",
+		topRepo, theme1, theme2, outcome,
+	)
+}
+
+func extractOutcomeSnippet(period string) string {
+	period = strings.TrimSpace(period)
+	if period == "" {
+		return ""
+	}
+	period = truncateRunes(period, 200)
+	if dot := strings.Index(period, "."); dot > 40 && dot < 240 {
+		return strings.TrimSpace(period[:dot])
+	}
+	return period
+}
+
+// BuildStage3EvidenceBlock is a plain-text block for optional diagnostics or legacy callers; Stage 3 no longer depends on it.
+func BuildStage3EvidenceBlock(stage1 []repoInterpretation, stage2 crossRepoSynthesis, prepared preparedInput, maxRunes int) string {
+	if maxRunes <= 0 {
+		maxRunes = 2800
+	}
+	byRepo := interpretationByRepo(stage1)
+	var b strings.Builder
+	b.WriteString("Evidence to use (ground the story in this; do not invent repos or commits):\n\n")
+
+	b.WriteString("Themes: ")
+	if len(stage2.DominantThemes) == 0 {
+		b.WriteString("(none listed)\n")
+	} else {
+		b.WriteString(strings.Join(capStrings(stage2.DominantThemes, 12, 80), "; "))
+		b.WriteByte('\n')
+	}
+	if ps := capStrings(stage2.ProblemsSolved, 6, 200); len(ps) > 0 {
+		b.WriteString("\nProblems / signals from synthesis:\n")
+		for _, s := range ps {
+			b.WriteString("- ")
+			b.WriteString(s)
+			b.WriteByte('\n')
+		}
+	}
+	if fp := capStrings(stage2.FrictionPoints, 6, 200); len(fp) > 0 {
+		b.WriteString("\nFriction / constraints from synthesis:\n")
+		for _, s := range fp {
+			b.WriteString("- ")
+			b.WriteString(s)
+			b.WriteByte('\n')
+		}
+	}
+
+	b.WriteString("\nPer-repo summaries (from earlier analysis):\n")
+	n := 0
+	for _, tr := range prepared.TopRepositories {
+		repo := strings.TrimSpace(tr.Repo)
+		if repo == "" {
+			continue
+		}
+		if interp, ok := byRepo[repo]; ok {
+			sum := truncateRunes(strings.TrimSpace(interp.PlainEnglishSummary), 320)
+			if sum != "" {
+				b.WriteString("- ")
+				b.WriteString(repo)
+				b.WriteString(": ")
+				b.WriteString(sum)
+				b.WriteByte('\n')
+				n++
+			}
+		}
+		if n >= 6 {
+			break
+		}
+	}
+
+	seen := map[string]struct{}{}
+	var lines []string
+	addLine := func(line string) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			return
+		}
+		key := strings.ToLower(line)
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		lines = append(lines, line)
+	}
+	for _, it := range stage1 {
+		for _, line := range it.Evidence {
+			addLine(line)
+		}
+	}
+	const wantMin, wantMax = 8, 12
+	if len(lines) < wantMin {
+		for _, it := range stage1 {
+			for _, line := range it.NotableChanges {
+				addLine(line)
+				if len(lines) >= wantMax {
+					break
+				}
+			}
+			if len(lines) >= wantMax {
+				break
+			}
+		}
+	}
+	sort.Slice(lines, func(i, j int) bool {
+		li, lj := len(lines[i]), len(lines[j])
+		if li != lj {
+			return li > lj
+		}
+		return lines[i] < lines[j]
+	})
+	if len(lines) > wantMax {
+		lines = lines[:wantMax]
+	}
+	if len(lines) > 0 {
+		b.WriteString("\nStrongest commit messages (use verbatim where helpful; infer problems solved from verbs like fix, handle, prevent, resolve):\n")
+		for _, line := range lines {
+			b.WriteString("- ")
+			b.WriteString(truncateRunes(line, 220))
+			b.WriteByte('\n')
+		}
+	}
+
+	out := truncateRunes(b.String(), maxRunes)
+	return out
+}
+
+// buildStage3DistilledPayload returns JSON for Stage 3 user prompt, evidence count, top repo count.
+func buildStage3DistilledPayload(prepared preparedInput, stage1 []repoInterpretation, stage2 crossRepoSynthesis) ([]byte, int, int) {
+	core := buildStage3DistilledCore(prepared, stage1, stage2)
+	b, _ := json.Marshal(core)
+	evidence := countStage3EvidenceLines(core.TopRepositories)
+	return b, evidence, len(core.TopRepositories)
+}
+
+func compactStage3PayloadForBudget(prepared preparedInput, stage1 []repoInterpretation, stage2 crossRepoSynthesis, budget int) ([]byte, int, int, int, int) {
+	core := buildStage3DistilledCore(prepared, stage1, stage2)
+	initialJSON, _ := json.Marshal(core)
+	initialLen := len(initialJSON)
+	for step := 0; step < 14; step++ {
+		raw, _ := json.Marshal(core)
+		if len(raw) <= budget {
+			return raw, countStage3EvidenceLines(core.TopRepositories), len(core.TopRepositories), initialLen, len(raw)
+		}
+		switch step {
+		case 0:
+			core.PeriodSummary = truncateRunes(core.PeriodSummary, 360)
+		case 1:
+			core.PeriodSummary = truncateRunes(core.PeriodSummary, 220)
+		case 2:
+			core.PeriodSummary = truncateRunes(core.PeriodSummary, 120)
+		case 3:
+			core.Themes = capStrings(core.Themes, 5, 80)
+		case 4:
+			core.Themes = capStrings(core.Themes, 3, 60)
+		case 5:
+			for i := range core.TopRepositories {
+				if len(core.TopRepositories[i].Evidence) > 1 {
+					core.TopRepositories[i].Evidence = core.TopRepositories[i].Evidence[:1]
+				}
+			}
+		case 6:
+			for i := range core.TopRepositories {
+				for j := range core.TopRepositories[i].Evidence {
+					core.TopRepositories[i].Evidence[j] = truncateRunes(core.TopRepositories[i].Evidence[j], 120)
+				}
+			}
+		case 7:
+			for i := range core.TopRepositories {
+				core.TopRepositories[i].Evidence = nil
+			}
+		default:
+			s := string(raw)
+			s = truncatePrompt(s, budget)
+			return []byte(s), countStage3EvidenceLines(core.TopRepositories), len(core.TopRepositories), initialLen, len(s)
+		}
+	}
+	raw, _ := json.Marshal(core)
+	return raw, countStage3EvidenceLines(core.TopRepositories), len(core.TopRepositories), initialLen, len(raw)
+}
