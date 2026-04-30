@@ -74,7 +74,7 @@ func TestReasonsAreOnlyNarrativeEchoReasons(t *testing.T) {
 	if !reasonsAreOnlyNarrativeEchoReasons([]string{reasonOpeningConsecutiveDup}) {
 		t.Fatal("expected echo-only")
 	}
-	if reasonsAreOnlyNarrativeEchoReasons([]string{reasonOpeningConsecutiveDup, "topProjects must include at least two repositories"}) {
+	if reasonsAreOnlyNarrativeEchoReasons([]string{reasonOpeningConsecutiveDup, "topProjects must reference real repositories from the evidence"}) {
 		t.Fatal("expected mixed reasons not echo-only")
 	}
 }

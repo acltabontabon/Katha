@@ -125,6 +125,38 @@ func FormatStoryHookPromptBlock(seed StoryHookSeed) string {
 	return block
 }
 
+// FormatStage3EvidenceConstraints tells the model what evidence exists so it does not invent repositories or PR/issue arcs.
+func FormatStage3EvidenceConstraints(knownRepos []string, prepared preparedInput, stage2 crossRepoSynthesis) string {
+	n := len(knownRepos)
+	repoList := strings.Join(capStrings(knownRepos, 5, 96), ", ")
+	if repoList == "" {
+		repoList = "(none)"
+	}
+	themeN := len(stage2.DominantThemes)
+	var b strings.Builder
+	fmt.Fprintf(&b, "evidenceConstraints: repositoriesWithActivity=%d; commits=%d; pullRequests=%d; issues=%d; themesAvailable=%d.\n",
+		n, prepared.ActivitySummary.Commits, prepared.ActivitySummary.PRs, prepared.ActivitySummary.Issues, themeN)
+	fmt.Fprintf(&b, "topRepositoriesToUse (only these names; do not invent others): %s\n", repoList)
+	b.WriteString("Only write about repositories present in the evidence. ")
+	if n <= 1 {
+		b.WriteString("If there is only one repository, focus the story on that repository and go deeper—what changed inside it, what pattern emerged, where tension showed, and what the work suggests next—instead of inventing breadth. ")
+		b.WriteString("Avoid phrases like \"across multiple projects\", \"several repositories\", and \"cross-repo\".\n")
+	} else {
+		b.WriteString("Balance multiple repositories only when they appear above; do not invent repos outside the list.\n")
+	}
+	if prepared.ActivitySummary.PRs == 0 {
+		b.WriteString("No pull requests in this range—do not center the narrative on PR review drama unless evidence shows it.\n")
+	}
+	if prepared.ActivitySummary.Issues == 0 {
+		b.WriteString("No issues in this range—do not require issue-tracker problems in problemsSolved unless you ground them in commit messages.\n")
+	}
+	out := b.String()
+	if len(out) > 920 {
+		return truncateRunes(out, 920)
+	}
+	return out
+}
+
 // DeterministicStoryHookFromSeed builds a grounded hook when the model omits the repo (last resort).
 func DeterministicStoryHookFromSeed(seed StoryHookSeed) string {
 	pr := strings.TrimSpace(seed.PrimaryRepo)
