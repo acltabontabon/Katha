@@ -3,9 +3,9 @@ import { AnimatePresence } from "./ui/AnimatePresence";
 import { useEffect, useState } from "react";
 
 const phrases = [
-  "Reading your GitHub trail...",
-  "Finding the fragments of your story...",
-  "Writing your Katha...",
+  "Analyzing repositories...",
+  "Finding patterns...",
+  "Writing your story...",
 ];
 
 export function LoadingStoryState() {

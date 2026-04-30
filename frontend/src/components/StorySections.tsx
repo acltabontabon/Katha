@@ -22,7 +22,19 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
   const showSections = revealStage >= 4;
   const topProjectItems = entry.topProjects.map((project) => {
     const themes = project.themes.length ? ` Themes: ${project.themes.join(", ")}.` : "";
-    return `${project.repo} (${project.activityCount} activities): ${project.summary}${themes}`;
+    const lines: string[] = [`${project.repo} (${project.activityCount} activities)`];
+    if (project.whatHappened) {
+      lines.push(`What happened: ${project.whatHappened}`);
+    } else if (project.summary) {
+      lines.push(project.summary);
+    }
+    if (project.whyItMattered) {
+      lines.push(`Why it mattered: ${project.whyItMattered}`);
+    }
+    if (project.evidenceCommits?.length) {
+      lines.push(`Evidence: ${project.evidenceCommits.slice(0, 6).join(" · ")}`);
+    }
+    return `${lines.join("\n")}${themes}`;
   });
 
   return (
@@ -38,6 +50,7 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
         icon={FolderKanban}
         accentClass="text-indigo-600"
         iconWrapClass="bg-indigo-100/90 ring-1 ring-indigo-200/60"
+        visibleCount={6}
       />
       <StorySectionCard
         title="Key moments"
@@ -45,6 +58,7 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
         icon={Sparkles}
         accentClass="text-amber-600"
         iconWrapClass="bg-amber-100/90 ring-1 ring-amber-200/60"
+        visibleCount={8}
       />
       <StorySectionCard
         title="Problems solved"
@@ -76,10 +90,11 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
       />
       <StorySectionCard
         title="Next chapter"
-        items={entry.nextChapter ? [entry.nextChapter] : []}
+        items={entry.nextChapter ?? []}
         icon={Compass}
         accentClass="text-accent-600"
         iconWrapClass="bg-accent-200/50 ring-1 ring-accent-200/80"
+        visibleCount={8}
       />
     </motion.div>
   );

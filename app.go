@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -59,10 +60,13 @@ type TimelineDTO struct {
 }
 
 type TopProjectDTO struct {
-	Repo          string   `json:"repo"`
-	Summary       string   `json:"summary"`
-	ActivityCount int      `json:"activityCount"`
-	Themes        []string `json:"themes"`
+	Repo            string   `json:"repo"`
+	Summary         string   `json:"summary"`
+	WhatHappened    string   `json:"whatHappened,omitempty"`
+	WhyItMattered   string   `json:"whyItMattered,omitempty"`
+	EvidenceCommits []string `json:"evidenceCommits,omitempty"`
+	ActivityCount   int      `json:"activityCount"`
+	Themes          []string `json:"themes"`
 }
 
 type EvidenceDTO struct {
@@ -73,11 +77,46 @@ type EvidenceDTO struct {
 }
 
 type GenerationDTO struct {
-	Provider       string `json:"provider"`
-	ModelName      string `json:"modelName"`
-	FallbackUsed   bool   `json:"fallbackUsed"`
-	FallbackReason string `json:"fallbackReason"`
-	Note           string `json:"note"`
+	Provider       string                   `json:"provider"`
+	ModelName      string                   `json:"modelName"`
+	FallbackUsed   bool                     `json:"fallbackUsed"`
+	FallbackReason string                   `json:"fallbackReason"`
+	Note           string                   `json:"note"`
+	Diagnostics    GenerationDiagnosticsDTO `json:"diagnostics"`
+}
+
+type GenerationDiagnosticsDTO struct {
+	Provider       string                          `json:"provider"`
+	ModelName      string                          `json:"modelName"`
+	Endpoint       string                          `json:"endpoint"`
+	StartedAt      string                          `json:"startedAt"`
+	DurationMs     int64                           `json:"durationMs"`
+	ActivityCount  int                             `json:"activityCount"`
+	PromptChars    int                             `json:"promptChars"`
+	ResponseStatus int                             `json:"responseStatus"`
+	ErrorType      string                          `json:"errorType"`
+	RawError       string                          `json:"rawError"`
+	ParseError     string                          `json:"parseError"`
+	Retried        bool                            `json:"retried"`
+	RetryCount     int                             `json:"retryCount"`
+	FinalResult    string                          `json:"finalResult"`
+	FailedStage    string                          `json:"failedStage"`
+	Stages         []GenerationStageDiagnosticsDTO `json:"stages"`
+	DebugSummary   string                          `json:"debugSummary,omitempty"`
+}
+
+type GenerationStageDiagnosticsDTO struct {
+	Stage          string `json:"stage"`
+	StartedAt      string `json:"startedAt"`
+	DurationMs     int64  `json:"durationMs"`
+	PromptChars    int    `json:"promptChars"`
+	ResponseStatus int    `json:"responseStatus"`
+	ErrorType      string `json:"errorType"`
+	RawError       string `json:"rawError"`
+	ParseError     string `json:"parseError"`
+	Retried        bool   `json:"retried"`
+	RetryCount     int    `json:"retryCount"`
+	FinalResult    string `json:"finalResult"`
 }
 
 type KathaDTO struct {
@@ -87,15 +126,21 @@ type KathaDTO struct {
 	Title                  string             `json:"title"`
 	Summary                string             `json:"summary"`
 	Opening                string             `json:"opening"`
+	OpeningEvidence        []string           `json:"openingEvidence,omitempty"`
 	Workstreams            []string           `json:"workstreams"`
 	TopProjects            []TopProjectDTO    `json:"topProjects"`
 	KeyMoments             []string           `json:"keyMoments"`
+	KeyMomentsEvidence     [][]string         `json:"keyMomentsEvidence,omitempty"`
 	ProblemsSolved         []string           `json:"problemsSolved"`
+	ProblemsSolvedEvidence [][]string         `json:"problemsSolvedEvidence,omitempty"`
 	FrictionPoints         []string           `json:"frictionPoints"`
+	FrictionEvidence       [][]string         `json:"frictionEvidence,omitempty"`
 	Learnings              []string           `json:"learnings"`
+	LearningsEvidence      [][]string         `json:"learningsEvidence,omitempty"`
 	Evidence               []EvidenceDTO      `json:"evidence"`
 	PerformanceReviewNotes []string           `json:"performanceReviewNotes"`
-	NextChapter            string             `json:"nextChapter"`
+	PerformanceEvidence    [][]string         `json:"performanceEvidence,omitempty"`
+	NextChapter            []string           `json:"nextChapter"`
 	Themes                 []string           `json:"themes"`
 	Narrative              string             `json:"narrative"`
 	Raw                    []string           `json:"raw"`
@@ -281,12 +326,27 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		return KathaDTO{}, err
 	}
 	req := domain.GenerationRequest{
-		PreferOllama: a.settings.LocalAIReady && a.settings.GitHubConnected && len(raw) > 0,
-		ModelName:    resolveModelName("", a.defaultModelName),
-		Debug:        generationDebugEnabled(),
+		PreferOllama:          a.settings.LocalAIReady && a.settings.GitHubConnected && len(raw) > 0,
+		ModelName:             resolveModelName("", a.defaultModelName),
+		Debug:                 generationDebugEnabled(),
+		AllowTemplateFallback: devMocksEnabled() && !a.settings.GitHubConnected,
 	}
 	katha, err := a.generator.Generate(a.ctx, rangeActivity, weekly, raw, req)
 	if err != nil {
+		var genErr *pipeline.GenerationError
+		if errors.As(err, &genErr) {
+			detailsPayload := map[string]any{
+				"title":   "Local AI could not write this Katha.",
+				"message": "Katha found your GitHub activity, but Ollama could not turn it into a story yet.",
+				"reason":  genErr.FriendlyMessage(),
+				"code":    genErr.Code,
+				"details": toGenerationDiagnosticsDTO(genErr.Diagnostics),
+			}
+			payload, marshalErr := json.Marshal(detailsPayload)
+			if marshalErr == nil {
+				return KathaDTO{}, fmt.Errorf("OLLAMA_GENERATION_FAILED:%s", string(payload))
+			}
+		}
 		return KathaDTO{}, err
 	}
 	a.logGeneration(katha, tr, len(raw))
@@ -641,10 +701,13 @@ func toDTO(story domain.Katha) KathaDTO {
 	topProjects := make([]TopProjectDTO, 0, len(story.TopProjects))
 	for _, item := range story.TopProjects {
 		topProjects = append(topProjects, TopProjectDTO{
-			Repo:          item.Repo,
-			Summary:       item.Summary,
-			ActivityCount: item.ActivityCount,
-			Themes:        item.Themes,
+			Repo:            item.Repo,
+			Summary:         item.Summary,
+			WhatHappened:    item.WhatHappened,
+			WhyItMattered:   item.WhyItMattered,
+			EvidenceCommits: item.EvidenceCommits,
+			ActivityCount:   item.ActivityCount,
+			Themes:          item.Themes,
 		})
 	}
 
@@ -659,14 +722,20 @@ func toDTO(story domain.Katha) KathaDTO {
 		Title:                  story.Title,
 		Summary:                story.Summary,
 		Opening:                story.Opening,
+		OpeningEvidence:        story.OpeningEvidence,
 		Workstreams:            story.Workstreams,
 		TopProjects:            topProjects,
 		KeyMoments:             story.KeyMoments,
+		KeyMomentsEvidence:     story.KeyMomentsEvidence,
 		ProblemsSolved:         story.ProblemsSolved,
+		ProblemsSolvedEvidence: story.ProblemsSolvedEvidence,
 		FrictionPoints:         story.FrictionPoints,
+		FrictionEvidence:       story.FrictionEvidence,
 		Learnings:              story.Learnings,
+		LearningsEvidence:      story.LearningsEvidence,
 		Evidence:               evidence,
 		PerformanceReviewNotes: story.PerformanceReviewNotes,
+		PerformanceEvidence:    story.PerformanceEvidence,
 		NextChapter:            story.NextChapter,
 		Themes:                 story.Themes,
 		Narrative:              story.Narrative,
@@ -678,7 +747,46 @@ func toDTO(story domain.Katha) KathaDTO {
 			FallbackUsed:   story.Generation.FallbackUsed,
 			FallbackReason: story.Generation.FallbackReason,
 			Note:           story.Generation.Note,
+			Diagnostics:    toGenerationDiagnosticsDTO(story.Generation.Diagnostics),
 		},
+	}
+}
+
+func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagnosticsDTO {
+	stages := make([]GenerationStageDiagnosticsDTO, 0, len(in.Stages))
+	for _, stage := range in.Stages {
+		stages = append(stages, GenerationStageDiagnosticsDTO{
+			Stage:          stage.Stage,
+			StartedAt:      stage.StartedAt,
+			DurationMs:     stage.DurationMs,
+			PromptChars:    stage.PromptChars,
+			ResponseStatus: stage.ResponseStatus,
+			ErrorType:      stage.ErrorType,
+			RawError:       stage.RawError,
+			ParseError:     stage.ParseError,
+			Retried:        stage.Retried,
+			RetryCount:     stage.RetryCount,
+			FinalResult:    stage.FinalResult,
+		})
+	}
+	return GenerationDiagnosticsDTO{
+		Provider:       in.Provider,
+		ModelName:      in.ModelName,
+		Endpoint:       in.Endpoint,
+		StartedAt:      in.StartedAt,
+		DurationMs:     in.DurationMs,
+		ActivityCount:  in.ActivityCount,
+		PromptChars:    in.PromptChars,
+		ResponseStatus: in.ResponseStatus,
+		ErrorType:      in.ErrorType,
+		RawError:       in.RawError,
+		ParseError:     in.ParseError,
+		Retried:        in.Retried,
+		RetryCount:     in.RetryCount,
+		FinalResult:    in.FinalResult,
+		FailedStage:    in.FailedStage,
+		Stages:         stages,
+		DebugSummary:   in.DebugSummary,
 	}
 }
 
@@ -699,9 +807,31 @@ func (a *App) logGeneration(story domain.Katha, tr domain.TimeRange, activityCou
 	if strings.TrimSpace(story.Generation.FallbackReason) != "" {
 		logFields += fmt.Sprintf(" fallbackReason=%s", story.Generation.FallbackReason)
 	}
+	if story.Generation.Diagnostics.FinalResult != "" {
+		logFields += fmt.Sprintf(
+			" finalResult=%s failedStage=%s durationMs=%d promptChars=%d retryCount=%d",
+			story.Generation.Diagnostics.FinalResult,
+			story.Generation.Diagnostics.FailedStage,
+			story.Generation.Diagnostics.DurationMs,
+			story.Generation.Diagnostics.PromptChars,
+			story.Generation.Diagnostics.RetryCount,
+		)
+	}
 	wailsruntime.LogInfo(a.ctx, logFields)
 	if generationDebugEnabled() {
-		wailsruntime.LogInfof(a.ctx, "generationRawCount=%d timelineCount=%d", len(story.Raw), len(story.Timeline))
+		wailsruntime.LogInfof(a.ctx, "generationRawCount=%d timelineCount=%d stageCount=%d", len(story.Raw), len(story.Timeline), len(story.Generation.Diagnostics.Stages))
+		for _, stage := range story.Generation.Diagnostics.Stages {
+			wailsruntime.LogInfof(
+				a.ctx,
+				"generationStage=%s durationMs=%d promptChars=%d status=%d result=%s errorType=%s",
+				stage.Stage,
+				stage.DurationMs,
+				stage.PromptChars,
+				stage.ResponseStatus,
+				stage.FinalResult,
+				stage.ErrorType,
+			)
+		}
 	}
 }
 

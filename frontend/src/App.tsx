@@ -29,6 +29,7 @@ import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
   ActivitySummary,
+  GenerationDiagnostics,
   GitHubVerificationResult,
   KathaEntry,
   RangePreset,
@@ -36,6 +37,17 @@ import type {
 } from "./types";
 
 const DEFAULT_SETUP_MODEL = "llama3.2:3b";
+const GENERATION_ERROR_PREFIX = "OLLAMA_GENERATION_FAILED:";
+
+function normalizeNextChapter(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    return [raw.trim()];
+  }
+  return [];
+}
 
 function toEntry(input: unknown): KathaEntry {
   const source = (input ?? {}) as Record<string, unknown>;
@@ -48,6 +60,7 @@ function toEntry(input: unknown): KathaEntry {
     themes: (Array.isArray(source.themes) ? source.themes : []) as string[],
     evidence: evidence as KathaEntry["evidence"],
     opening: typeof source.opening === "string" ? source.opening : undefined,
+    nextChapter: normalizeNextChapter(source.nextChapter),
     generation: {
       provider:
         typeof generationSource.provider === "string"
@@ -63,8 +76,69 @@ function toEntry(input: unknown): KathaEntry {
           ? generationSource.fallbackReason
           : "",
       note: typeof generationSource.note === "string" ? generationSource.note : "",
+      diagnostics:
+        generationSource.diagnostics && typeof generationSource.diagnostics === "object"
+          ? (generationSource.diagnostics as KathaEntry["generation"]["diagnostics"])
+          : undefined,
     },
   };
+}
+
+type GenerationFailureState = {
+  title: string;
+  message: string;
+  reason: string;
+  code: string;
+  details: GenerationDiagnostics | null;
+  showDetails: boolean;
+};
+
+function parseGenerationFailure(raw: string): GenerationFailureState | null {
+  const markerIndex = raw.indexOf(GENERATION_ERROR_PREFIX);
+  if (markerIndex === -1) return null;
+  const payload = raw.slice(markerIndex + GENERATION_ERROR_PREFIX.length);
+  try {
+    const parsed = JSON.parse(payload) as {
+      title?: string;
+      message?: string;
+      reason?: string;
+      code?: string;
+      details?: GenerationDiagnostics;
+    };
+    return {
+      title: parsed.title || "Local AI could not write this Katha.",
+      message:
+        parsed.message ||
+        "Katha found your GitHub activity, but Ollama could not turn it into a story yet.",
+      reason: parsed.reason || "Ollama could not complete this generation.",
+      code: parsed.code || "unknown",
+      details: parsed.details ?? null,
+      showDetails: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function friendlyFailureAction(code: string): string {
+  switch (code) {
+    case "not_running":
+      return "Open Local AI setup.";
+    case "model_missing":
+      return "Open Local AI setup.";
+    case "timeout":
+      return "Try again or use a smaller date range.";
+    case "prompt_too_large":
+      return "Try a smaller date range.";
+    case "json_parse_failed":
+      return "Try again.";
+    case "empty_response":
+      return "Try again.";
+    case "quality_check_failed":
+      return "Try again or switch to a larger local model.";
+    default:
+      return "Try again.";
+  }
 }
 
 function App() {
@@ -77,6 +151,8 @@ function App() {
   const [active, setActive] = useState<KathaEntry | null>(null);
   const [entries, setEntries] = useState<KathaEntry[]>([]);
   const [error, setError] = useState("");
+  const [generationFailure, setGenerationFailure] =
+    useState<GenerationFailureState | null>(null);
   const [activitySummary, setActivitySummary] = useState<ActivitySummary | null>(null);
   const [summaryShowDetails, setSummaryShowDetails] = useState(false);
   const [emptyActivityMessage, setEmptyActivityMessage] = useState("");
@@ -161,6 +237,7 @@ function App() {
   const write = async () => {
     setLoading(true);
     setError("");
+    setGenerationFailure(null);
     setEmptyActivityMessage("");
     setSummaryShowDetails(false);
     try {
@@ -174,6 +251,11 @@ function App() {
       await reloadHistory();
     } catch (e) {
       const text = `${e}`;
+      const failure = parseGenerationFailure(text);
+      if (failure) {
+        setGenerationFailure(failure);
+        return;
+      }
       if (text.includes("GITHUB_ONBOARDING_REQUIRED")) {
         setShowSetupScreen(true);
         setError("Connect GitHub to generate your Katha.");
@@ -439,13 +521,61 @@ function App() {
           </p>
         </motion.div>
       )}
-      {!loading && active?.generation?.note && (
+      {!loading && generationFailure && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+          role="alert"
+          className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-900"
         >
-          <p>{active.generation.note}</p>
+          <p className="font-semibold">{generationFailure.title}</p>
+          <p className="mt-1">{generationFailure.message}</p>
+          <p className="mt-2 text-rose-900/90">
+            <span className="font-medium">Failure:</span> {generationFailure.reason}
+          </p>
+          <p className="mt-1 text-rose-900/80">{friendlyFailureAction(generationFailure.code)}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void write()}
+              className="rounded-xl bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSetupScreen(true)}
+              className="rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700"
+            >
+              Open Local AI setup
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setGenerationFailure((prev) =>
+                  prev ? { ...prev, showDetails: !prev.showDetails } : prev,
+                )
+              }
+              className="rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700"
+            >
+              {generationFailure.showDetails ? "Hide details" : "Show details"}
+            </button>
+          </div>
+          {generationFailure.showDetails && generationFailure.details ? (
+            <pre className="mt-3 max-h-48 overflow-auto rounded-xl border border-rose-200 bg-rose-100/70 p-2 text-xs text-rose-950">
+{`Provider: ${generationFailure.details.provider || "Ollama"}
+Model: ${generationFailure.details.modelName || "unknown"}
+Endpoint: ${generationFailure.details.endpoint || "http://127.0.0.1:11434"}
+Activities: ${generationFailure.details.activityCount}
+Prompt size: ${generationFailure.details.promptChars} chars
+Duration: ${generationFailure.details.durationMs} ms
+Failure: ${generationFailure.details.errorType || generationFailure.code}
+Raw error: ${generationFailure.details.rawError || "n/a"}
+Parse error: ${generationFailure.details.parseError || "n/a"}
+Failed stage: ${generationFailure.details.failedStage || "n/a"}
+Retry count: ${generationFailure.details.retryCount}`}
+            </pre>
+          ) : null}
         </motion.div>
       )}
 

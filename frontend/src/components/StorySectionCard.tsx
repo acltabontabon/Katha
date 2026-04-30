@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cardVariants } from "../lib/motionPresets";
 
-const VISIBLE = 5;
+const VISIBLE_DEFAULT = 8;
 
 type Props = {
   title: string;
@@ -13,6 +13,8 @@ type Props = {
   icon: LucideIcon;
   accentClass: string;
   iconWrapClass: string;
+  /** How many bullets to show before "Show more" (default 8). */
+  visibleCount?: number;
 };
 
 export function StorySectionCard({
@@ -21,6 +23,7 @@ export function StorySectionCard({
   icon: Icon,
   accentClass,
   iconWrapClass,
+  visibleCount,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
@@ -28,8 +31,9 @@ export function StorySectionCard({
   const filtered = items.filter(Boolean);
   if (filtered.length === 0) return null;
 
-  const visible = expanded ? filtered : filtered.slice(0, VISIBLE);
-  const hasMore = filtered.length > VISIBLE;
+  const cap = visibleCount ?? VISIBLE_DEFAULT;
+  const visible = expanded ? filtered : filtered.slice(0, cap);
+  const hasMore = filtered.length > cap;
 
   return (
     <motion.article
@@ -59,7 +63,7 @@ export function StorySectionCard({
           </h3>
           <ul
             id={listId}
-            className="mt-3 space-y-2.5 font-sans text-sm leading-relaxed text-ink-700"
+            className="mt-3 space-y-2.5 whitespace-pre-line font-sans text-sm leading-relaxed text-ink-700"
           >
             {visible.map((item, i) => (
               <motion.li
@@ -87,7 +91,7 @@ export function StorySectionCard({
                 aria-expanded={expanded}
                 aria-controls={listId}
               >
-                {expanded ? "Show less" : `Show ${filtered.length - VISIBLE} more`}
+                {expanded ? "Show less" : `Show ${filtered.length - cap} more`}
                 <motion.span
                   animate={{ rotate: expanded ? 180 : 0 }}
                   transition={{ duration: 0.2 }}

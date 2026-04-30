@@ -89,7 +89,7 @@ func (t TemplateJournalGenerator) Generate(_ context.Context, rangeActivity doma
 		Learnings:              learnings,
 		Evidence:               evidence,
 		PerformanceReviewNotes: []string{"Demonstrated ownership from planning through delivery with visible impact across repositories."},
-		NextChapter:            next,
+		NextChapter:            []string{next},
 		Themes:                 themes,
 		Narrative:              narrative,
 		Raw:                    raw,

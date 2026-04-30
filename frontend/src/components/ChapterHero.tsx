@@ -48,7 +48,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
   const generationLabel =
     entry.generation.provider === "ollama"
       ? `Generated with Ollama: ${entry.generation.modelName || "unknown model"}`
-      : "Generated with template fallback";
+      : "Generated in development mode";
 
   return (
     <motion.header

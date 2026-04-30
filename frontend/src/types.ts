@@ -28,6 +28,9 @@ export interface EvidenceItem {
 export interface TopProject {
   repo: string;
   summary: string;
+  whatHappened?: string;
+  whyItMattered?: string;
+  evidenceCommits?: string[];
   activityCount: number;
   themes: string[];
 }
@@ -38,6 +41,41 @@ export interface GenerationInfo {
   fallbackUsed: boolean;
   fallbackReason: string;
   note: string;
+  diagnostics?: GenerationDiagnostics;
+}
+
+export interface GenerationStageDiagnostics {
+  stage: string;
+  startedAt: string;
+  durationMs: number;
+  promptChars: number;
+  responseStatus: number;
+  errorType: string;
+  rawError: string;
+  parseError: string;
+  retried: boolean;
+  retryCount: number;
+  finalResult: string;
+}
+
+export interface GenerationDiagnostics {
+  provider: string;
+  modelName: string;
+  endpoint: string;
+  startedAt: string;
+  durationMs: number;
+  activityCount: number;
+  promptChars: number;
+  responseStatus: number;
+  errorType: string;
+  rawError: string;
+  parseError: string;
+  retried: boolean;
+  retryCount: number;
+  finalResult: string;
+  failedStage: string;
+  stages: GenerationStageDiagnostics[];
+  debugSummary?: string;
 }
 
 export interface TimeRange {
@@ -53,15 +91,21 @@ export interface KathaEntry {
   title: string;
   summary: string;
   opening?: string;
+  openingEvidence?: string[];
   workstreams: string[];
   topProjects: TopProject[];
   keyMoments: string[];
+  keyMomentsEvidence?: string[][];
   problemsSolved: string[];
+  problemsSolvedEvidence?: string[][];
   frictionPoints: string[];
+  frictionEvidence?: string[][];
   learnings: string[];
+  learningsEvidence?: string[][];
   evidence: EvidenceItem[];
   performanceReviewNotes: string[];
-  nextChapter: string;
+  performanceEvidence?: string[][];
+  nextChapter: string[];
   themes: string[];
   narrative: string;
   raw: string[];

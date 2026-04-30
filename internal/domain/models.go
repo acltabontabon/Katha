@@ -87,15 +87,21 @@ type Katha struct {
 	Title                  string         `json:"title"`
 	Summary                string         `json:"summary"`
 	Opening                string         `json:"opening"`
+	OpeningEvidence        []string       `json:"openingEvidence,omitempty"`
 	Workstreams            []string       `json:"workstreams"`
 	TopProjects            []TopProject   `json:"topProjects"`
 	KeyMoments             []string       `json:"keyMoments"`
+	KeyMomentsEvidence     [][]string     `json:"keyMomentsEvidence,omitempty"`
 	ProblemsSolved         []string       `json:"problemsSolved"`
+	ProblemsSolvedEvidence [][]string     `json:"problemsSolvedEvidence,omitempty"`
 	FrictionPoints         []string       `json:"frictionPoints"`
+	FrictionEvidence       [][]string     `json:"frictionEvidence,omitempty"`
 	Learnings              []string       `json:"learnings"`
+	LearningsEvidence      [][]string     `json:"learningsEvidence,omitempty"`
 	Evidence               []EvidenceItem `json:"evidence"`
 	PerformanceReviewNotes []string       `json:"performanceReviewNotes"`
-	NextChapter            string         `json:"nextChapter"`
+	PerformanceEvidence    [][]string     `json:"performanceEvidence,omitempty"`
+	NextChapter            []string       `json:"nextChapter"`
 	Themes                 []string       `json:"themes"`
 	Narrative              string         `json:"narrative"`
 	Raw                    []string       `json:"raw"`
@@ -110,10 +116,13 @@ type Timeline struct {
 }
 
 type TopProject struct {
-	Repo          string   `json:"repo"`
-	Summary       string   `json:"summary"`
-	ActivityCount int      `json:"activityCount"`
-	Themes        []string `json:"themes"`
+	Repo            string   `json:"repo"`
+	Summary         string   `json:"summary"`
+	WhatHappened    string   `json:"whatHappened,omitempty"`
+	WhyItMattered   string   `json:"whyItMattered,omitempty"`
+	EvidenceCommits []string `json:"evidenceCommits,omitempty"`
+	ActivityCount   int      `json:"activityCount"`
+	Themes          []string `json:"themes"`
 }
 
 type EvidenceItem struct {
@@ -124,15 +133,51 @@ type EvidenceItem struct {
 }
 
 type GenerationInfo struct {
-	Provider       string `json:"provider"`
-	ModelName      string `json:"modelName"`
-	FallbackUsed   bool   `json:"fallbackUsed"`
-	FallbackReason string `json:"fallbackReason"`
-	Note           string `json:"note"`
+	Provider       string                `json:"provider"`
+	ModelName      string                `json:"modelName"`
+	FallbackUsed   bool                  `json:"fallbackUsed"`
+	FallbackReason string                `json:"fallbackReason"`
+	Note           string                `json:"note"`
+	Diagnostics    GenerationDiagnostics `json:"diagnostics"`
 }
 
 type GenerationRequest struct {
-	PreferOllama bool
-	ModelName    string
-	Debug        bool
+	PreferOllama          bool
+	ModelName             string
+	Debug                 bool
+	AllowTemplateFallback bool
+}
+
+type GenerationDiagnostics struct {
+	Provider       string                       `json:"provider"`
+	ModelName      string                       `json:"modelName"`
+	Endpoint       string                       `json:"endpoint"`
+	StartedAt      string                       `json:"startedAt"`
+	DurationMs     int64                        `json:"durationMs"`
+	ActivityCount  int                          `json:"activityCount"`
+	PromptChars    int                          `json:"promptChars"`
+	ResponseStatus int                          `json:"responseStatus"`
+	ErrorType      string                       `json:"errorType"`
+	RawError       string                       `json:"rawError"`
+	ParseError     string                       `json:"parseError"`
+	Retried        bool                         `json:"retried"`
+	RetryCount     int                          `json:"retryCount"`
+	FinalResult    string                       `json:"finalResult"`
+	FailedStage    string                       `json:"failedStage"`
+	Stages         []GenerationStageDiagnostics `json:"stages"`
+	DebugSummary   string                       `json:"debugSummary,omitempty"`
+}
+
+type GenerationStageDiagnostics struct {
+	Stage          string `json:"stage"`
+	StartedAt      string `json:"startedAt"`
+	DurationMs     int64  `json:"durationMs"`
+	PromptChars    int    `json:"promptChars"`
+	ResponseStatus int    `json:"responseStatus"`
+	ErrorType      string `json:"errorType"`
+	RawError       string `json:"rawError"`
+	ParseError     string `json:"parseError"`
+	Retried        bool   `json:"retried"`
+	RetryCount     int    `json:"retryCount"`
+	FinalResult    string `json:"finalResult"`
 }

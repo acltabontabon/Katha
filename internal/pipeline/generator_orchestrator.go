@@ -7,6 +7,8 @@ import (
 	"Katha/internal/domain"
 )
 
+const fallbackNote = "Local AI generation failed, so Katha used a simpler fallback."
+
 type FallbackJournalGenerator struct {
 	Primary  domain.JournalGenerator
 	Fallback domain.JournalGenerator
@@ -18,7 +20,7 @@ func (g FallbackJournalGenerator) Generate(ctx context.Context, rangeActivity do
 		if err == nil {
 			return katha, nil
 		}
-		if g.Fallback == nil {
+		if g.Fallback == nil || !req.AllowTemplateFallback {
 			return domain.Katha{}, err
 		}
 		fallback, fallbackErr := g.Fallback.Generate(ctx, rangeActivity, weekly, rawActivities, req)
@@ -37,6 +39,9 @@ func (g FallbackJournalGenerator) Generate(ctx context.Context, rangeActivity do
 
 	if g.Fallback == nil {
 		return domain.Katha{}, fmt.Errorf("no generator configured")
+	}
+	if !req.AllowTemplateFallback {
+		return domain.Katha{}, fmt.Errorf("template fallback disabled")
 	}
 	katha, err := g.Fallback.Generate(ctx, rangeActivity, weekly, rawActivities, req)
 	if err != nil {

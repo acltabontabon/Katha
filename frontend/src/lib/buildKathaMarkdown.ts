@@ -32,7 +32,7 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
     ["Friction points", entry.frictionPoints],
     ["Learnings", entry.learnings],
     ["Performance review notes", entry.performanceReviewNotes],
-    ["Next chapter", entry.nextChapter ? [entry.nextChapter] : []],
+    ["Next chapter", entry.nextChapter?.length ? entry.nextChapter : []],
   ];
   for (const [h, items] of sections) {
     if (!items.length) continue;
