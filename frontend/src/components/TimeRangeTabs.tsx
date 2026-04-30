@@ -47,7 +47,7 @@ export function TimeRangeTabs({
 
   return (
     <div ref={wrapRef} className="relative flex flex-col gap-3">
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-parchment-200 bg-parchment-100/80 p-1 shadow-inner">
+      <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-parchment-200/60 bg-parchment-100/50 p-0.5">
         {options.map((opt) => (
           <motion.button
             key={opt.value}
@@ -63,7 +63,7 @@ export function TimeRangeTabs({
             {preset === opt.value && (
               <motion.span
                 layoutId="rangePill"
-                className="absolute inset-0 rounded-full bg-parchment-50 shadow-paper ring-1 ring-parchment-200/80"
+                className="absolute inset-0 rounded-full bg-parchment-50/95 ring-1 ring-parchment-200/50"
                 transition={{ type: "spring", stiffness: 400, damping: 32 }}
               />
             )}

@@ -31,7 +31,6 @@ import { Toolbar } from "./components/ToolbarMotion";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
-  ActivitySummary,
   GenerationDiagnostics,
   GenerationProgress,
   GitHubVerificationResult,
@@ -227,8 +226,6 @@ function App() {
   const [error, setError] = useState("");
   const [generationFailure, setGenerationFailure] =
     useState<GenerationFailureState | null>(null);
-  const [activitySummary, setActivitySummary] = useState<ActivitySummary | null>(null);
-  const [summaryShowDetails, setSummaryShowDetails] = useState(false);
   const [emptyActivityMessage, setEmptyActivityMessage] = useState("");
   const [focusMode, setFocusMode] = useState(false);
   const [revealStage, setRevealStage] = useState(4);
@@ -324,7 +321,6 @@ function App() {
     setError("");
     setGenerationFailure(null);
     setEmptyActivityMessage("");
-    setSummaryShowDetails(false);
     EventsOff(KATHA_GENERATION_PROGRESS);
     let offGenProgress: (() => void) | undefined;
     try {
@@ -354,7 +350,6 @@ function App() {
       setRevealStage(1);
       setRevealToken((n) => n + 1);
       setActive(result);
-      setActivitySummary(result.activitySummary ?? null);
       await reloadHistory();
     } catch (e) {
       const text = `${e}`;
@@ -543,30 +538,34 @@ function App() {
     <AppShell>
       {!showSetupScreen && !setupGateLoading && (
         <>
-          <KathaHeader
-            onOpenPastChapters={() => setPastDrawerOpen(true)}
-            hidePastChaptersButton={focusMode}
-          />
-          <Toolbar
-            preset={preset}
-            onPresetChange={(v) => void applyPreset(v)}
-            firstChapterCTA={entries.length === 0 && !active}
-            customFrom={customFrom}
-            customTo={customTo}
-            onCustomFromChange={setCustomFrom}
-            onCustomToChange={setCustomTo}
-            loading={loading}
-            onGenerate={write}
-            onRegenerate={write}
-            onCopy={copyKatha}
-            onExportMarkdown={exportMarkdown}
-            onToggleRaw={() => setRawOpen((o) => !o)}
-            rawOpen={rawOpen}
-            hasActiveChapter={!!active}
-            focusMode={focusMode}
-            onToggleFocusMode={() => setFocusMode((v) => !v)}
-            onOpenSetup={() => setShowSetupScreen(true)}
-          />
+          <div className="mx-auto w-full max-w-4xl">
+            <KathaHeader
+              onOpenPastChapters={() => setPastDrawerOpen(true)}
+              onOpenSetup={() => setShowSetupScreen(true)}
+              hidePastChaptersButton={focusMode}
+            />
+            <Toolbar
+              preset={preset}
+              onPresetChange={(v) => void applyPreset(v)}
+              showTopPrimaryGenerate={Boolean(active)}
+              customFrom={customFrom}
+              customTo={customTo}
+              onCustomFromChange={setCustomFrom}
+              onCustomToChange={setCustomTo}
+              loading={loading}
+              onGenerate={write}
+              onRegenerate={write}
+              onCopy={copyKatha}
+              onExportMarkdown={exportMarkdown}
+              onToggleRaw={() => setRawOpen((o) => !o)}
+              rawOpen={rawOpen}
+              hasActiveChapter={!!active}
+              focusMode={focusMode}
+              onToggleFocusMode={() => setFocusMode((v) => !v)}
+              onOpenSetup={() => setShowSetupScreen(true)}
+              localAIReady={Boolean(setupStatus?.localAIReady)}
+            />
+          </div>
         </>
       )}
 
@@ -578,44 +577,6 @@ function App() {
           className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
         >
           {error}
-        </motion.div>
-      )}
-      {!loading && activitySummary && (
-        <motion.div
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-        >
-          <p className="font-semibold">GitHub activity found:</p>
-          <p className="mt-1">
-            {activitySummary.commitCount} commits, {activitySummary.pullRequestCount} pull
-            requests, {activitySummary.issueCount} issues across{" "}
-            {activitySummary.repositoryCount} repositories.
-          </p>
-          {activitySummary.pullRequestCount === 0 && activitySummary.issueCount === 0 ? (
-            <p className="mt-1 text-emerald-800/90">
-              This Katha is mostly based on commit activity.
-            </p>
-          ) : null}
-          {activitySummary.skippedRepoCount > 0 && (
-            <div className="mt-2">
-              <p>{activitySummary.skippedRepoCount} repositories skipped.</p>
-              {activitySummary.details ? (
-                <button
-                  type="button"
-                  onClick={() => setSummaryShowDetails((prev) => !prev)}
-                  className="mt-1 text-xs font-medium text-emerald-800 underline underline-offset-2"
-                >
-                  {summaryShowDetails ? "Hide details" : "Show details"}
-                </button>
-              ) : null}
-              {summaryShowDetails && activitySummary.details ? (
-                <pre className="mt-2 max-h-28 overflow-auto rounded-xl border border-emerald-200 bg-emerald-100/70 p-2 text-xs text-emerald-900">
-                  {activitySummary.details}
-                </pre>
-              ) : null}
-            </div>
-          )}
         </motion.div>
       )}
       {!loading && emptyActivityMessage && (
@@ -757,56 +718,61 @@ Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
               <div
-                className={`grid gap-10 xl:items-start ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[1fr_280px]"}`}
-              >
+                className={`grid gap-10 xl:items-start ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[1fr_260px]"}`}
+                >
                 <motion.div
                   layout
-                  className={`min-w-0 ${focusMode ? "mx-auto max-w-4xl" : "max-w-3xl"}`}
+                  className={`min-w-0 ${focusMode ? "mx-auto max-w-4xl" : "mx-auto w-full max-w-4xl"}`}
                 >
-                  {loading ? (
+                  {loading && active ? (
                     <GenerationLoadingCard
                       progress={genProgress ?? INITIAL_GENERATION_PROGRESS}
                       indeterminate={genIndeterminate}
                     />
                   ) : null}
-                  {!loading && (
+                  {!active ? (
+                    <AnimatePresence initial={false} mode="wait">
+                      <motion.div key="empty-story" {...sceneTransition}>
+                        <EmptyStoryState
+                          onGenerate={write}
+                          loading={loading}
+                          progress={loading ? genProgress ?? INITIAL_GENERATION_PROGRESS : null}
+                        />
+                      </motion.div>
+                    </AnimatePresence>
+                  ) : null}
+                  {active && !loading ? (
                     <ChapterRenderBoundary
-                      resetKey={`${active?.id ?? "empty"}-${revealToken}`}
+                      resetKey={`${active.id}-${revealToken}`}
                       onRetry={() => void write()}
                     >
                       <AnimatePresence initial={false}>
-                        {active ? (
-                          <motion.div
-                            key={`${active.id}-${preset}-${revealToken}`}
-                            initial={{ opacity: 0, x: 8 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: -8 }}
-                            transition={{ duration: 0.28 }}
-                            className="space-y-0"
-                          >
-                            <ChapterHero
-                              entry={active}
-                              revealStage={revealStage}
-                              focusMode={focusMode}
-                            />
-                            <StorySections
-                              entry={active}
-                              revealStage={revealStage}
-                              focusMode={focusMode}
-                            />
-                          </motion.div>
-                        ) : (
-                          <motion.div key="empty" {...sceneTransition}>
-                            <EmptyStoryState onGenerate={write} />
-                          </motion.div>
-                        )}
+                        <motion.div
+                          key={`${active.id}-${preset}-${revealToken}`}
+                          initial={{ opacity: 0, y: 12 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                          className="space-y-0"
+                        >
+                          <ChapterHero
+                            entry={active}
+                            revealStage={revealStage}
+                            focusMode={focusMode}
+                          />
+                          <StorySections
+                            entry={active}
+                            revealStage={revealStage}
+                            focusMode={focusMode}
+                          />
+                        </motion.div>
                       </AnimatePresence>
                     </ChapterRenderBoundary>
-                  )}
+                  ) : null}
                 </motion.div>
 
                 <aside className={focusMode ? "hidden" : "hidden xl:block"}>
-                  <div className="sticky top-6 rounded-2xl border border-parchment-200/90 bg-parchment-50/90 p-4 shadow-paper">
+                  <div className="sticky top-6 rounded-2xl border border-parchment-200/50 bg-parchment-50/70 p-4 shadow-[0_1px_0_rgba(31,26,20,.03),0_4px_16px_-8px_rgba(31,26,20,.08)]">
                     <PastChapters
                       entries={entries}
                       active={active}

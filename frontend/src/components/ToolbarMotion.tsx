@@ -1,14 +1,6 @@
 import { motion } from "framer-motion";
-import {
-  Copy,
-  FileDown,
-  Focus,
-  PenLine,
-  RefreshCw,
-  ScrollText,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
+import { Copy, FileDown, Focus, MoreHorizontal, RefreshCw, ScrollText, Sparkles, Wrench } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { RangePreset } from "../types";
 import { TimeRangeTabs } from "./TimeRangeTabs";
 
@@ -27,11 +19,13 @@ type Props = {
   onToggleRaw: () => void;
   rawOpen: boolean;
   hasActiveChapter: boolean;
-  /** When true, primary generate label invites first-time generation (no chapters yet). */
-  firstChapterCTA: boolean;
+  /** When false, hide the primary Generate button (empty state owns the CTA). */
+  showTopPrimaryGenerate: boolean;
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onOpenSetup: () => void;
+  /** When false, show "Local AI setup" in the overflow menu. */
+  localAIReady: boolean;
 };
 
 export function Toolbar(props: Props) {
@@ -50,46 +44,180 @@ export function Toolbar(props: Props) {
     onToggleRaw,
     rawOpen,
     hasActiveChapter,
-    firstChapterCTA,
+    showTopPrimaryGenerate,
     focusMode,
     onToggleFocusMode,
     onOpenSetup,
+    localAIReady,
   } = props;
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
+  const closeMenu = () => setMenuOpen(false);
+
+  const menuButtonClass =
+    "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-ink-600 transition-colors hover:bg-parchment-100/90";
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className={`mb-10 flex flex-col gap-5 rounded-3xl border border-parchment-200/90 bg-parchment-50/90 p-5 shadow-paper sm:p-6 ${focusMode ? "bg-parchment-50/70" : ""}`}
+      transition={{ duration: 0.28 }}
+      className="mb-6 border-b border-parchment-200/70 pb-6"
     >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <TimeRangeTabs
-          preset={preset}
-          onPresetChange={onPresetChange}
-          customFrom={customFrom}
-          customTo={customTo}
-          onCustomFromChange={onCustomFromChange}
-          onCustomToChange={onCustomToChange}
-        />
-        <div />
-      </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div
+          className={
+            !showTopPrimaryGenerate && !loading
+              ? "opacity-[0.88] transition-opacity"
+              : "transition-opacity"
+          }
+        >
+          <TimeRangeTabs
+            preset={preset}
+            onPresetChange={onPresetChange}
+            customFrom={customFrom}
+            customTo={customTo}
+            onCustomFromChange={onCustomFromChange}
+            onCustomToChange={onCustomToChange}
+          />
+        </div>
+        <div
+          className={`flex flex-wrap items-center gap-2 ${
+            !showTopPrimaryGenerate && !loading ? "opacity-90 sm:opacity-95" : ""
+          }`}
+        >
+          {showTopPrimaryGenerate ? (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.99 }}
+              onClick={onGenerate}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity disabled:opacity-55"
+            >
+              <Sparkles className="h-4 w-4 shrink-0" strokeWidth={2} />
+              {loading ? "Writing…" : "Generate Katha"}
+            </motion.button>
+          ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-parchment-200/80 pt-5">
-        <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onGenerate} disabled={loading} className="inline-flex items-center gap-2 rounded-2xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-paper transition-opacity disabled:opacity-60">
-          <Sparkles className="h-4 w-4" strokeWidth={2} />
-          {loading ? "Writing..." : firstChapterCTA ? "Generate your first Kata" : "Generate Katha"}
-        </motion.button>
-        {!focusMode && <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onRegenerate} disabled={loading} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100 disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} strokeWidth={2} />Regenerate</motion.button>}
-        {!focusMode && <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onCopy} disabled={!hasActiveChapter} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100 disabled:cursor-not-allowed disabled:opacity-45"><Copy className="h-4 w-4" strokeWidth={2} />Copy</motion.button>}
-        {!focusMode && <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onExportMarkdown} disabled={!hasActiveChapter} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100 disabled:cursor-not-allowed disabled:opacity-45"><FileDown className="h-4 w-4" strokeWidth={2} />Export Markdown</motion.button>}
-        {!focusMode && <motion.button type="button" layout whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onToggleRaw} className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-medium shadow-sm ${rawOpen ? "border-accent-300 bg-accent-200/40 text-accent-600" : "border-parchment-200 bg-parchment-50 text-ink-700 hover:border-accent-200 hover:bg-parchment-100"}`}><ScrollText className="h-4 w-4" strokeWidth={2} />{rawOpen ? "Close raw activity" : "View raw activity"}</motion.button>}
-        <motion.button type="button" layout whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.97 }} onClick={onToggleFocusMode} className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-medium shadow-sm ${focusMode ? "border-accent-300 bg-accent-200/40 text-accent-700" : "border-parchment-200 bg-parchment-50 text-ink-700 hover:border-accent-200 hover:bg-parchment-100"}`}><Focus className="h-4 w-4" strokeWidth={2} />{focusMode ? "Exit Focus Mode" : "Focus Mode"}</motion.button>
-        <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onOpenSetup} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100"><Wrench className="h-4 w-4" strokeWidth={2} />Local AI setup</motion.button>
-        <span className={`hidden items-center gap-1 text-xs sm:inline-flex ${focusMode ? "text-ink-300" : "text-ink-400"}`}>
-          <PenLine className="h-3.5 w-3.5" strokeWidth={2} />
-          GitHub activity
-        </span>
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onToggleFocusMode}
+            title={focusMode ? "Exit focus mode" : "Focus mode"}
+            aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+              focusMode
+                ? "bg-parchment-200/80 text-accent-700"
+                : "text-ink-500 hover:bg-parchment-100/80 hover:text-ink-700"
+            }`}
+          >
+            <Focus className="h-4 w-4" strokeWidth={2} />
+          </motion.button>
+
+          <div ref={menuWrapRef} className="relative">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              title="More actions"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-parchment-100/80 hover:text-ink-700"
+            >
+              <MoreHorizontal className="h-5 w-5" strokeWidth={2} />
+            </motion.button>
+            {menuOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 z-40 mt-1 min-w-[13rem] rounded-xl border border-parchment-200/90 bg-parchment-50/95 py-1 shadow-paper backdrop-blur-sm"
+              >
+                {hasActiveChapter ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuButtonClass}
+                    onClick={() => {
+                      onRegenerate();
+                      closeMenu();
+                    }}
+                    disabled={loading}
+                  >
+                    <RefreshCw className={`h-4 w-4 shrink-0 ${loading ? "animate-spin" : ""}`} />
+                    Regenerate
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuButtonClass}
+                  onClick={() => {
+                    void onCopy();
+                    closeMenu();
+                  }}
+                  disabled={!hasActiveChapter}
+                >
+                  <Copy className="h-4 w-4 shrink-0" />
+                  Copy
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuButtonClass}
+                  onClick={() => {
+                    onExportMarkdown();
+                    closeMenu();
+                  }}
+                  disabled={!hasActiveChapter}
+                >
+                  <FileDown className="h-4 w-4 shrink-0" />
+                  Export Markdown
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuButtonClass}
+                  onClick={() => {
+                    onToggleRaw();
+                    closeMenu();
+                  }}
+                >
+                  <ScrollText className="h-4 w-4 shrink-0" />
+                  {rawOpen ? "Close raw activity" : "View raw activity"}
+                </button>
+                {!localAIReady ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuButtonClass}
+                    onClick={() => {
+                      onOpenSetup();
+                      closeMenu();
+                    }}
+                  >
+                    <Wrench className="h-4 w-4 shrink-0" />
+                    Local AI setup
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
     </motion.div>
   );

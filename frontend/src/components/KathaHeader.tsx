@@ -1,17 +1,19 @@
 import { motion } from "framer-motion";
-import { BookOpen, Library } from "lucide-react";
+import { BookOpen, Library, Settings } from "lucide-react";
 
 type Props = {
   onOpenPastChapters?: () => void;
+  onOpenSetup?: () => void;
   hidePastChaptersButton?: boolean;
 };
 
 export function KathaHeader({
   onOpenPastChapters,
+  onOpenSetup,
   hidePastChaptersButton = false,
 }: Props) {
   return (
-    <header className="mb-8 border-b border-parchment-200/80 pb-8">
+    <header className="mb-5 border-b border-parchment-200/70 pb-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           <motion.div
@@ -42,22 +44,40 @@ export function KathaHeader({
             </motion.p>
           </div>
         </div>
-        {!hidePastChaptersButton && (
-          <motion.button
-            type="button"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.15 }}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onOpenPastChapters}
-            className="flex items-center gap-2 rounded-full border border-parchment-200 bg-parchment-50/80 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-paper transition-colors hover:border-accent-200 hover:bg-parchment-100 xl:hidden"
-            aria-label="Open past chapters"
-          >
-            <Library className="h-4 w-4 text-accent-600" strokeWidth={2} />
-            Past chapters
-          </motion.button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {onOpenSetup ? (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.12 }}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onOpenSetup}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-parchment-100/90 hover:text-ink-700"
+              title="Settings & Local AI"
+              aria-label="Open settings and local AI setup"
+            >
+              <Settings className="h-4 w-4" strokeWidth={2} />
+            </motion.button>
+          ) : null}
+          {!hidePastChaptersButton && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.15 }}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={onOpenPastChapters}
+              className="flex items-center gap-2 rounded-full border border-parchment-200/80 bg-parchment-50/70 px-4 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-parchment-100/90 xl:hidden"
+              aria-label="Open past chapters"
+            >
+              <Library className="h-4 w-4 text-accent-600" strokeWidth={2} />
+              Past chapters
+            </motion.button>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -33,6 +33,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
   const eyebrow = presetEyebrow(entry.range.preset);
   const parsedTheme = themeFromTitle(entry.title);
   const diag = entry.generation.diagnostics;
+  const summary = entry.activitySummary;
   const repoCount =
     typeof diag?.repoCount === "number" && diag.repoCount > 0
       ? diag.repoCount
@@ -62,7 +63,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
       initial="hidden"
       animate="visible"
       variants={chapterRevealVariants}
-      className={`mb-10 rounded-3xl border border-parchment-200/90 bg-gradient-to-b from-parchment-50 to-parchment-100/80 p-8 shadow-paper sm:p-10 ${focusMode ? "sm:p-12" : ""}`}
+      className={`mb-10 rounded-3xl border border-parchment-200/55 bg-gradient-to-b from-parchment-50/95 to-parchment-100/75 p-8 shadow-[0_1px_0_rgba(31,26,20,.035),0_12px_40px_-18px_rgba(31,26,20,.1)] sm:p-10 ${focusMode ? "sm:p-12" : ""}`}
     >
       <motion.p
         initial={{ opacity: 0, y: 8 }}
@@ -76,10 +77,45 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: revealStage >= 1 ? 1 : 0, y: revealStage >= 1 ? 0 : 12 }}
         transition={{ duration: 0.3 }}
-        className={`mt-3 font-serif font-semibold leading-tight tracking-tight text-ink-900 ${focusMode ? "text-4xl sm:text-5xl lg:text-6xl" : "text-3xl sm:text-4xl lg:text-5xl"}`}
+        className={`mt-3 font-serif font-semibold leading-[1.15] tracking-tight text-ink-900 ${focusMode ? "text-4xl sm:text-5xl lg:text-6xl" : "text-4xl sm:text-5xl lg:text-5xl"}`}
       >
         {entry.title}
       </motion.h2>
+      {summary ? (
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: revealStage >= 1 ? 1 : 0, y: revealStage >= 1 ? 0 : 6 }}
+          transition={{ duration: 0.24 }}
+          className="mt-3 max-w-2xl space-y-1.5"
+        >
+          <p className="font-sans text-sm leading-snug text-ink-500">
+            {summary.commitCount} commit{summary.commitCount === 1 ? "" : "s"} ·{" "}
+            {summary.pullRequestCount} pull request{summary.pullRequestCount === 1 ? "" : "s"} ·{" "}
+            {summary.issueCount} issue{summary.issueCount === 1 ? "" : "s"} ·{" "}
+            {summary.repositoryCount} repositor{summary.repositoryCount === 1 ? "y" : "ies"}
+          </p>
+          {summary.pullRequestCount === 0 && summary.issueCount === 0 ? (
+            <p className="font-sans text-xs text-ink-400">
+              This chapter draws mainly from commit activity.
+            </p>
+          ) : null}
+          {summary.skippedRepoCount > 0 ? (
+            <details className="pt-0.5 font-sans">
+              <summary className="cursor-pointer list-none text-xs text-ink-400 marker:content-none [&::-webkit-details-marker]:hidden hover:text-ink-500">
+                {summary.skippedRepoCount} repositor
+                {summary.skippedRepoCount === 1 ? "y" : "ies"} skipped — view details
+              </summary>
+              <pre className="mt-2 max-h-32 overflow-auto rounded-xl border border-parchment-200/80 bg-parchment-100/50 p-3 text-xs leading-relaxed text-ink-600">
+                {summary.details?.trim()
+                  ? summary.details
+                  : summary.skippedRepoDetails?.length
+                    ? summary.skippedRepoDetails.join("\n")
+                    : "No additional detail was recorded for skipped repositories."}
+              </pre>
+            </details>
+          ) : null}
+        </motion.div>
+      ) : null}
       {rangeLabel && (
         <motion.p
           initial={{ opacity: 0 }}
@@ -94,7 +130,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 10 }}
         transition={{ duration: 0.28 }}
-        className={`mt-5 max-w-2xl font-sans leading-relaxed text-ink-600 ${focusMode ? "text-lg" : "text-base"}`}
+        className={`mt-5 max-w-2xl font-sans font-normal leading-relaxed text-ink-600/95 ${focusMode ? "text-lg" : "text-[1.05rem]"}`}
       >
         {entry.summary}
       </motion.p>
@@ -105,13 +141,17 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         transition={{ duration: 0.24 }}
         className="mt-6 flex flex-wrap gap-2"
       >
-        <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
-          {activityCount} activit{activityCount === 1 ? "y" : "ies"}
-        </span>
-        <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
-          {repoCount} repositor
-          {repoCount === 1 ? "y" : "ies"}
-        </span>
+        {!summary ? (
+          <>
+            <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
+              {activityCount} activit{activityCount === 1 ? "y" : "ies"}
+            </span>
+            <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
+              {repoCount} repositor
+              {repoCount === 1 ? "y" : "ies"}
+            </span>
+          </>
+        ) : null}
         {uniqueThemes.map((t) => (
           <motion.span
             key={t}
