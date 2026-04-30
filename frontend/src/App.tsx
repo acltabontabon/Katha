@@ -718,11 +718,10 @@ Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
               <div
-                className={`grid gap-10 xl:items-start ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[1fr_260px]"}`}
-                >
-                <motion.div
-                  layout
-                  className={`min-w-0 ${focusMode ? "mx-auto max-w-4xl" : "mx-auto w-full max-w-4xl"}`}
+                className={`grid items-start gap-x-10 gap-y-10 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_260px]"}`}
+              >
+                <div
+                  className={`min-w-0 self-start ${focusMode ? "mx-auto max-w-4xl w-full" : "mx-auto w-full max-w-4xl"}`}
                 >
                   {loading && active ? (
                     <GenerationLoadingCard
@@ -769,9 +768,11 @@ Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
                       </AnimatePresence>
                     </ChapterRenderBoundary>
                   ) : null}
-                </motion.div>
+                </div>
 
-                <aside className={focusMode ? "hidden" : "hidden xl:block"}>
+                <aside
+                  className={`min-w-0 self-start ${focusMode ? "hidden" : "hidden xl:block"}`}
+                >
                   <div className="sticky top-6 rounded-2xl border border-parchment-200/50 bg-parchment-50/70 p-4 shadow-[0_1px_0_rgba(31,26,20,.03),0_4px_16px_-8px_rgba(31,26,20,.08)]">
                     <PastChapters
                       entries={entries}
