@@ -1,10 +1,16 @@
 export type RangePreset = "weekly" | "monthly" | "ytd" | "custom";
-export type MockTheme =
-  | "balanced"
-  | "feature-heavy"
-  | "bug-fixing"
-  | "refactor-cleanup"
-  | "chaotic-incident";
+
+export interface ActivitySummary {
+  commitCount: number;
+  pullRequestCount: number;
+  issueCount: number;
+  repositoryCount: number;
+  skippedRepoCount: number;
+  skippedRepoDetails: string[];
+  hasPartialFailures: boolean;
+  userMessage: string;
+  details: string;
+}
 
 export interface TimelineItem {
   label: string;
@@ -35,6 +41,7 @@ export interface KathaEntry {
   narrative: string;
   raw: string[];
   timeline: TimelineItem[];
+  activitySummary?: ActivitySummary;
 }
 
 export interface SetupStatus {

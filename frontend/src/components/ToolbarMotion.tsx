@@ -9,16 +9,8 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import type { MockTheme, RangePreset } from "../types";
+import type { RangePreset } from "../types";
 import { TimeRangeTabs } from "./TimeRangeTabs";
-
-const mockThemes: { label: string; value: MockTheme }[] = [
-  { label: "Balanced", value: "balanced" },
-  { label: "Feature-heavy week", value: "feature-heavy" },
-  { label: "Bug-fixing week", value: "bug-fixing" },
-  { label: "Refactor/cleanup week", value: "refactor-cleanup" },
-  { label: "Chaotic incident week", value: "chaotic-incident" },
-];
 
 type Props = {
   preset: RangePreset;
@@ -27,8 +19,6 @@ type Props = {
   customTo: string;
   onCustomFromChange: (value: string) => void;
   onCustomToChange: (value: string) => void;
-  mockTheme: MockTheme;
-  onMockThemeChange: (value: MockTheme) => void;
   loading: boolean;
   onGenerate: () => void;
   onRegenerate: () => void;
@@ -50,8 +40,6 @@ export function Toolbar(props: Props) {
     customTo,
     onCustomFromChange,
     onCustomToChange,
-    mockTheme,
-    onMockThemeChange,
     loading,
     onGenerate,
     onRegenerate,
@@ -81,25 +69,7 @@ export function Toolbar(props: Props) {
           onCustomFromChange={onCustomFromChange}
           onCustomToChange={onCustomToChange}
         />
-        <div
-          className={`flex flex-col gap-2 transition-opacity sm:flex-row sm:items-center ${focusMode ? "opacity-60" : "opacity-100"}`}
-        >
-          <label htmlFor="mock-theme" className="sr-only">
-            Mock data theme
-          </label>
-          <select
-            id="mock-theme"
-            value={mockTheme}
-            onChange={(e) => onMockThemeChange(e.target.value as MockTheme)}
-            className="w-full min-w-[200px] rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm outline-none ring-accent-500/20 focus:ring-2 sm:w-auto"
-          >
-            {mockThemes.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <div />
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-parchment-200/80 pt-5">
@@ -115,7 +85,7 @@ export function Toolbar(props: Props) {
         <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onOpenSetup} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100"><Wrench className="h-4 w-4" strokeWidth={2} />Local AI setup</motion.button>
         <span className={`hidden items-center gap-1 text-xs sm:inline-flex ${focusMode ? "text-ink-300" : "text-ink-400"}`}>
           <PenLine className="h-3.5 w-3.5" strokeWidth={2} />
-          Mock data
+          GitHub activity
         </span>
       </div>
     </motion.div>

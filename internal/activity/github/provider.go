@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"Katha/internal/credentials"
 	"Katha/internal/domain"
@@ -12,6 +13,8 @@ import (
 type Provider struct {
 	client      gh.Client
 	credentials credentials.Store
+	mu          sync.RWMutex
+	lastSummary gh.ActivitySummary
 }
 
 func NewProvider(client gh.Client, credentials credentials.Store) *Provider {
@@ -26,5 +29,21 @@ func (p *Provider) Fetch(ctx context.Context, tr domain.TimeRange, _ domain.Fetc
 	if token == "" {
 		return nil, errors.New("github token is not set")
 	}
-	return p.client.FetchEvents(ctx, token, tr)
+	result, err := p.client.FetchActivity(ctx, token, tr)
+	if err != nil {
+		p.mu.Lock()
+		p.lastSummary = result.Summary
+		p.mu.Unlock()
+		return nil, err
+	}
+	p.mu.Lock()
+	p.lastSummary = result.Summary
+	p.mu.Unlock()
+	return result.Activities, nil
+}
+
+func (p *Provider) LastSummary() gh.ActivitySummary {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.lastSummary
 }

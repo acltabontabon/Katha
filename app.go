@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	stdruntime "runtime"
+	"strings"
 	"time"
 
 	activitygithub "Katha/internal/activity/github"
@@ -57,22 +59,35 @@ type TimelineDTO struct {
 }
 
 type KathaDTO struct {
-	ID                     string        `json:"id"`
-	CreatedAt              string        `json:"createdAt"`
-	Range                  TimeRangeDTO  `json:"range"`
-	Title                  string        `json:"title"`
-	Summary                string        `json:"summary"`
-	Workstreams            []string      `json:"workstreams"`
-	KeyMoments             []string      `json:"keyMoments"`
-	ProblemsSolved         []string      `json:"problemsSolved"`
-	FrictionPoints         []string      `json:"frictionPoints"`
-	Learnings              []string      `json:"learnings"`
-	Evidence               []string      `json:"evidence"`
-	PerformanceReviewNotes []string      `json:"performanceReviewNotes"`
-	NextChapter            string        `json:"nextChapter"`
-	Narrative              string        `json:"narrative"`
-	Raw                    []string      `json:"raw"`
-	Timeline               []TimelineDTO `json:"timeline"`
+	ID                     string             `json:"id"`
+	CreatedAt              string             `json:"createdAt"`
+	Range                  TimeRangeDTO       `json:"range"`
+	Title                  string             `json:"title"`
+	Summary                string             `json:"summary"`
+	Workstreams            []string           `json:"workstreams"`
+	KeyMoments             []string           `json:"keyMoments"`
+	ProblemsSolved         []string           `json:"problemsSolved"`
+	FrictionPoints         []string           `json:"frictionPoints"`
+	Learnings              []string           `json:"learnings"`
+	Evidence               []string           `json:"evidence"`
+	PerformanceReviewNotes []string           `json:"performanceReviewNotes"`
+	NextChapter            string             `json:"nextChapter"`
+	Narrative              string             `json:"narrative"`
+	Raw                    []string           `json:"raw"`
+	Timeline               []TimelineDTO      `json:"timeline"`
+	ActivitySummary        ActivitySummaryDTO `json:"activitySummary"`
+}
+
+type ActivitySummaryDTO struct {
+	CommitCount        int      `json:"commitCount"`
+	PullRequestCount   int      `json:"pullRequestCount"`
+	IssueCount         int      `json:"issueCount"`
+	RepositoryCount    int      `json:"repositoryCount"`
+	SkippedRepoCount   int      `json:"skippedRepoCount"`
+	SkippedRepoDetails []string `json:"skippedRepoDetails"`
+	HasPartialFailures bool     `json:"hasPartialFailures"`
+	UserMessage        string   `json:"userMessage"`
+	Details            string   `json:"details"`
 }
 
 type SetupStatusDTO struct {
@@ -180,22 +195,54 @@ func (a *App) shutdown(ctx context.Context) {
 }
 
 func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme string) (KathaDTO, error) {
+	_ = mockTheme
 	tr, err := parseTimeRange(preset, fromISO, toISO)
 	if err != nil {
 		return KathaDTO{}, err
 	}
-	provider := a.activeProvider()
-	raw, err := provider.Fetch(a.ctx, tr, domain.FetchOptions{
-		MockTheme: domain.MockTheme(mockTheme),
-	})
-	if err != nil && provider != a.mockProvider {
-		raw, err = a.mockProvider.Fetch(a.ctx, tr, domain.FetchOptions{
-			MockTheme: domain.MockTheme(mockTheme),
-		})
+	if !a.settings.GitHubConnected {
+		if !devMocksEnabled() {
+			return KathaDTO{}, errors.New("GITHUB_ONBOARDING_REQUIRED: Connect GitHub to generate your Katha.")
+		}
+		raw, fetchErr := a.mockProvider.Fetch(a.ctx, tr, domain.FetchOptions{})
+		if fetchErr != nil {
+			return KathaDTO{}, fetchErr
+		}
+		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."})
 	}
+
+	provider := a.activeProvider()
+	raw, err := provider.Fetch(a.ctx, tr, domain.FetchOptions{})
 	if err != nil {
+		var ghErr *intgithub.Error
+		if errors.As(err, &ghErr) {
+			switch ghErr.Code {
+			case intgithub.ErrNoActivity:
+				return KathaDTO{}, errors.New("NO_GITHUB_ACTIVITY: GitHub is connected, but I couldn't find activity for this range.")
+			case intgithub.ErrRateLimited:
+				return KathaDTO{}, errors.New("GITHUB_RATE_LIMIT: GitHub asked us to slow down. Try again later.")
+			case intgithub.ErrBadCredentials:
+				return KathaDTO{}, errors.New("GITHUB_AUTH_FAILED: Your GitHub token is no longer valid. Reconnect GitHub to continue.")
+			}
+		}
 		return KathaDTO{}, err
 	}
+
+	summary := ActivitySummaryDTO{}
+	if summaryProvider, ok := provider.(interface {
+		LastSummary() intgithub.ActivitySummary
+	}); ok {
+		fetchSummary := summaryProvider.LastSummary()
+		summary = mapActivitySummary(fetchSummary)
+		if summary.HasPartialFailures {
+			summary.UserMessage = fmt.Sprintf("I couldn't read %d repositories. The rest were processed.", summary.SkippedRepoCount)
+			summary.Details = strings.Join(summary.SkippedRepoDetails, "\n")
+		}
+	}
+	return a.generateFromRaw(tr, raw, summary)
+}
+
+func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO) (KathaDTO, error) {
 	normalized, err := a.normalizer.Normalize(a.ctx, raw)
 	if err != nil {
 		return KathaDTO{}, err
@@ -211,7 +258,9 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 	if err := a.journalStore.Save(a.ctx, katha); err != nil {
 		return KathaDTO{}, err
 	}
-	return toDTO(katha), nil
+	result := toDTO(katha)
+	result.ActivitySummary = activitySummary
+	return result, nil
 }
 
 func (a *App) History() ([]KathaDTO, error) {
@@ -290,7 +339,7 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 	}
 	now := time.Now()
 	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: now.AddDate(0, 0, -7), To: now}
-	events, fetchErr := a.githubClient.FetchEvents(a.ctx, token, tr)
+	activityResult, fetchErr := a.githubClient.FetchActivity(a.ctx, token, tr)
 	if fetchErr != nil {
 		if ghErr, ok := fetchErr.(*intgithub.Error); ok && ghErr.Code == intgithub.ErrNoActivity {
 			if saveErr := a.credentialStore.SaveGitHubToken(a.ctx, token); saveErr != nil {
@@ -302,11 +351,12 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 			a.provider = a.githubProvider
 			_ = a.settingsStore.Save(a.ctx, a.settings)
 			return GitHubVerificationDTO{
-				Connected:           true,
-				Username:            profile.Username,
-				AvatarURL:           profile.AvatarURL,
-				ErrorMessage:        ghErr.Message,
-				SampleActivityCount: 0,
+				Connected:            true,
+				Username:             profile.Username,
+				AvatarURL:            profile.AvatarURL,
+				ErrorMessage:         ghErr.Message,
+				SampleActivityCount:  0,
+				AccessibleReposCount: activityResult.Summary.RepositoryCount,
 			}, nil
 		}
 		return verificationError(fetchErr), nil
@@ -322,10 +372,11 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 		return GitHubVerificationDTO{}, err
 	}
 	return GitHubVerificationDTO{
-		Connected:           true,
-		Username:            profile.Username,
-		AvatarURL:           profile.AvatarURL,
-		SampleActivityCount: len(events),
+		Connected:            true,
+		Username:             profile.Username,
+		AvatarURL:            profile.AvatarURL,
+		SampleActivityCount:  len(activityResult.Activities),
+		AccessibleReposCount: activityResult.Summary.RepositoryCount,
 	}, nil
 }
 
@@ -435,6 +486,9 @@ func (a *App) activeProvider() domain.ActivityProvider {
 	if a.settings.GitHubConnected {
 		return a.githubProvider
 	}
+	if devMocksEnabled() {
+		return a.mockProvider
+	}
 	return a.mockProvider
 }
 
@@ -456,6 +510,23 @@ func verificationError(err error) GitHubVerificationDTO {
 	dto.ErrorMessage = "I couldn't reach GitHub. Check your internet connection."
 	dto.Details = err.Error()
 	return dto
+}
+
+func mapActivitySummary(summary intgithub.ActivitySummary) ActivitySummaryDTO {
+	return ActivitySummaryDTO{
+		CommitCount:        summary.CommitCount,
+		PullRequestCount:   summary.PullRequestCount,
+		IssueCount:         summary.IssueCount,
+		RepositoryCount:    summary.RepositoryCount,
+		SkippedRepoCount:   summary.SkippedRepoCount,
+		SkippedRepoDetails: summary.SkippedRepoDetails,
+		HasPartialFailures: summary.PartialFailureCount > 0,
+	}
+}
+
+func devMocksEnabled() bool {
+	value := strings.TrimSpace(strings.ToLower(os.Getenv("KATHA_DEV_MOCKS")))
+	return value == "1" || value == "true" || value == "yes"
 }
 
 func maxInt(a int, b int) int {

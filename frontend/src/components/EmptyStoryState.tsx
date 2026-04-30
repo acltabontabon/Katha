@@ -19,8 +19,8 @@ export function EmptyStoryState({ onGenerate }: Props) {
         Your first chapter awaits
       </h2>
       <p className="mt-3 max-w-md font-sans text-sm leading-relaxed text-ink-500">
-        Generate a Katha from mock activity to see your work as a readable story —
-        not a wall of logs.
+        Generate your first Katha from your real GitHub activity and see your work as
+        a readable story, not a wall of logs.
       </p>
       <motion.button
         type="button"

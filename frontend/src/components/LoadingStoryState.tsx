@@ -3,8 +3,8 @@ import { AnimatePresence } from "./ui/AnimatePresence";
 import { useEffect, useState } from "react";
 
 const phrases = [
-  "Gathering fragments...",
-  "Finding patterns...",
+  "Reading your GitHub trail...",
+  "Finding the fragments of your story...",
   "Writing your Katha...",
 ];
 

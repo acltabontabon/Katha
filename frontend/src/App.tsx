@@ -28,9 +28,9 @@ import { Toolbar } from "./components/ToolbarMotion";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
+  ActivitySummary,
   GitHubVerificationResult,
   KathaEntry,
-  MockTheme,
   RangePreset,
   SetupStatus,
 } from "./types";
@@ -47,7 +47,9 @@ function App() {
   const [active, setActive] = useState<KathaEntry | null>(null);
   const [entries, setEntries] = useState<KathaEntry[]>([]);
   const [error, setError] = useState("");
-  const [mockTheme, setMockTheme] = useState<MockTheme>("balanced");
+  const [activitySummary, setActivitySummary] = useState<ActivitySummary | null>(null);
+  const [summaryShowDetails, setSummaryShowDetails] = useState(false);
+  const [emptyActivityMessage, setEmptyActivityMessage] = useState("");
   const [focusMode, setFocusMode] = useState(false);
   const [revealStage, setRevealStage] = useState(4);
   const [revealToken, setRevealToken] = useState(0);
@@ -128,21 +130,29 @@ function App() {
   const write = async () => {
     setLoading(true);
     setError("");
+    setEmptyActivityMessage("");
+    setSummaryShowDetails(false);
     try {
       const fromISO = customFrom ? new Date(customFrom).toISOString() : "";
       const toISO = customTo ? new Date(customTo).toISOString() : "";
-      const result = (await WriteKatha(
-        preset,
-        fromISO,
-        toISO,
-        mockTheme,
-      )) as KathaEntry;
+      const result = (await WriteKatha(preset, fromISO, toISO, "")) as KathaEntry;
       setRevealStage(1);
       setRevealToken((n) => n + 1);
       setActive(result);
+      setActivitySummary(result.activitySummary ?? null);
       await reloadHistory();
     } catch (e) {
-      setError(`${e}`);
+      const text = `${e}`;
+      if (text.includes("GITHUB_ONBOARDING_REQUIRED")) {
+        setShowSetupScreen(true);
+        setError("Connect GitHub to generate your Katha.");
+      } else if (text.includes("NO_GITHUB_ACTIVITY")) {
+        setEmptyActivityMessage("GitHub is connected, but I couldn't find activity for this range.");
+      } else if (text.includes("GITHUB_RATE_LIMIT")) {
+        setError("GitHub asked us to slow down. Try again later.");
+      } else {
+        setError(text);
+      }
     } finally {
       setLoading(false);
     }
@@ -322,8 +332,6 @@ function App() {
             customTo={customTo}
             onCustomFromChange={setCustomFrom}
             onCustomToChange={setCustomTo}
-            mockTheme={mockTheme}
-            onMockThemeChange={setMockTheme}
             loading={loading}
             onGenerate={write}
             onRegenerate={write}
@@ -347,6 +355,52 @@ function App() {
           className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
         >
           {error}
+        </motion.div>
+      )}
+      {!loading && activitySummary && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+        >
+          <p className="font-semibold">GitHub activity found:</p>
+          <p className="mt-1">
+            {activitySummary.commitCount} commits, {activitySummary.pullRequestCount} pull
+            requests, {activitySummary.issueCount} issues across{" "}
+            {activitySummary.repositoryCount} repositories.
+          </p>
+          {activitySummary.skippedRepoCount > 0 && (
+            <div className="mt-2">
+              <p>{activitySummary.skippedRepoCount} repositories skipped.</p>
+              {activitySummary.details ? (
+                <button
+                  type="button"
+                  onClick={() => setSummaryShowDetails((prev) => !prev)}
+                  className="mt-1 text-xs font-medium text-emerald-800 underline underline-offset-2"
+                >
+                  {summaryShowDetails ? "Hide details" : "Show details"}
+                </button>
+              ) : null}
+              {summaryShowDetails && activitySummary.details ? (
+                <pre className="mt-2 max-h-28 overflow-auto rounded-xl border border-emerald-200 bg-emerald-100/70 p-2 text-xs text-emerald-900">
+                  {activitySummary.details}
+                </pre>
+              ) : null}
+            </div>
+          )}
+        </motion.div>
+      )}
+      {!loading && emptyActivityMessage && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <p className="font-semibold">{emptyActivityMessage}</p>
+          <p className="mt-1">
+            Try a wider range, check token repository access, and confirm selected
+            repositories have recent commits, pull requests, or issues.
+          </p>
         </motion.div>
       )}
 
