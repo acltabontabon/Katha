@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { formatNarrativeCustomPill } from "../lib/rangeCtaLabel";
 import type { RangePreset } from "../types";
 import { NarrativeDateRangePopover } from "./NarrativeDateRangePopover";
@@ -38,6 +38,7 @@ export const StoryRangeNarrative = forwardRef<StoryRangeNarrativeHandle, Props>(
     ref,
   ) {
     const [calendarOpen, setCalendarOpen] = useState(false);
+    const pillRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
       if (preset !== "custom") setCalendarOpen(false);
@@ -90,13 +91,19 @@ export const StoryRangeNarrative = forwardRef<StoryRangeNarrativeHandle, Props>(
               className={`relative mt-3 inline-block max-w-full ${calendarOpen ? "z-[100]" : ""}`}
             >
               <button
+                ref={pillRef}
                 type="button"
                 onClick={() => setCalendarOpen(true)}
-                className="rounded-xl border border-parchment-200/55 bg-parchment-100/50 px-4 py-2.5 font-sans text-sm tabular-nums text-ink-700 shadow-[inset_0_1px_0_rgba(255,255,255,.45)] ring-1 ring-parchment-200/30 transition-[background-color,box-shadow] duration-200 ease-out hover:bg-parchment-100/85 hover:ring-parchment-200/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/35 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50"
+                className={`rounded-xl border border-parchment-200/55 bg-parchment-100/50 px-4 py-2.5 font-sans text-sm tabular-nums text-ink-700 shadow-[inset_0_1px_0_rgba(255,255,255,.45)] transition-[background-color,box-shadow] duration-200 ease-out hover:bg-parchment-100/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/35 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50 ${
+                  calendarOpen
+                    ? "ring-2 ring-parchment-300/55 ring-offset-2 ring-offset-[#faf7f0]"
+                    : "ring-1 ring-parchment-200/30 hover:ring-parchment-200/45"
+                }`}
               >
                 {formatNarrativeCustomPill(customFrom, customTo)}
               </button>
               <NarrativeDateRangePopover
+                anchorRef={pillRef}
                 open={calendarOpen}
                 onClose={() => setCalendarOpen(false)}
                 fromISO={customFrom}

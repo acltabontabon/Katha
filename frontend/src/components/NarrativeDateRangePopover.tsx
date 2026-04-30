@@ -16,8 +16,20 @@ import {
 } from "date-fns";
 import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { AnimatePresence } from "./ui/AnimatePresence";
+
+const GAP_PX = 14;
+/** Minimum space below the pill so the calendar clears the primary CTA (approx. one button + margin). */
+const CLEARANCE_BELOW_PILL = 56;
 
 function parseISODateOnly(s: string): Date | null {
   if (!s) return null;
@@ -42,19 +54,31 @@ function inInclusiveRange(day: Date, lo: Date, hi: Date): boolean {
   return !isBefore(d, a) && !isBefore(b, d);
 }
 
+type Placement = "below" | "above";
+
 type Props = {
   open: boolean;
   onClose: () => void;
   fromISO: string;
   toISO: string;
   onApply: (fromISO: string, toISO: string) => void;
+  anchorRef: RefObject<HTMLElement | null>;
 };
 
-export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApply }: Props) {
+export function NarrativeDateRangePopover({
+  open,
+  onClose,
+  fromISO,
+  toISO,
+  onApply,
+  anchorRef,
+}: Props) {
   const [viewMonth, setViewMonth] = useState(() => startOfMonth(new Date()));
   const [selStart, setSelStart] = useState<Date | null>(null);
   const [selEnd, setSelEnd] = useState<Date | null>(null);
   const [hoverDay, setHoverDay] = useState<Date | null>(null);
+  const [placement, setPlacement] = useState<Placement>("below");
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +90,36 @@ export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApp
     const anchor = s ?? e ?? new Date();
     setViewMonth(startOfMonth(anchor));
   }, [open, fromISO, toISO]);
+
+  const updatePlacement = useCallback(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const h = panelRef.current?.offsetHeight ?? 288;
+    const spaceBelow = window.innerHeight - rect.bottom - GAP_PX;
+    const spaceAbove = rect.top - GAP_PX;
+    const minBelow = h + CLEARANCE_BELOW_PILL;
+    const minAbove = h + 8;
+    const fitsBelow = spaceBelow >= minBelow;
+    const fitsAbove = spaceAbove >= minAbove;
+    if (fitsBelow) setPlacement("below");
+    else if (fitsAbove) setPlacement("above");
+    else setPlacement(spaceAbove >= spaceBelow ? "above" : "below");
+  }, [anchorRef]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePlacement();
+    const id = window.requestAnimationFrame(() => updatePlacement());
+    return () => window.cancelAnimationFrame(id);
+  }, [open, viewMonth, updatePlacement]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onResize = () => updatePlacement();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [open, updatePlacement]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,6 +165,13 @@ export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApp
 
   const weekdayLabels = ["S", "M", "T", "W", "T", "F", "S"];
 
+  const positionClass =
+    placement === "below"
+      ? "left-1/2 top-full mt-[14px] -translate-x-1/2"
+      : "left-1/2 bottom-full mb-[14px] -translate-x-1/2";
+
+  const enterY = placement === "below" ? 6 : -6;
+
   return (
     <AnimatePresence>
       {open ? (
@@ -123,50 +184,51 @@ export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApp
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 z-40 cursor-default bg-ink-900/[0.05]"
+            className="fixed inset-0 z-40 cursor-default bg-ink-900/[0.04]"
             onClick={onClose}
           />
           <motion.div
+            ref={panelRef}
             key="katha-narrative-cal-panel"
             role="dialog"
             aria-modal="true"
             aria-label="Choose date range"
-            initial={{ opacity: 0, scale: 0.97, y: -6 }}
+            initial={{ opacity: 0, scale: 0.98, y: enterY }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -6 }}
+            exit={{ opacity: 0, scale: 0.98, y: enterY }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute left-1/2 top-full z-50 mt-3 w-[min(calc(100vw-2rem),19rem)] -translate-x-1/2 rounded-2xl border border-parchment-200/80 bg-parchment-50/98 px-3 pb-3 pt-2.5 shadow-[0_1px_0_rgba(255,255,255,.55)_inset,0_18px_40px_-16px_rgba(31,26,20,.18)] ring-1 ring-parchment-200/35 backdrop-blur-sm"
+            className={`absolute z-50 w-[min(calc(100vw-2rem),19rem)] ${positionClass} rounded-2xl border border-parchment-200/65 bg-[#faf7f1] px-3 pb-3 pt-2.5 shadow-[0_1px_0_rgba(255,255,255,.7)_inset,0_6px_20px_-10px_rgba(31,26,20,.1)]`}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             onMouseLeave={() => setHoverDay(null)}
           >
-            <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+            <div className="mb-2 grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1 px-0.5">
               <button
                 type="button"
                 onClick={() => setViewMonth((m) => subMonths(m, 1))}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-500 transition-colors duration-150 hover:bg-parchment-200/50 hover:text-ink-700"
+                className="flex h-8 w-9 items-center justify-center self-center rounded-lg text-ink-400 transition-colors duration-150 hover:bg-parchment-200/45 hover:text-ink-700"
                 aria-label="Previous month"
               >
                 <ChevronLeft className="h-4 w-4" strokeWidth={2} />
               </button>
-              <span className="font-sans text-sm font-medium tabular-nums text-ink-700">
+              <span className="min-w-0 text-center font-sans text-sm font-medium tabular-nums text-ink-700">
                 {format(viewMonth, "MMMM yyyy")}
               </span>
               <button
                 type="button"
                 onClick={() => setViewMonth((m) => addMonths(m, 1))}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-500 transition-colors duration-150 hover:bg-parchment-200/50 hover:text-ink-700"
+                className="flex h-8 w-9 items-center justify-center justify-self-end rounded-lg text-ink-400 transition-colors duration-150 hover:bg-parchment-200/45 hover:text-ink-700"
                 aria-label="Next month"
               >
                 <ChevronRight className="h-4 w-4" strokeWidth={2} />
               </button>
             </div>
 
-            <div className="mb-1 grid grid-cols-7 gap-0.5 text-center">
+            <div className="mb-1.5 grid grid-cols-7 gap-0.5 text-center">
               {weekdayLabels.map((w, i) => (
                 <div
                   key={`wd-${i}`}
-                  className="font-sans text-[10px] font-medium uppercase tracking-wide text-ink-400/90"
+                  className="pointer-events-none select-none font-sans text-[10px] font-medium uppercase tracking-wide text-ink-500/85"
                 >
                   {w}
                 </div>
@@ -178,8 +240,14 @@ export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApp
                 const outside = !isSameMonth(day, viewMonth);
                 const isStart = Boolean(selStart && isSameDay(startOfDay(day), selStart));
                 const isEnd = Boolean(selEnd && isSameDay(startOfDay(day), selEnd));
-                const inHighlight =
-                  Boolean(rangeLoHi && !outside && inInclusiveRange(day, rangeLoHi[0], rangeLoHi[1]));
+                const inMiddle =
+                  Boolean(
+                    rangeLoHi &&
+                      !outside &&
+                      inInclusiveRange(day, rangeLoHi[0], rangeLoHi[1]) &&
+                      !isStart &&
+                      !isEnd,
+                  );
                 const isEndpoint = isStart || isEnd;
                 const onlyStart = Boolean(selStart && !selEnd && isStart);
 
@@ -187,15 +255,24 @@ export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApp
                   <button
                     key={format(day, "yyyy-MM-dd")}
                     type="button"
-                    onClick={() => handleDayClick(day)}
-                    onMouseEnter={() => setHoverDay(day)}
+                    disabled={outside}
+                    onClick={() => !outside && handleDayClick(day)}
+                    onMouseEnter={() => !outside && setHoverDay(day)}
                     className={[
-                      "relative flex h-9 w-full items-center justify-center rounded-lg font-sans text-[13px] tabular-nums transition-[background-color,color,box-shadow] duration-200 ease-out",
-                      outside ? "text-ink-400/35" : "text-ink-700",
-                      inHighlight && !outside ? "bg-accent-500/[0.15] text-ink-800" : "",
-                      !inHighlight && !outside ? "hover:bg-parchment-200/55" : "",
-                      isEndpoint ? "z-[1] font-medium text-ink-900 shadow-[inset_0_0_0_1px_rgba(180,87,31,0.22)]" : "",
-                      onlyStart ? "ring-1 ring-accent-500/30 ring-offset-1 ring-offset-parchment-50" : "",
+                      "relative flex h-9 w-full items-center justify-center rounded-lg font-sans text-[13px] tabular-nums transition-[background-color,color,opacity] duration-200 ease-out",
+                      outside
+                        ? "cursor-default opacity-[0.38] text-ink-400"
+                        : "text-ink-700",
+                      inMiddle
+                        ? "bg-accent-500/[0.06] text-ink-700 hover:bg-accent-500/[0.09]"
+                        : "",
+                      !outside && !inMiddle && !isEndpoint
+                        ? "hover:bg-parchment-200/50 active:bg-parchment-200/65"
+                        : "",
+                      isEndpoint
+                        ? "z-[1] bg-parchment-200/90 font-semibold text-ink-900"
+                        : "",
+                      onlyStart ? "ring-1 ring-accent-500/25" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -205,8 +282,8 @@ export function NarrativeDateRangePopover({ open, onClose, fromISO, toISO, onApp
                 );
               })}
             </div>
-            <p className="mt-2 px-0.5 text-center font-sans text-[11px] leading-snug text-ink-400">
-              Tap a start day, then an end day.
+            <p className="mt-2.5 px-1 text-center font-sans text-xs leading-snug text-ink-500/95">
+              Choose the first and last day of your chapter.
             </p>
           </motion.div>
         </>
