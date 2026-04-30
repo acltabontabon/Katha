@@ -5,6 +5,7 @@ import { AnimatePresence } from "../ui/AnimatePresence";
 import type { GitHubVerificationResult, SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
 import { SetupErrorPanel } from "./SetupErrorPanel";
+import { LocalAiSetupPanel } from "./LocalAiSetupPanel";
 import { SetupIllustration } from "./SetupIllustration";
 import { SetupProgress } from "./SetupProgress";
 import { SetupStage } from "./SetupStage";
@@ -23,14 +24,11 @@ type Props = {
   onRetry: () => void;
   onTestAgain: () => void;
   testingModel: boolean;
-  onWriteFirstKatha: () => void;
-  onOpenOllama: () => void;
+  onDismissSetup: () => void;
   onVerifyGitHub: (token: string) => void;
   onSkipGitHub: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
-  selectedRange: string;
-  onSelectRange: (value: string) => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
   showDetails: boolean;
@@ -47,14 +45,11 @@ export function SetupWizard({
   onRetry,
   onTestAgain,
   testingModel,
-  onWriteFirstKatha,
-  onOpenOllama,
+  onDismissSetup,
   onVerifyGitHub,
   onSkipGitHub,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
-  selectedRange,
-  onSelectRange,
   githubVerification,
   githubVerifying,
   showDetails,
@@ -66,16 +61,13 @@ export function SetupWizard({
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showTokenHint, setShowTokenHint] = useState(false);
 
-  const [rangeConfirmed, setRangeConfirmed] = useState(false);
   const activeStage = useMemo(() => {
     if (!welcomeDismissed) return "welcome" as const;
     if (!status) return "local-ai" as const;
     if (!status.localAIReady) return "local-ai" as const;
     if (!status.githubConnected) return "connect-github" as const;
-    if (!rangeConfirmed && githubVerification?.connected) return "verify-github" as const;
-    if (!rangeConfirmed) return "choose-range" as const;
     return "ready" as const;
-  }, [status, rangeConfirmed, githubVerification?.connected, welcomeDismissed]);
+  }, [status, welcomeDismissed]);
   const failedStage = status?.errorMessage
     ? stageFromBackendStep(status.currentStep)
     : null;
@@ -90,8 +82,7 @@ export function SetupWizard({
     onRetry,
     onTestAgain,
     testingModel,
-    onWriteFirstKatha,
-    onOpenOllama,
+    onDismissSetup,
     tokenInput,
     onTokenInput: setTokenInput,
     onVerifyGitHub,
@@ -103,11 +94,6 @@ export function SetupWizard({
     onCloseHelpModal: () => setShowHelpModal(false),
     showTokenHint,
     onShowTokenHint: () => setShowTokenHint(true),
-    selectedRange,
-    onSelectRange: (value: string) => {
-      onSelectRange(value);
-      setRangeConfirmed(true);
-    },
     githubVerification,
     githubVerifying,
     showDetails,
@@ -116,12 +102,12 @@ export function SetupWizard({
   });
 
   return (
-    <section className="mx-auto flex h-[calc(100vh-96px)] w-full max-w-[1140px] px-6 py-6 lg:px-8 lg:py-8">
+    <section className="mx-auto flex h-[calc(100vh-96px)] w-full max-w-[1140px] px-5 py-4 lg:px-7 lg:py-5">
       <div className="grid h-full w-full max-h-[calc(100vh-96px)] grid-cols-1 overflow-hidden rounded-3xl border border-parchment-200/80 bg-parchment-50/95 shadow-paper lg:grid-cols-[65%_35%]">
         <div className="flex min-h-0 flex-col">
           <div
-            className={`mx-auto min-h-0 w-full max-w-[740px] flex-1 px-7 py-7 sm:px-9 sm:py-8 ${
-              isWelcomeStage ? "overflow-hidden" : "overflow-auto"
+            className={`mx-auto flex min-h-0 w-full max-w-[740px] flex-1 flex-col px-6 py-5 sm:px-8 sm:py-6 ${
+              isWelcomeStage || activeStage === "local-ai" ? "overflow-hidden" : "overflow-auto"
             }`}
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -132,9 +118,10 @@ export function SetupWizard({
         <aside className="border-t border-parchment-200/60 bg-parchment-100/35 px-6 py-6 lg:border-l lg:border-t-0">
           <div className={`space-y-4 ${isWelcomeStage ? "pt-1" : ""}`}>
             <SetupIllustration stage={activeStage} />
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
-              Setup journey
-            </p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Setup journey</p>
+            {activeStage === "local-ai" && inProgress ? (
+              <p className="text-xs leading-snug text-ink-600">Your local AI setup is in progress.</p>
+            ) : null}
             <SetupProgress activeStage={activeStage} failedStage={failedStage} compact={isWelcomeStage} />
           </div>
         </aside>
@@ -211,13 +198,12 @@ function renderStage({
   stage,
   status,
   inProgress,
-  activeMessage,
+  activeMessage: _activeMessage,
   onSetup,
   onRetry,
   onTestAgain,
   testingModel,
-  onWriteFirstKatha,
-  onOpenOllama,
+  onDismissSetup,
   tokenInput,
   onTokenInput,
   onVerifyGitHub,
@@ -229,8 +215,6 @@ function renderStage({
   onCloseHelpModal: _onCloseHelpModal,
   showTokenHint,
   onShowTokenHint,
-  selectedRange,
-  onSelectRange,
   githubVerification,
   githubVerifying,
   showDetails,
@@ -245,8 +229,7 @@ function renderStage({
   onRetry: () => void;
   onTestAgain: () => void;
   testingModel: boolean;
-  onWriteFirstKatha: () => void;
-  onOpenOllama: () => void;
+  onDismissSetup: () => void;
   tokenInput: string;
   onTokenInput: (value: string) => void;
   onVerifyGitHub: (token: string) => void;
@@ -258,8 +241,6 @@ function renderStage({
   onCloseHelpModal: () => void;
   showTokenHint: boolean;
   onShowTokenHint: () => void;
-  selectedRange: string;
-  onSelectRange: (value: string) => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
   showDetails: boolean;
@@ -318,11 +299,9 @@ function renderStage({
           onToggleDetails={onToggleDetails}
         />
         <SetupActionPanel
-          primaryLabel="Retry"
+          primaryLabel="Retry setup"
           primaryAction={onRetry}
           primaryDisabled={inProgress}
-          secondaryLabel={status.canOpenOllama ? "Open Ollama" : undefined}
-          secondaryAction={status.canOpenOllama ? onOpenOllama : undefined}
         />
       </SetupStage>
     );
@@ -331,31 +310,16 @@ function renderStage({
   switch (stage) {
     case "local-ai":
       return (
-        <SetupStage
-          title="Prepare your local writer"
-          body="Before we open your GitHub chapter, Katha makes sure local AI is ready on this Mac."
-          status={inProgress ? activeMessage : status?.progressMessage}
+        <motion.div
+          key="local-ai-flow"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="flex min-h-0 flex-1 flex-col"
         >
-          <TestKathaPreview preview={status?.testPreview} />
-          <SetupActionPanel
-            primaryLabel={inProgress ? "Preparing..." : "Set up local AI"}
-            primaryAction={onSetup}
-            secondaryDisabled={inProgress}
-            secondaryLabel={status?.canOpenOllama ? "Open Ollama" : undefined}
-            secondaryAction={status?.canOpenOllama ? onOpenOllama : undefined}
-            primaryDisabled={inProgress}
-          />
-          <div className="mt-3">
-            <button
-              type="button"
-              className="text-xs font-medium text-accent-700 underline-offset-2 hover:underline"
-              onClick={onTestAgain}
-              disabled={testingModel}
-            >
-              {testingModel ? "Testing..." : "Run local model test"}
-            </button>
-          </div>
-        </SetupStage>
+          <LocalAiSetupPanel status={status} inProgress={inProgress} onSetup={onSetup} />
+        </motion.div>
       );
     case "connect-github":
       return (
@@ -364,6 +328,31 @@ function renderStage({
           body="Katha needs your GitHub activity so it can turn your work into a story."
           status="Katha uses this token only to read your GitHub activity. Your token stays on this Mac."
         >
+          {status?.localAIReady ? (
+            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/85 px-4 py-3 text-sm text-emerald-950">
+              <p className="font-medium">Your local writer is ready.</p>
+              <p className="mt-1 text-xs text-emerald-900/90">
+                Next, connect GitHub so Katha can read your activity. Your token stays on this Mac.
+              </p>
+            </div>
+          ) : null}
+          {githubVerification?.connected ? (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4"
+            >
+              <p className="text-sm font-semibold text-emerald-900">
+                @{githubVerification.username || status?.githubUsername || "github-user"}
+              </p>
+              <p className="mt-1 text-xs text-emerald-800">
+                Sample activity: {githubVerification.sampleActivityCount ?? status?.sampleActivityCount ?? 0}
+              </p>
+              {githubVerification.errorMessage ? (
+                <p className="mt-2 text-xs text-amber-700">{githubVerification.errorMessage}</p>
+              ) : null}
+            </motion.div>
+          ) : null}
           <label className="block text-xs font-medium uppercase tracking-wide text-ink-500">
             GitHub token
             <input
@@ -420,84 +409,25 @@ function renderStage({
           </div>
         </SetupStage>
       );
-    case "verify-github":
+    case "ready":
       return (
         <SetupStage
-          title="GitHub verified"
-          body="GitHub is connected. Katha can now find the story in your work."
-          status={githubVerifying ? "Reading your GitHub trail..." : "Connected account"}
+          title="You're ready"
+          body="Local AI and GitHub are connected. Pick a time range in the toolbar, then generate your Katha on the main screen."
+          status="Setup complete"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4"
-          >
-            <p className="text-sm font-semibold text-emerald-900">
-              @{githubVerification?.username || status?.githubUsername || "github-user"}
-            </p>
-            <p className="mt-1 text-xs text-emerald-800">
-              Sample activity: {githubVerification?.sampleActivityCount ?? status?.sampleActivityCount ?? 0}
-            </p>
-            {githubVerification?.errorMessage ? (
-              <p className="mt-2 text-xs text-amber-700">{githubVerification.errorMessage}</p>
-            ) : null}
-          </motion.div>
-          <SetupActionPanel
-            primaryLabel="Choose activity range"
-            primaryAction={() => onSelectRange(selectedRange || "weekly")}
-          />
+          <SuccessPulse />
+          <TestKathaPreview preview={status?.testPreview} />
+          <SetupActionPanel primaryLabel="Back to Katha" primaryAction={onDismissSetup} />
           <div className="mt-3">
             <button
               type="button"
               onClick={onRemoveGitHubToken}
               className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
             >
-              Remove token
+              Remove GitHub token
             </button>
           </div>
-        </SetupStage>
-      );
-    case "choose-range":
-      return (
-        <SetupStage
-          title="Choose activity range"
-          body="Pick the chapter window Katha should read first."
-          status="Default: This Week"
-        >
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { id: "weekly", label: "This Week" },
-              { id: "monthly", label: "This Month" },
-              { id: "ytd", label: "Year to Date" },
-              { id: "custom", label: "Custom" },
-            ].map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => onSelectRange(option.id)}
-                className={`rounded-2xl border px-3 py-2 text-sm ${
-                  selectedRange === option.id
-                    ? "border-accent-500 bg-accent-50 text-accent-800"
-                    : "border-parchment-200 bg-white text-ink-700"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-ink-500">Finding the fragments of your story...</p>
-        </SetupStage>
-      );
-    case "ready":
-      return (
-        <SetupStage
-          title="Ready to write first Katha"
-          body="Your local writer is ready. Your work can now be told as a story."
-          status="Setup complete"
-        >
-          <SuccessPulse />
-          <TestKathaPreview preview={status?.testPreview} />
-          <SetupActionPanel primaryLabel="Write my first Katha" primaryAction={onWriteFirstKatha} />
         </SetupStage>
       );
     default:
@@ -527,8 +457,7 @@ function SuccessPulse() {
 
 function errorTitle(stage: JourneyStage): string {
   if (stage === "local-ai") return "I couldn't start your local writer yet.";
-  if (stage === "connect-github" || stage === "verify-github")
-    return "I couldn't verify GitHub yet.";
+  if (stage === "connect-github") return "I couldn't verify GitHub yet.";
   return "I couldn't finish this setup step yet.";
 }
 
@@ -540,14 +469,11 @@ function fallbackSuggestions(stage: JourneyStage): string[] {
       "Restart Katha if needed.",
     ];
   }
-  if (stage === "connect-github" || stage === "verify-github") {
+  if (stage === "connect-github") {
     return [
       "Check token permissions and copy it again.",
       "Try Verify GitHub once more.",
     ];
-  }
-  if (stage === "choose-range") {
-    return ["Check your internet connection.", "Click Retry."];
   }
   return ["Click Retry to continue setup."];
 }

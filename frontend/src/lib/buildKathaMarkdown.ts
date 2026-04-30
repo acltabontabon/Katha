@@ -15,9 +15,9 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   lines.push(`*${formatRange(entry.range.from, entry.range.to)}*`);
   lines.push("");
   if (entry.generation?.provider === "ollama") {
-    lines.push(`Generated with Ollama (${entry.generation.modelName || "unknown model"})`);
+    lines.push(`Generated with Ollama (${entry.generation.modelName || "qwen2.5:7b"})`);
   } else {
-    lines.push("Generated with template fallback");
+    lines.push(`Generated with Katha (${entry.generation?.modelName || "local"})`);
   }
   lines.push("");
   lines.push(entry.summary);

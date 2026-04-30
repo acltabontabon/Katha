@@ -77,46 +77,55 @@ type EvidenceDTO struct {
 }
 
 type GenerationDTO struct {
-	Provider       string                   `json:"provider"`
-	ModelName      string                   `json:"modelName"`
-	FallbackUsed   bool                     `json:"fallbackUsed"`
-	FallbackReason string                   `json:"fallbackReason"`
-	Note           string                   `json:"note"`
-	Diagnostics    GenerationDiagnosticsDTO `json:"diagnostics"`
+	Provider    string                   `json:"provider"`
+	ModelName   string                   `json:"modelName"`
+	Diagnostics GenerationDiagnosticsDTO `json:"diagnostics"`
 }
 
 type GenerationDiagnosticsDTO struct {
-	Provider       string                          `json:"provider"`
-	ModelName      string                          `json:"modelName"`
-	Endpoint       string                          `json:"endpoint"`
-	StartedAt      string                          `json:"startedAt"`
-	DurationMs     int64                           `json:"durationMs"`
-	ActivityCount  int                             `json:"activityCount"`
-	PromptChars    int                             `json:"promptChars"`
-	ResponseStatus int                             `json:"responseStatus"`
-	ErrorType      string                          `json:"errorType"`
-	RawError       string                          `json:"rawError"`
-	ParseError     string                          `json:"parseError"`
-	Retried        bool                            `json:"retried"`
-	RetryCount     int                             `json:"retryCount"`
-	FinalResult    string                          `json:"finalResult"`
-	FailedStage    string                          `json:"failedStage"`
-	Stages         []GenerationStageDiagnosticsDTO `json:"stages"`
-	DebugSummary   string                          `json:"debugSummary,omitempty"`
+	Provider          string                          `json:"provider"`
+	ModelName         string                          `json:"modelName"`
+	Endpoint          string                          `json:"endpoint"`
+	StartedAt         string                          `json:"startedAt"`
+	DurationMs        int64                           `json:"durationMs"`
+	ActivityCount     int                             `json:"activityCount"`
+	RepoCount         int                             `json:"repoCount"`
+	SelectedCommits   int                             `json:"selectedCommits"`
+	PromptChars       int                             `json:"promptChars"`
+	ResponseStatus    int                             `json:"responseStatus"`
+	ErrorType         string                          `json:"errorType"`
+	RawError          string                          `json:"rawError"`
+	ParseError        string                          `json:"parseError"`
+	Retried           bool                            `json:"retried"`
+	RetryCount        int                             `json:"retryCount"`
+	FinalResult       string                          `json:"finalResult"`
+	FailedStage       string                          `json:"failedStage"`
+	Stages            []GenerationStageDiagnosticsDTO `json:"stages"`
+	DebugSummary      string                          `json:"debugSummary,omitempty"`
+	ValidationResult  string                          `json:"validationResult"`
+	ValidationReasons []string                        `json:"validationReasons,omitempty"`
+	UnloadAttempted   bool                            `json:"unloadAttempted"`
+	UnloadResult      string                          `json:"unloadResult"`
+	UnloadError       string                          `json:"unloadError,omitempty"`
 }
 
 type GenerationStageDiagnosticsDTO struct {
-	Stage          string `json:"stage"`
-	StartedAt      string `json:"startedAt"`
-	DurationMs     int64  `json:"durationMs"`
-	PromptChars    int    `json:"promptChars"`
-	ResponseStatus int    `json:"responseStatus"`
-	ErrorType      string `json:"errorType"`
-	RawError       string `json:"rawError"`
-	ParseError     string `json:"parseError"`
-	Retried        bool   `json:"retried"`
-	RetryCount     int    `json:"retryCount"`
-	FinalResult    string `json:"finalResult"`
+	Stage                    string `json:"stage"`
+	StartedAt                string `json:"startedAt"`
+	DurationMs               int64  `json:"durationMs"`
+	PromptChars              int    `json:"promptChars"`
+	ResponseStatus           int    `json:"responseStatus"`
+	ErrorType                string `json:"errorType"`
+	RawError                 string `json:"rawError"`
+	ParseError               string `json:"parseError"`
+	Retried                  bool   `json:"retried"`
+	RetryCount               int    `json:"retryCount"`
+	FinalResult              string `json:"finalResult"`
+	TimeoutMs                int64  `json:"timeoutMs,omitempty"`
+	RepoCount                int    `json:"repoCount,omitempty"`
+	EvidenceCount            int    `json:"evidenceCount,omitempty"`
+	PromptCharsBeforeCompact int    `json:"promptCharsBeforeCompact,omitempty"`
+	PromptCharsAfterCompact  int    `json:"promptCharsAfterCompact,omitempty"`
 }
 
 type KathaDTO struct {
@@ -186,6 +195,9 @@ type SetupStatusDTO struct {
 	GitHubAvatarURL      string   `json:"githubAvatarUrl"`
 	SampleActivityCount  int      `json:"sampleActivityCount"`
 	AccessibleReposCount int      `json:"accessibleReposCount"`
+	DownloadCompleted    int64    `json:"downloadCompleted"`
+	DownloadTotal        int64    `json:"downloadTotal"`
+	DownloadLastStatus   string   `json:"downloadLastStatus"`
 }
 
 type GitHubVerificationDTO struct {
@@ -206,15 +218,12 @@ func NewApp() *App {
 	mockProvider := pipeline.MockActivityProvider{}
 	githubProvider := activitygithub.NewProvider(githubClient, credentialStore)
 	return &App{
-		provider:       mockProvider,
-		mockProvider:   mockProvider,
-		githubProvider: githubProvider,
-		normalizer:     pipeline.SimpleNormalizer{},
-		aggregator:     pipeline.SimpleAggregator{},
-		generator: pipeline.FallbackJournalGenerator{
-			Primary:  pipeline.NewOllamaJournalGenerator(),
-			Fallback: pipeline.TemplateJournalGenerator{},
-		},
+		provider:         mockProvider,
+		mockProvider:     mockProvider,
+		githubProvider:   githubProvider,
+		normalizer:       pipeline.SimpleNormalizer{},
+		aggregator:       pipeline.SimpleAggregator{},
+		generator:        pipeline.NewOllamaJournalGenerator(),
 		journalStore:     store.NewMemoryJournalStore(),
 		bootstrapper:     bootstrap.NewOllamaBootstrapper(),
 		settingsStore:    store.NewFileSettingsStore(settingsPath),
@@ -230,14 +239,20 @@ func (a *App) startup(ctx context.Context) {
 	if err == nil {
 		a.settings = settings
 		a.setupCompleted = settings.SetupCompleted || settings.LocalAIReady
-		if settings.ModelName != "" {
-			a.defaultModelName = settings.ModelName
+		a.defaultModelName = bootstrap.DefaultModel
+		needsModelPersist := false
+		if settings.ModelName == "" || settings.ModelName == "llama3.2:3b" || settings.ModelName != bootstrap.DefaultModel {
+			a.settings.ModelName = bootstrap.DefaultModel
+			needsModelPersist = true
 		}
 		if settings.SelectedDefaultRange == "" {
 			a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
 		}
 		if settings.GitHubConnected {
 			a.provider = a.githubProvider
+		}
+		if needsModelPersist {
+			_ = a.settingsStore.Save(ctx, a.settings)
 		}
 	}
 }
@@ -278,16 +293,36 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 		if !devMocksEnabled() {
 			return KathaDTO{}, errors.New("GITHUB_ONBOARDING_REQUIRED: Connect GitHub to generate your Katha.")
 		}
+		a.emitGenerationProgress(domain.GenerationProgress{
+			Stage:    "fetching_github",
+			Label:    generationProgressLabel("fetching_github"),
+			Progress: 6,
+			Detail:   "Loading mock activity",
+		})
 		raw, fetchErr := a.mockProvider.Fetch(a.ctx, tr, domain.FetchOptions{})
 		if fetchErr != nil {
+			a.emitGenerationFailed(6, fetchErr.Error())
 			return KathaDTO{}, fetchErr
 		}
+		a.emitGenerationProgress(domain.GenerationProgress{
+			Stage:    "fetching_github",
+			Label:    generationProgressLabel("fetching_github"),
+			Progress: 15,
+			Detail:   fmt.Sprintf("Loaded %d activities (dev mock)", len(raw)),
+		})
 		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."})
 	}
 
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "fetching_github",
+		Label:    generationProgressLabel("fetching_github"),
+		Progress: 4,
+		Detail:   "Requesting activity from GitHub",
+	})
 	provider := a.activeProvider()
 	raw, err := provider.Fetch(a.ctx, tr, domain.FetchOptions{})
 	if err != nil {
+		a.emitGenerationFailed(8, err.Error())
 		var ghErr *intgithub.Error
 		if errors.As(err, &ghErr) {
 			switch ghErr.Code {
@@ -301,6 +336,12 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 		}
 		return KathaDTO{}, err
 	}
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "fetching_github",
+		Label:    generationProgressLabel("fetching_github"),
+		Progress: 15,
+		Detail:   fmt.Sprintf("Loaded %d activities", len(raw)),
+	})
 
 	summary := ActivitySummaryDTO{}
 	if summaryProvider, ok := provider.(interface {
@@ -317,42 +358,118 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 }
 
 func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO) (KathaDTO, error) {
+	modelName := resolveModelName("", a.defaultModelName)
+
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "curating_evidence",
+		Label:    generationProgressLabel("curating_evidence"),
+		Progress: 18,
+		Detail:   "Normalizing activity",
+	})
 	normalized, err := a.normalizer.Normalize(a.ctx, raw)
 	if err != nil {
+		a.emitGenerationFailed(18, err.Error())
 		return KathaDTO{}, err
 	}
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "curating_evidence",
+		Label:    generationProgressLabel("curating_evidence"),
+		Progress: 22,
+		Detail:   "Building your activity timeline",
+	})
 	rangeActivity, weekly, err := a.aggregator.Aggregate(a.ctx, tr, normalized)
 	if err != nil {
+		a.emitGenerationFailed(22, err.Error())
 		return KathaDTO{}, err
 	}
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "curating_evidence",
+		Label:    generationProgressLabel("curating_evidence"),
+		Progress: 24,
+		Detail:   "Ready for storytelling",
+	})
+
 	req := domain.GenerationRequest{
-		PreferOllama:          a.settings.LocalAIReady && a.settings.GitHubConnected && len(raw) > 0,
-		ModelName:             resolveModelName("", a.defaultModelName),
-		Debug:                 generationDebugEnabled(),
-		AllowTemplateFallback: devMocksEnabled() && !a.settings.GitHubConnected,
+		PreferOllama: true,
+		ModelName:    modelName,
+		Debug:        generationDebugEnabled(),
+		OnGenerationProgress: func(p domain.GenerationProgress) {
+			a.emitGenerationProgress(p)
+		},
 	}
 	katha, err := a.generator.Generate(a.ctx, rangeActivity, weekly, raw, req)
 	if err != nil {
+		lastProgress := 75
+		detail := err.Error()
 		var genErr *pipeline.GenerationError
 		if errors.As(err, &genErr) {
+			switch genErr.Diagnostics.FailedStage {
+			case "stage1":
+				lastProgress = 40
+			case "stage2":
+				lastProgress = 62
+			case "stage3":
+				lastProgress = 82
+			}
+			detail = fmt.Sprintf("Failed stage: %s (%s). %s", genErr.Diagnostics.FailedStage, genErr.Code, genErr.FriendlyMessage())
+			d := genErr.Diagnostics
+			att, res, ues := a.unloadOllamaJournalModel(modelName)
+			d.UnloadAttempted = att
+			d.UnloadResult = res
+			d.UnloadError = ues
+			a.emitGenerationFailed(lastProgress, detail)
 			detailsPayload := map[string]any{
 				"title":   "Local AI could not write this Katha.",
 				"message": "Katha found your GitHub activity, but Ollama could not turn it into a story yet.",
 				"reason":  genErr.FriendlyMessage(),
 				"code":    genErr.Code,
-				"details": toGenerationDiagnosticsDTO(genErr.Diagnostics),
+				"details": toGenerationDiagnosticsDTO(d),
+			}
+			if sa := ollamaGenerationSuggestedAction(genErr.Code); sa != "" {
+				detailsPayload["suggestedAction"] = sa
 			}
 			payload, marshalErr := json.Marshal(detailsPayload)
 			if marshalErr == nil {
 				return KathaDTO{}, fmt.Errorf("OLLAMA_GENERATION_FAILED:%s", string(payload))
 			}
+		} else {
+			a.unloadOllamaJournalModel(modelName)
+			a.emitGenerationFailed(lastProgress, detail)
 		}
 		return KathaDTO{}, err
 	}
 	a.logGeneration(katha, tr, len(raw))
+
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "saving",
+		Label:    generationProgressLabel("saving"),
+		Progress: 92,
+		Detail:   "Writing to your journal",
+	})
 	if err := a.journalStore.Save(a.ctx, katha); err != nil {
+		a.unloadOllamaJournalModel(modelName)
+		a.emitGenerationFailed(92, fmt.Sprintf("Save failed: %v", err))
 		return KathaDTO{}, err
 	}
+
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "unloading",
+		Label:    generationProgressLabel("unloading"),
+		Progress: 97,
+		Detail:   "",
+	})
+	att, res, ues := a.unloadOllamaJournalModel(modelName)
+	katha.Generation.Diagnostics.UnloadAttempted = att
+	katha.Generation.Diagnostics.UnloadResult = res
+	katha.Generation.Diagnostics.UnloadError = ues
+
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "complete",
+		Label:    generationProgressLabel("complete"),
+		Progress: 100,
+		Detail:   "",
+	})
+
 	result := toDTO(katha)
 	result.ActivitySummary = activitySummary
 	return result, nil
@@ -391,8 +508,10 @@ func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
 
 func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
 	resolvedModel := resolveModelName(modelName, a.defaultModelName)
-	status := a.bootstrapper.Bootstrap(a.ctx, resolvedModel)
-	dto := toSetupDTO(status, resolvedModel, status.TestPassed, false)
+	status := a.bootstrapper.Bootstrap(a.ctx, resolvedModel, func(s bootstrap.SetupStatus) {
+		a.emitSetupProgress(s, resolvedModel)
+	})
+	dto := toSetupDTO(status, resolvedModel, a.setupCompleted, false)
 	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
 	dto.GitHubConnected = a.settings.GitHubConnected
 	dto.SelectedDefaultRange = a.selectedRange()
@@ -546,35 +665,98 @@ func (a *App) isSavedPositionLikelyVisible(ctx context.Context, width int, heigh
 		a.settings.Window.Y <= maxY
 }
 
-func resolveModelName(candidate string, fallback string) string {
-	if candidate != "" {
-		return candidate
-	}
-	if fallback != "" {
-		return fallback
-	}
+func resolveModelName(_ string, _ string) string {
 	return bootstrap.DefaultModel
 }
 
 func toSetupDTO(status bootstrap.SetupStatus, modelName string, setupCompleted bool, isAutoStart bool) SetupStatusDTO {
 	return SetupStatusDTO{
-		Installed:         status.Installed,
-		Running:           status.Running,
-		ModelAvailable:    status.ModelAvailable,
-		TestPassed:        status.TestPassed,
-		TestPreview:       status.TestPreview,
-		CurrentStep:       status.CurrentStep,
-		ErrorMessage:      status.ErrorMessage,
-		ActionableMessage: status.ActionableMessage,
-		Details:           status.Details,
-		ErrorCode:         status.ErrorCode,
-		ProgressMessage:   status.ProgressMessage,
-		SuggestedActions:  status.SuggestedActions,
-		CanOpenOllama:     status.CanOpenOllama,
-		SetupCompleted:    setupCompleted,
-		ModelName:         modelName,
-		IsAutoStart:       isAutoStart,
+		Installed:          status.Installed,
+		Running:            status.Running,
+		ModelAvailable:     status.ModelAvailable,
+		TestPassed:         status.TestPassed,
+		TestPreview:        status.TestPreview,
+		CurrentStep:        status.CurrentStep,
+		ErrorMessage:       status.ErrorMessage,
+		ActionableMessage:  status.ActionableMessage,
+		Details:            status.Details,
+		ErrorCode:          status.ErrorCode,
+		ProgressMessage:    status.ProgressMessage,
+		SuggestedActions:   status.SuggestedActions,
+		CanOpenOllama:      status.CanOpenOllama,
+		SetupCompleted:     setupCompleted,
+		ModelName:          modelName,
+		IsAutoStart:        isAutoStart,
+		DownloadCompleted:  status.DownloadCompleted,
+		DownloadTotal:      status.DownloadTotal,
+		DownloadLastStatus: status.DownloadLastStatus,
 	}
+}
+
+const generationProgressEvent = "katha:generation-progress"
+
+func generationProgressLabel(stage string) string {
+	switch stage {
+	case "fetching_github":
+		return "Reading your GitHub trail..."
+	case "curating_evidence":
+		return "Picking useful signals from your commits..."
+	case "repo_summary":
+		return "Understanding each project..."
+	case "synthesis":
+		return "Finding themes across your work..."
+	case "final_story":
+		return "Writing your Katha..."
+	case "saving":
+		return "Saving this chapter..."
+	case "unloading":
+		return "Releasing the local model..."
+	case "complete":
+		return "Your Katha is ready."
+	case "failed":
+		return "Generation stopped"
+	default:
+		return "Working..."
+	}
+}
+
+func (a *App) emitGenerationProgress(p domain.GenerationProgress) {
+	if strings.TrimSpace(p.Label) == "" {
+		p.Label = generationProgressLabel(p.Stage)
+	}
+	wailsruntime.EventsEmit(a.ctx, generationProgressEvent, p)
+}
+
+func (a *App) emitGenerationFailed(lastProgress int, detail string) {
+	wailsruntime.EventsEmit(a.ctx, generationProgressEvent, domain.GenerationProgress{
+		Stage:    "failed",
+		Label:    generationProgressLabel("failed"),
+		Progress: lastProgress,
+		Detail:   detail,
+	})
+}
+
+func (a *App) unloadOllamaJournalModel(modelName string) (attempted bool, result string, unloadErr string) {
+	og, ok := a.generator.(pipeline.OllamaJournalGenerator)
+	if !ok {
+		return false, "skipped", ""
+	}
+	att, res, err := og.UnloadJournalModel(a.ctx, modelName)
+	if err != nil {
+		return att, res, err.Error()
+	}
+	return att, res, ""
+}
+
+func (a *App) emitSetupProgress(status bootstrap.SetupStatus, modelName string) {
+	dto := toSetupDTO(status, modelName, a.setupCompleted, false)
+	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
+	dto.GitHubConnected = a.settings.GitHubConnected
+	dto.SelectedDefaultRange = a.selectedRange()
+	dto.GitHubUsername = a.settings.GitHubUsername
+	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
+	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
+	wailsruntime.EventsEmit(a.ctx, "katha:setup-progress", dto)
 }
 
 func (a *App) activeProvider() domain.ActivityProvider {
@@ -742,12 +924,9 @@ func toDTO(story domain.Katha) KathaDTO {
 		Raw:                    story.Raw,
 		Timeline:               timeline,
 		Generation: GenerationDTO{
-			Provider:       story.Generation.Provider,
-			ModelName:      story.Generation.ModelName,
-			FallbackUsed:   story.Generation.FallbackUsed,
-			FallbackReason: story.Generation.FallbackReason,
-			Note:           story.Generation.Note,
-			Diagnostics:    toGenerationDiagnosticsDTO(story.Generation.Diagnostics),
+			Provider:    story.Generation.Provider,
+			ModelName:   story.Generation.ModelName,
+			Diagnostics: toGenerationDiagnosticsDTO(story.Generation.Diagnostics),
 		},
 	}
 }
@@ -756,37 +935,62 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 	stages := make([]GenerationStageDiagnosticsDTO, 0, len(in.Stages))
 	for _, stage := range in.Stages {
 		stages = append(stages, GenerationStageDiagnosticsDTO{
-			Stage:          stage.Stage,
-			StartedAt:      stage.StartedAt,
-			DurationMs:     stage.DurationMs,
-			PromptChars:    stage.PromptChars,
-			ResponseStatus: stage.ResponseStatus,
-			ErrorType:      stage.ErrorType,
-			RawError:       stage.RawError,
-			ParseError:     stage.ParseError,
-			Retried:        stage.Retried,
-			RetryCount:     stage.RetryCount,
-			FinalResult:    stage.FinalResult,
+			Stage:                    stage.Stage,
+			StartedAt:                stage.StartedAt,
+			DurationMs:               stage.DurationMs,
+			PromptChars:              stage.PromptChars,
+			ResponseStatus:           stage.ResponseStatus,
+			ErrorType:                stage.ErrorType,
+			RawError:                 stage.RawError,
+			ParseError:               stage.ParseError,
+			Retried:                  stage.Retried,
+			RetryCount:               stage.RetryCount,
+			FinalResult:              stage.FinalResult,
+			TimeoutMs:                stage.TimeoutMs,
+			RepoCount:                stage.RepoCount,
+			EvidenceCount:            stage.EvidenceCount,
+			PromptCharsBeforeCompact: stage.PromptCharsBeforeCompact,
+			PromptCharsAfterCompact:  stage.PromptCharsAfterCompact,
 		})
 	}
 	return GenerationDiagnosticsDTO{
-		Provider:       in.Provider,
-		ModelName:      in.ModelName,
-		Endpoint:       in.Endpoint,
-		StartedAt:      in.StartedAt,
-		DurationMs:     in.DurationMs,
-		ActivityCount:  in.ActivityCount,
-		PromptChars:    in.PromptChars,
-		ResponseStatus: in.ResponseStatus,
-		ErrorType:      in.ErrorType,
-		RawError:       in.RawError,
-		ParseError:     in.ParseError,
-		Retried:        in.Retried,
-		RetryCount:     in.RetryCount,
-		FinalResult:    in.FinalResult,
-		FailedStage:    in.FailedStage,
-		Stages:         stages,
-		DebugSummary:   in.DebugSummary,
+		Provider:          in.Provider,
+		ModelName:         in.ModelName,
+		Endpoint:          in.Endpoint,
+		StartedAt:         in.StartedAt,
+		DurationMs:        in.DurationMs,
+		ActivityCount:     in.ActivityCount,
+		RepoCount:         in.RepoCount,
+		SelectedCommits:   in.SelectedCommits,
+		PromptChars:       in.PromptChars,
+		ResponseStatus:    in.ResponseStatus,
+		ErrorType:         in.ErrorType,
+		RawError:          in.RawError,
+		ParseError:        in.ParseError,
+		Retried:           in.Retried,
+		RetryCount:        in.RetryCount,
+		FinalResult:       in.FinalResult,
+		FailedStage:       in.FailedStage,
+		Stages:            stages,
+		DebugSummary:      in.DebugSummary,
+		ValidationResult:  in.ValidationResult,
+		ValidationReasons: append([]string(nil), in.ValidationReasons...),
+		UnloadAttempted:   in.UnloadAttempted,
+		UnloadResult:      in.UnloadResult,
+		UnloadError:       in.UnloadError,
+	}
+}
+
+func ollamaGenerationSuggestedAction(code string) string {
+	switch code {
+	case "timeout", "prompt_too_large":
+		return "Try a smaller date range or close other GPU-heavy apps, then generate again."
+	case "quality_check_failed":
+		return "Narrow the range so the story can stay closer to fewer commits."
+	case "json_parse_failed", "empty_response":
+		return "Generate again — local models sometimes return an invalid shape on busy weeks."
+	default:
+		return ""
 	}
 }
 
@@ -794,19 +998,16 @@ func (a *App) logGeneration(story domain.Katha, tr domain.TimeRange, activityCou
 	if !generationDebugEnabled() && !devMocksEnabled() {
 		return
 	}
-	reposCount := len(story.Workstreams)
 	logFields := fmt.Sprintf(
-		"generationProvider=%s modelName=%s activityCount=%d reposCount=%d dateRange=%s..%s",
+		"generationProvider=%s modelName=%s activityCount=%d repoCount=%d selectedCommits=%d dateRange=%s..%s",
 		story.Generation.Provider,
 		story.Generation.ModelName,
 		activityCount,
-		reposCount,
+		story.Generation.Diagnostics.RepoCount,
+		story.Generation.Diagnostics.SelectedCommits,
 		tr.From.Format("2006-01-02"),
 		tr.To.Format("2006-01-02"),
 	)
-	if strings.TrimSpace(story.Generation.FallbackReason) != "" {
-		logFields += fmt.Sprintf(" fallbackReason=%s", story.Generation.FallbackReason)
-	}
 	if story.Generation.Diagnostics.FinalResult != "" {
 		logFields += fmt.Sprintf(
 			" finalResult=%s failedStage=%s durationMs=%d promptChars=%d retryCount=%d",

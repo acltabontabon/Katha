@@ -1,60 +1,10 @@
 package pipeline
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	"Katha/internal/domain"
 )
-
-type stubGenerator struct {
-	katha domain.Katha
-	err   error
-}
-
-func (s stubGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
-	if s.err != nil {
-		return domain.Katha{}, s.err
-	}
-	return s.katha, nil
-}
-
-func TestFallbackGenerator_DisabledWhenFlagFalse(t *testing.T) {
-	t.Parallel()
-
-	g := FallbackJournalGenerator{
-		Primary:  stubGenerator{err: errors.New("ollama down")},
-		Fallback: stubGenerator{katha: domain.Katha{Title: "template"}},
-	}
-	_, err := g.Generate(context.Background(), domain.RangeActivity{}, domain.WeeklyActivity{}, nil, domain.GenerationRequest{
-		PreferOllama:          true,
-		AllowTemplateFallback: false,
-	})
-	if err == nil {
-		t.Fatalf("expected error when fallback is disabled")
-	}
-}
-
-func TestFallbackGenerator_UsesFallbackInDevMode(t *testing.T) {
-	t.Parallel()
-
-	g := FallbackJournalGenerator{
-		Primary:  stubGenerator{err: errors.New("ollama down")},
-		Fallback: stubGenerator{katha: domain.Katha{Title: "template"}},
-	}
-	out, err := g.Generate(context.Background(), domain.RangeActivity{}, domain.WeeklyActivity{}, nil, domain.GenerationRequest{
-		PreferOllama:          true,
-		ModelName:             "llama3.2:3b",
-		AllowTemplateFallback: true,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !out.Generation.FallbackUsed {
-		t.Fatalf("expected fallback metadata to be true")
-	}
-}
 
 func TestBuildRepoStageInputs_FiltersTrivialAndMergeCommits(t *testing.T) {
 	t.Parallel()
@@ -93,12 +43,44 @@ func TestTruncatePrompt_AppendsMarker(t *testing.T) {
 	}
 }
 
+func TestNormalizeCommitMessage_BumpVersionFamilyDropped(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"bump version", ""},
+		{"Bump version to 2.0", ""},
+		{"bump golang.org/x/net v0.12.0", ""},
+		{"feat(deps): bump axios to 1.2", "feat(deps): bump axios to 1.2"},
+		{"chore: routine", "chore: routine"},
+	}
+	for _, tc := range cases {
+		got := normalizeCommitMessage(tc.in)
+		if got != tc.want {
+			t.Fatalf("normalizeCommitMessage(%q) = %q want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestBuildRepoEvidenceForRepo_DropsBumpVersionCommits(t *testing.T) {
+	t.Parallel()
+	acts := []preparedActivity{
+		{Type: string(domain.ActivityCommit), Title: "bump version", Timestamp: "2026-01-15T12:00:00Z"},
+		{Type: string(domain.ActivityCommit), Title: "feat: real feature workstream item", Timestamp: "2026-01-16T12:00:00Z"},
+	}
+	ev := buildRepoEvidenceForRepo("acme/app", acts)
+	if len(ev.CommitMessages) != 1 || ev.CommitMessages[0] != "feat: real feature workstream item" {
+		t.Fatalf("expected bump version dropped, got %#v", ev.CommitMessages)
+	}
+}
+
 func TestStage1CacheKeyScopeByDateRange(t *testing.T) {
 	t.Parallel()
 
 	gen := NewOllamaJournalGenerator()
-	keyA := "acme/api|2026-01-01|2026-01-31|llama3.2:3b|" + filterVersion
-	keyB := "acme/api|2026-02-01|2026-02-28|llama3.2:3b|" + filterVersion
+	keyA := "acme/api|2026-01-01|2026-01-31|qwen2.5:7b|" + filterVersion
+	keyB := "acme/api|2026-02-01|2026-02-28|qwen2.5:7b|" + filterVersion
 	gen.stage1[keyA] = repoInterpretation{Repo: "acme/api", PlainEnglishSummary: "A"}
 	gen.stage1[keyB] = repoInterpretation{Repo: "acme/api", PlainEnglishSummary: "B"}
 	if gen.stage1[keyA].PlainEnglishSummary == gen.stage1[keyB].PlainEnglishSummary {

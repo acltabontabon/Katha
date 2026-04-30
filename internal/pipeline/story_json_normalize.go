@@ -144,6 +144,55 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+var jsonTrailingCommaRE = regexp.MustCompile(`,(\s*[\]}])`)
+
+// repairLooseJSON fixes common model mistakes (e.g. trailing commas) before json.Unmarshal.
+func repairLooseJSON(jsonBlock string) string {
+	jsonBlock = strings.TrimSpace(jsonBlock)
+	return jsonTrailingCommaRE.ReplaceAllString(jsonBlock, "$1")
+}
+
+func finalTopProjectFromString(s string) finalTopProject {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return finalTopProject{}
+	}
+	for _, sep := range []string{" — ", " – ", " | ", ": ", "\t"} {
+		if i := strings.Index(s, sep); i > 0 {
+			repo := strings.TrimSpace(s[:i])
+			rest := strings.TrimSpace(s[i+len(sep):])
+			if repoLooksGrounded(repo) {
+				return finalTopProject{Repo: repo, Summary: rest, WhyItMatters: rest}
+			}
+		}
+	}
+	if i := strings.Index(s, "/"); i > 0 {
+		end := len(s)
+		for j := i + 1; j < len(s); j++ {
+			if s[j] == ' ' || s[j] == '\t' {
+				end = j
+				break
+			}
+		}
+		candidate := strings.TrimSpace(s[:end])
+		if repoLooksGrounded(candidate) {
+			tail := strings.TrimSpace(s[end:])
+			tail = strings.TrimPrefix(tail, ":")
+			tail = strings.TrimSpace(tail)
+			return finalTopProject{Repo: candidate, Summary: tail, WhyItMatters: tail}
+		}
+	}
+	return finalTopProject{Summary: s}
+}
+
+func repoLooksGrounded(repo string) bool {
+	repo = strings.TrimSpace(repo)
+	if repo == "" || len(repo) > 200 {
+		return false
+	}
+	return strings.Count(repo, "/") == 1 && !strings.ContainsAny(repo, " \n\t")
+}
+
 func normalizeTopProjects(v interface{}) []finalTopProject {
 	if v == nil {
 		return nil
@@ -152,18 +201,29 @@ func normalizeTopProjects(v interface{}) []finalTopProject {
 	case []interface{}:
 		out := make([]finalTopProject, 0, len(x))
 		for _, el := range x {
+			if str, ok := el.(string); ok {
+				fp := finalTopProjectFromString(str)
+				if strings.TrimSpace(fp.Repo) != "" || strings.TrimSpace(fp.Summary) != "" {
+					out = append(out, fp)
+				}
+				continue
+			}
 			m, ok := el.(map[string]interface{})
 			if !ok {
 				continue
 			}
 			wh := stringFromAny(m["whatHappened"])
 			su := stringFromAny(m["summary"])
+			why := firstNonEmpty(stringFromAny(m["whyItMatters"]), stringFromAny(m["whyItMattered"]))
+			ev := normalizeStringSlice(m["evidence"])
+			if len(ev) == 0 {
+				ev = normalizeStringSlice(m["evidenceCommits"])
+			}
 			out = append(out, finalTopProject{
 				Repo:            stringFromAny(m["repo"]),
 				Summary:         firstNonEmpty(su, wh),
-				WhatHappened:    wh,
-				WhyItMattered:   stringFromAny(m["whyItMattered"]),
-				EvidenceCommits: normalizeStringSlice(m["evidenceCommits"]),
+				WhyItMatters:    why,
+				EvidenceCommits: ev,
 				ActivityCount:   intFromAny(m["activityCount"]),
 				Themes:          normalizeStringSlice(m["themes"]),
 			})
@@ -172,13 +232,17 @@ func normalizeTopProjects(v interface{}) []finalTopProject {
 	case map[string]interface{}:
 		wh := stringFromAny(x["whatHappened"])
 		su := stringFromAny(x["summary"])
+		why := firstNonEmpty(stringFromAny(x["whyItMatters"]), stringFromAny(x["whyItMattered"]))
+		ev := normalizeStringSlice(x["evidence"])
+		if len(ev) == 0 {
+			ev = normalizeStringSlice(x["evidenceCommits"])
+		}
 		return []finalTopProject{
 			{
 				Repo:            stringFromAny(x["repo"]),
 				Summary:         firstNonEmpty(su, wh),
-				WhatHappened:    wh,
-				WhyItMattered:   stringFromAny(x["whyItMattered"]),
-				EvidenceCommits: normalizeStringSlice(x["evidenceCommits"]),
+				WhyItMatters:    why,
+				EvidenceCommits: ev,
 				ActivityCount:   intFromAny(x["activityCount"]),
 				Themes:          normalizeStringSlice(x["themes"]),
 			},
@@ -186,30 +250,6 @@ func normalizeTopProjects(v interface{}) []finalTopProject {
 	default:
 		return nil
 	}
-}
-
-func normalizeEvidence(v interface{}) []modelEvidence {
-	if v == nil {
-		return nil
-	}
-	arr, ok := v.([]interface{})
-	if !ok {
-		return nil
-	}
-	out := make([]modelEvidence, 0, len(arr))
-	for _, el := range arr {
-		m, ok := el.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		out = append(out, modelEvidence{
-			Label: stringFromAny(m["label"]),
-			Repo:  stringFromAny(m["repo"]),
-			Type:  stringFromAny(m["type"]),
-			URL:   stringFromAny(m["url"]),
-		})
-	}
-	return out
 }
 
 func splitAnchoredField(v interface{}) (text string, evidence []string) {
@@ -288,6 +328,8 @@ func padEvidenceRows(texts []string, evidences [][]string) ([]string, [][]string
 func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	openingText, openingEv := splitAnchoredField(m["opening"])
 	summaryText, _ := splitAnchoredField(m["summary"])
+	subtitleText, _ := splitAnchoredField(m["subtitle"])
+	combinedSummary := firstNonEmpty(subtitleText, summaryText)
 	km, kme := normalizeAnchoredStrings(m["keyMoments"])
 	ps, pse := normalizeAnchoredStrings(m["problemsSolved"])
 	fp, fe := normalizeAnchoredStrings(m["frictionPoints"])
@@ -295,12 +337,11 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	pr, pe := normalizeAnchoredStrings(m["performanceReviewNotes"])
 	return finalStoryDraft{
 		Title:                  stringFromAny(m["title"]),
-		Summary:                summaryText,
+		Subtitle:               subtitleText,
+		Summary:                combinedSummary,
 		Opening:                openingText,
 		OpeningEvidence:        openingEv,
-		Narrative:              stringFromAny(m["narrative"]),
 		TopProjects:            normalizeTopProjects(m["topProjects"]),
-		Workstreams:            normalizeStringSlice(m["workstreams"]),
 		KeyMoments:             km,
 		KeyMomentsEvidence:     kme,
 		ProblemsSolved:         ps,
@@ -313,36 +354,84 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 		PerformanceEvidence:    pe,
 		NextChapter:            normalizeStringSlice(m["nextChapter"]),
 		Themes:                 normalizeStringSlice(m["themes"]),
-		Evidence:               normalizeEvidence(m["evidence"]),
 	}
 }
 
 func repoInterpretationFromMap(m map[string]interface{}) repoInterpretation {
+	ev := normalizeStringSlice(m["evidence"])
+	if len(ev) == 0 {
+		ev = normalizeStringSlice(m["evidenceCommitMessages"])
+	}
+	problems := normalizeStringSlice(m["problemsSuggestedByActivity"])
+	if len(problems) == 0 {
+		problems = normalizeStringSlice(m["possibleProblemsSolved"])
+	}
+	friction := normalizeStringSlice(m["frictionSignals"])
+	if len(friction) == 0 {
+		friction = normalizeStringSlice(m["possibleFriction"])
+	}
 	return repoInterpretation{
-		Repo:                   stringFromAny(m["repo"]),
-		PlainEnglishSummary:    stringFromAny(m["plainEnglishSummary"]),
-		Themes:                 normalizeStringSlice(m["themes"]),
-		NotableChanges:         normalizeStringSlice(m["notableChanges"]),
-		EvidenceCommitMessages: normalizeStringSlice(m["evidenceCommitMessages"]),
-		PossibleProblemsSolved: normalizeStringSlice(m["possibleProblemsSolved"]),
-		PossibleFriction:       normalizeStringSlice(m["possibleFriction"]),
+		Repo:                        stringFromAny(m["repo"]),
+		PlainEnglishSummary:         stringFromAny(m["plainEnglishSummary"]),
+		Themes:                      normalizeStringSlice(m["themes"]),
+		NotableChanges:              normalizeStringSlice(m["notableChanges"]),
+		Evidence:                    ev,
+		ProblemsSuggestedByActivity: problems,
+		FrictionSignals:             friction,
 	}
 }
 
+func normalizeSynthTopProjects(v interface{}) []synthTopProject {
+	if v == nil {
+		return nil
+	}
+	arr, ok := v.([]interface{})
+	if !ok {
+		return nil
+	}
+	out := make([]synthTopProject, 0, len(arr))
+	for _, el := range arr {
+		m, ok := el.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		ev := normalizeStringSlice(m["evidence"])
+		out = append(out, synthTopProject{
+			Repo:          stringFromAny(m["repo"]),
+			Summary:       stringFromAny(m["summary"]),
+			WhyItMatters:  stringFromAny(m["whyItMatters"]),
+			ActivityCount: intFromAny(m["activityCount"]),
+			Evidence:      ev,
+		})
+	}
+	return out
+}
+
 func crossRepoSynthesisFromMap(m map[string]interface{}) crossRepoSynthesis {
-	themes := normalizeStringSlice(m["crossCuttingThemes"])
+	themes := normalizeStringSlice(m["dominantThemes"])
 	if len(themes) == 0 {
-		themes = normalizeStringSlice(m["dominantThemes"])
+		themes = normalizeStringSlice(m["crossCuttingThemes"])
+	}
+	period := stringFromAny(m["periodSummary"])
+	if period == "" {
+		period = stringFromAny(m["overallSummary"])
+	}
+	top := normalizeSynthTopProjects(m["topProjects"])
+	if len(top) == 0 {
+		// Legacy: no structured topProjects
+		for _, r := range normalizeStringSlice(m["topRepos"]) {
+			top = append(top, synthTopProject{Repo: r})
+		}
 	}
 	return crossRepoSynthesis{
-		OverallSummary:     stringFromAny(m["overallSummary"]),
-		CrossCuttingThemes: themes,
-		TopRepos:           normalizeStringSlice(m["topRepos"]),
-		Workstreams:        normalizeStringSlice(m["workstreams"]),
-		KeyMoments:         normalizeStringSlice(m["keyMoments"]),
-		ProblemsSolved:     normalizeStringSlice(m["problemsSolved"]),
-		FrictionPoints:     normalizeStringSlice(m["frictionPoints"]),
-		Learnings:          normalizeStringSlice(m["learnings"]),
+		PeriodSummary:  period,
+		DominantThemes: themes,
+		TopProjects:    top,
+		KeyMoments:     normalizeStringSlice(m["keyMoments"]),
+		ProblemsSolved: normalizeStringSlice(m["problemsSolved"]),
+		FrictionPoints: normalizeStringSlice(m["frictionPoints"]),
+		Learnings:      normalizeStringSlice(m["learnings"]),
+		NextFocus:      normalizeStringSlice(m["nextFocus"]),
 	}
 }
 

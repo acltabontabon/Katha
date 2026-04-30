@@ -28,18 +28,25 @@ function formatRange(fromIso: string, toIso: string): string {
 }
 
 export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props) {
+  const workstreams = Array.isArray(entry.workstreams) ? entry.workstreams : [];
   const rangeLabel = formatRange(entry.range.from, entry.range.to);
   const eyebrow = presetEyebrow(entry.range.preset);
   const parsedTheme = themeFromTitle(entry.title);
+  const diag = entry.generation.diagnostics;
+  const repoCount =
+    typeof diag?.repoCount === "number" && diag.repoCount > 0
+      ? diag.repoCount
+      : workstreams.length;
   const themeChips = [
     parsedTheme,
-    ...entry.workstreams.slice(0, 2),
+    ...workstreams.slice(0, 2),
+    ...entry.themes.slice(0, 2),
   ].filter(Boolean) as string[];
   const uniqueThemes = [...new Set(themeChips)].slice(0, 4);
   const activityCount = entry.timeline.length;
   const themeHints = useMemo(
-    () => [...entry.workstreams, parsedTheme].filter(Boolean) as string[],
-    [entry.workstreams, parsedTheme],
+    () => [...workstreams, ...entry.themes, parsedTheme].filter(Boolean) as string[],
+    [workstreams, entry.themes, parsedTheme],
   );
   const highlightedNarrative = useMemo(
     () => highlightNarrative(entry.opening || entry.narrative, themeHints),
@@ -47,7 +54,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
   );
   const generationLabel =
     entry.generation.provider === "ollama"
-      ? `Generated with Ollama: ${entry.generation.modelName || "unknown model"}`
+      ? `Generated with Ollama: ${entry.generation.modelName || "qwen2.5:7b"}`
       : "Generated in development mode";
 
   return (
@@ -102,8 +109,8 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
           {activityCount} activit{activityCount === 1 ? "y" : "ies"}
         </span>
         <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
-          {entry.workstreams.length} repositor
-          {entry.workstreams.length === 1 ? "y" : "ies"}
+          {repoCount} repositor
+          {repoCount === 1 ? "y" : "ies"}
         </span>
         {uniqueThemes.map((t) => (
           <motion.span
@@ -118,6 +125,26 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
           {generationLabel}
         </span>
       </motion.div>
+
+      {entry.generation.provider === "ollama" ? (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: revealStage >= 2 ? 1 : 0 }}
+          transition={{ duration: 0.24 }}
+          className="mt-4 max-w-2xl"
+        >
+          <p className="text-xs text-ink-500">
+            Local AI is used only when writing your Katha, then released after generation.
+          </p>
+          {diag ? (
+            <p className="mt-1 text-xs text-ink-500">
+              Evidence used: {diag.selectedCommits ?? 0} commits across {diag.repoCount ?? repoCount}{" "}
+              repos ·{" "}
+              {(typeof diag.durationMs === "number" ? diag.durationMs / 1000 : 0).toFixed(1)}s
+            </p>
+          ) : null}
+        </motion.div>
+      ) : null}
 
       <motion.div
         initial={{ opacity: 0, y: 10 }}

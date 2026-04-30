@@ -1,10 +1,9 @@
 import { motion } from "framer-motion";
 import { AnimatePresence } from "./components/ui/AnimatePresence";
-import { useCallback, useEffect, useState } from "react";
+import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   GetSetupStatus,
   History,
-  OpenOllama,
   OpenGitHubTokenSettings,
   RemoveGitHubToken,
   RunModelTest,
@@ -14,12 +13,16 @@ import {
   VerifyGitHubToken,
   WriteKatha,
 } from "../wailsjs/go/main/App";
+import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
 import { EmptyStoryState } from "./components/EmptyStoryState";
 import { KathaHeader } from "./components/KathaHeader";
 import { KathaTimelineDrawer } from "./components/KathaTimelineDrawer";
-import { LoadingStoryState } from "./components/LoadingStoryState";
+import {
+  GenerationLoadingCard,
+  INITIAL_GENERATION_PROGRESS,
+} from "./components/GenerationLoadingCard";
 import { PastChapters } from "./components/PastChapters";
 import { PastChaptersDrawer } from "./components/PastChaptersDrawer";
 import { StorySections } from "./components/StorySections";
@@ -30,13 +33,16 @@ import { sceneTransition } from "./lib/motionPresets";
 import type {
   ActivitySummary,
   GenerationDiagnostics,
+  GenerationProgress,
   GitHubVerificationResult,
   KathaEntry,
   RangePreset,
   SetupStatus,
 } from "./types";
 
-const DEFAULT_SETUP_MODEL = "llama3.2:3b";
+const KATHA_GENERATION_PROGRESS = "katha:generation-progress";
+
+const DEFAULT_SETUP_MODEL = "qwen2.5:7b";
 const GENERATION_ERROR_PREFIX = "OLLAMA_GENERATION_FAILED:";
 
 function normalizeNextChapter(raw: unknown): string[] {
@@ -49,33 +55,40 @@ function normalizeNextChapter(raw: unknown): string[] {
   return [];
 }
 
+function normalizeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+}
+
 function toEntry(input: unknown): KathaEntry {
   const source = (input ?? {}) as Record<string, unknown>;
   const generationSource = (source.generation ?? {}) as Record<string, unknown>;
   const topProjects = Array.isArray(source.topProjects) ? source.topProjects : [];
   const evidence = Array.isArray(source.evidence) ? source.evidence : [];
+  const timeline = Array.isArray(source.timeline) ? source.timeline : [];
   return {
     ...(source as unknown as KathaEntry),
+    workstreams: normalizeStringArray(source.workstreams),
     topProjects: topProjects as KathaEntry["topProjects"],
-    themes: (Array.isArray(source.themes) ? source.themes : []) as string[],
+    themes: normalizeStringArray(source.themes),
+    keyMoments: normalizeStringArray(source.keyMoments),
+    problemsSolved: normalizeStringArray(source.problemsSolved),
+    frictionPoints: normalizeStringArray(source.frictionPoints),
+    learnings: normalizeStringArray(source.learnings),
+    performanceReviewNotes: normalizeStringArray(source.performanceReviewNotes),
     evidence: evidence as KathaEntry["evidence"],
+    timeline: timeline as KathaEntry["timeline"],
     opening: typeof source.opening === "string" ? source.opening : undefined,
     nextChapter: normalizeNextChapter(source.nextChapter),
     generation: {
       provider:
         typeof generationSource.provider === "string"
           ? generationSource.provider
-          : "template",
+          : "ollama",
       modelName:
         typeof generationSource.modelName === "string"
           ? generationSource.modelName
           : "",
-      fallbackUsed: generationSource.fallbackUsed === true,
-      fallbackReason:
-        typeof generationSource.fallbackReason === "string"
-          ? generationSource.fallbackReason
-          : "",
-      note: typeof generationSource.note === "string" ? generationSource.note : "",
       diagnostics:
         generationSource.diagnostics && typeof generationSource.diagnostics === "object"
           ? (generationSource.diagnostics as KathaEntry["generation"]["diagnostics"])
@@ -89,6 +102,7 @@ type GenerationFailureState = {
   message: string;
   reason: string;
   code: string;
+  suggestedAction?: string;
   details: GenerationDiagnostics | null;
   showDetails: boolean;
 };
@@ -103,8 +117,13 @@ function parseGenerationFailure(raw: string): GenerationFailureState | null {
       message?: string;
       reason?: string;
       code?: string;
+      suggestedAction?: string;
       details?: GenerationDiagnostics;
     };
+    const suggestedAction =
+      typeof parsed.suggestedAction === "string" && parsed.suggestedAction.trim().length > 0
+        ? parsed.suggestedAction.trim()
+        : undefined;
     return {
       title: parsed.title || "Local AI could not write this Katha.",
       message:
@@ -112,6 +131,7 @@ function parseGenerationFailure(raw: string): GenerationFailureState | null {
         "Katha found your GitHub activity, but Ollama could not turn it into a story yet.",
       reason: parsed.reason || "Ollama could not complete this generation.",
       code: parsed.code || "unknown",
+      suggestedAction,
       details: parsed.details ?? null,
       showDetails: false,
     };
@@ -135,9 +155,60 @@ function friendlyFailureAction(code: string): string {
     case "empty_response":
       return "Try again.";
     case "quality_check_failed":
-      return "Try again or switch to a larger local model.";
+      return "Try a smaller date range or generate again.";
     default:
       return "Try again.";
+  }
+}
+
+type ChapterRenderBoundaryProps = {
+  resetKey: string;
+  onRetry: () => void;
+  children: ReactNode;
+};
+
+type ChapterRenderBoundaryState = {
+  hasError: boolean;
+};
+
+class ChapterRenderBoundary extends Component<
+  ChapterRenderBoundaryProps,
+  ChapterRenderBoundaryState
+> {
+  state: ChapterRenderBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ChapterRenderBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: ChapterRenderBoundaryProps): void {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          role="alert"
+          className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-900"
+        >
+          <p className="font-semibold">This chapter could not be displayed.</p>
+          <p className="mt-1">Try generating again. If it keeps happening, open Local AI setup.</p>
+          <button
+            type="button"
+            onClick={this.props.onRetry}
+            className="mt-3 rounded-xl bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            Generate again
+          </button>
+        </motion.div>
+      );
+    }
+    return this.props.children;
   }
 }
 
@@ -146,6 +217,9 @@ function App() {
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [loading, setLoading] = useState(false);
+  const [genProgress, setGenProgress] = useState<GenerationProgress | null>(null);
+  const [genIndeterminate, setGenIndeterminate] = useState(false);
+  const genEventsReceivedRef = useRef(false);
   const [rawOpen, setRawOpen] = useState(false);
   const [pastDrawerOpen, setPastDrawerOpen] = useState(false);
   const [active, setActive] = useState<KathaEntry | null>(null);
@@ -170,8 +244,17 @@ function App() {
   const [githubVerification, setGitHubVerification] =
     useState<GitHubVerificationResult | null>(null);
   const [githubVerifying, setGitHubVerifying] = useState(false);
-  const [selectedDefaultRange, setSelectedDefaultRange] =
-    useState<RangePreset>("weekly");
+  useEffect(() => {
+    if (!loading) {
+      return;
+    }
+    const t = window.setTimeout(() => {
+      if (!genEventsReceivedRef.current) {
+        setGenIndeterminate(true);
+      }
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [loading]);
 
   const reloadHistory = useCallback(async () => {
     const result = await History();
@@ -189,7 +272,6 @@ function App() {
         const status = (await GetSetupStatus()) as SetupStatus;
         setSetupStatus(status);
         if (status.selectedDefaultRange) {
-          setSelectedDefaultRange(status.selectedDefaultRange as RangePreset);
           setPreset(status.selectedDefaultRange as RangePreset);
         }
         setShowSetupScreen(status.needsOnboarding);
@@ -236,11 +318,36 @@ function App() {
 
   const write = async () => {
     setLoading(true);
+    genEventsReceivedRef.current = false;
+    setGenProgress(INITIAL_GENERATION_PROGRESS);
+    setGenIndeterminate(false);
     setError("");
     setGenerationFailure(null);
     setEmptyActivityMessage("");
     setSummaryShowDetails(false);
+    EventsOff(KATHA_GENERATION_PROGRESS);
+    let offGenProgress: (() => void) | undefined;
     try {
+      offGenProgress = EventsOn(KATHA_GENERATION_PROGRESS, (...args: unknown[]) => {
+        const raw = args[0];
+        if (!raw || typeof raw !== "object") {
+          return;
+        }
+        const p = raw as Record<string, unknown>;
+        const progressNum =
+          typeof p.progress === "number" && Number.isFinite(p.progress) ? p.progress : 0;
+        genEventsReceivedRef.current = true;
+        setGenIndeterminate(false);
+        setGenProgress({
+          stage: typeof p.stage === "string" ? p.stage : "unknown",
+          label: typeof p.label === "string" ? p.label : "Working…",
+          progress: progressNum,
+          detail: typeof p.detail === "string" ? p.detail : undefined,
+          current:
+            typeof p.current === "number" && Number.isFinite(p.current) ? p.current : undefined,
+          total: typeof p.total === "number" && Number.isFinite(p.total) ? p.total : undefined,
+        });
+      });
       const fromISO = customFrom ? new Date(customFrom).toISOString() : "";
       const toISO = customTo ? new Date(customTo).toISOString() : "";
       const result = toEntry(await WriteKatha(preset, fromISO, toISO, ""));
@@ -264,10 +371,15 @@ function App() {
       } else if (text.includes("GITHUB_RATE_LIMIT")) {
         setError("GitHub asked us to slow down. Try again later.");
       } else {
-        setError(text);
+        setError(text.trim() ? text : "Generation failed. Please try again.");
       }
     } finally {
+      offGenProgress?.();
+      EventsOff(KATHA_GENERATION_PROGRESS);
       setLoading(false);
+      setGenProgress(null);
+      setGenIndeterminate(false);
+      genEventsReceivedRef.current = false;
     }
   };
 
@@ -292,22 +404,17 @@ function App() {
     setSetupInProgress(true);
     setSetupShowDetails(false);
     setSetupStepIndex(0);
-    setSetupActiveMessage("Starting your local writer...");
-    const stepMessages = [
-      "Starting your local writer...",
-      "Waiting for it to respond...",
-      "Trying again...",
-      "Still warming up...",
-      "Almost ready to tell your story...",
-    ];
-    const ticker = window.setInterval(() => {
-      setSetupStepIndex((prev) => Math.min(prev + 1, 4));
-      setSetupActiveMessage((prev) => {
-        const nextIndex = (stepMessages.indexOf(prev) + 1) % stepMessages.length;
-        return stepMessages[nextIndex] ?? stepMessages[0];
-      });
-    }, 1400);
+    setSetupActiveMessage("Looking for Ollama on your system…");
+    let offProgress: (() => void) | undefined;
     try {
+      EventsOff("katha:setup-progress");
+      offProgress = EventsOn("katha:setup-progress", (...args: unknown[]) => {
+        const raw = args[0] as SetupStatus;
+        setSetupStatus(raw);
+        if (raw.progressMessage) {
+          setSetupActiveMessage(raw.progressMessage);
+        }
+      });
       const status = (await RunSetup(DEFAULT_SETUP_MODEL)) as SetupStatus;
       setSetupStatus(status);
       if (status.progressMessage) {
@@ -323,7 +430,7 @@ function App() {
         modelAvailable: prev?.modelAvailable ?? false,
         testPassed: false,
         testPreview: prev?.testPreview ?? "",
-        currentStep: "Checking local AI",
+        currentStep: "Checking Ollama",
         errorMessage: "I couldn't finish local AI setup yet.",
         actionableMessage:
           "Please retry setup. If this keeps happening, open details and share the error.",
@@ -348,7 +455,7 @@ function App() {
         accessibleReposCount: prev?.accessibleReposCount ?? 0,
       }));
     } finally {
-      window.clearInterval(ticker);
+      offProgress?.();
       setSetupStepIndex(5);
       setSetupInProgress(false);
     }
@@ -379,6 +486,14 @@ function App() {
     try {
       const result = (await VerifyGitHubToken(token)) as GitHubVerificationResult;
       setGitHubVerification(result);
+      if (result.connected) {
+        try {
+          await SetSelectedDefaultRange("weekly");
+        } catch {
+          /* ignore persist errors; startup still defaults range */
+        }
+        setPreset("weekly");
+      }
       const status = (await GetSetupStatus()) as SetupStatus;
       setSetupStatus(status);
       setShowSetupScreen(status.needsOnboarding);
@@ -411,24 +526,18 @@ function App() {
     setShowSetupScreen(true);
   }, []);
 
-  const selectDefaultRange = useCallback(async (value: string) => {
-    await SetSelectedDefaultRange(value);
-    setSelectedDefaultRange(value as RangePreset);
-    setPreset(value as RangePreset);
-    const status = (await GetSetupStatus()) as SetupStatus;
-    setSetupStatus({
-      ...status,
-      selectedDefaultRange: value,
-      sampleActivityCount:
-        githubVerification?.sampleActivityCount ?? status.sampleActivityCount,
-    });
-  }, [githubVerification?.sampleActivityCount]);
+  const applyPreset = useCallback(async (value: RangePreset) => {
+    setPreset(value);
+    try {
+      await SetSelectedDefaultRange(value);
+    } catch (e) {
+      setError(`${e}`);
+    }
+  }, []);
 
-  const writeFirstKatha = useCallback(async () => {
-    setPreset(selectedDefaultRange);
-    await write();
+  const dismissSetup = useCallback(() => {
     setShowSetupScreen(false);
-  }, [selectedDefaultRange]);
+  }, []);
 
   return (
     <AppShell>
@@ -440,7 +549,8 @@ function App() {
           />
           <Toolbar
             preset={preset}
-            onPresetChange={setPreset}
+            onPresetChange={(v) => void applyPreset(v)}
+            firstChapterCTA={entries.length === 0 && !active}
             customFrom={customFrom}
             customTo={customTo}
             onCustomFromChange={setCustomFrom}
@@ -533,7 +643,16 @@ function App() {
           <p className="mt-2 text-rose-900/90">
             <span className="font-medium">Failure:</span> {generationFailure.reason}
           </p>
+          {generationFailure.details?.failedStage ? (
+            <p className="mt-1 text-xs text-rose-900/80">
+              <span className="font-medium">Failed stage:</span>{" "}
+              {generationFailure.details.failedStage}
+            </p>
+          ) : null}
           <p className="mt-1 text-rose-900/80">{friendlyFailureAction(generationFailure.code)}</p>
+          {generationFailure.suggestedAction ? (
+            <p className="mt-1 text-sm text-rose-900/85">{generationFailure.suggestedAction}</p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
@@ -567,13 +686,19 @@ function App() {
 Model: ${generationFailure.details.modelName || "unknown"}
 Endpoint: ${generationFailure.details.endpoint || "http://127.0.0.1:11434"}
 Activities: ${generationFailure.details.activityCount}
+Repos: ${generationFailure.details.repoCount ?? "n/a"}
+Selected commits: ${generationFailure.details.selectedCommits ?? "n/a"}
 Prompt size: ${generationFailure.details.promptChars} chars
 Duration: ${generationFailure.details.durationMs} ms
 Failure: ${generationFailure.details.errorType || generationFailure.code}
 Raw error: ${generationFailure.details.rawError || "n/a"}
 Parse error: ${generationFailure.details.parseError || "n/a"}
 Failed stage: ${generationFailure.details.failedStage || "n/a"}
-Retry count: ${generationFailure.details.retryCount}`}
+Retries: ${generationFailure.details.retryCount ?? 0}
+Validation: ${generationFailure.details.validationResult ?? "n/a"}
+Validation reasons: ${(generationFailure.details.validationReasons ?? []).join("; ") || "n/a"}
+Unload: ${generationFailure.details.unloadResult ?? "n/a"}
+Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
             </pre>
           ) : null}
         </motion.div>
@@ -612,14 +737,11 @@ Retry count: ${generationFailure.details.retryCount}`}
                 onRetry={() => void runSetup()}
                 onTestAgain={() => void runModelTest()}
                 testingModel={setupModelTesting}
-                onWriteFirstKatha={() => void writeFirstKatha()}
-                onOpenOllama={() => void OpenOllama()}
+                onDismissSetup={dismissSetup}
                 onVerifyGitHub={(token) => void verifyGitHub(token)}
                 onSkipGitHub={() => void skipGitHub()}
                 onOpenGitHubTokenSettings={() => void OpenGitHubTokenSettings()}
                 onRemoveGitHubToken={() => void removeGitHubToken()}
-                selectedRange={selectedDefaultRange}
-                onSelectRange={(value) => void selectDefaultRange(value)}
                 githubVerification={githubVerification}
                 githubVerifying={githubVerifying}
                 showDetails={setupShowDetails}
@@ -641,37 +763,46 @@ Retry count: ${generationFailure.details.retryCount}`}
                   layout
                   className={`min-w-0 ${focusMode ? "mx-auto max-w-4xl" : "max-w-3xl"}`}
                 >
-                  <AnimatePresence mode="wait">
-                    {loading ? (
-                      <motion.div key="loading" {...sceneTransition}>
-                        <LoadingStoryState />
-                      </motion.div>
-                    ) : active ? (
-                      <motion.div
-                        key={`${active.id}-${preset}-${revealToken}`}
-                        initial={{ opacity: 0, x: 8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -8 }}
-                        transition={{ duration: 0.28 }}
-                        className="space-y-0"
-                      >
-                        <ChapterHero
-                          entry={active}
-                          revealStage={revealStage}
-                          focusMode={focusMode}
-                        />
-                        <StorySections
-                          entry={active}
-                          revealStage={revealStage}
-                          focusMode={focusMode}
-                        />
-                      </motion.div>
-                    ) : (
-                      <motion.div key="empty" {...sceneTransition}>
-                        <EmptyStoryState onGenerate={write} />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {loading ? (
+                    <GenerationLoadingCard
+                      progress={genProgress ?? INITIAL_GENERATION_PROGRESS}
+                      indeterminate={genIndeterminate}
+                    />
+                  ) : null}
+                  {!loading && (
+                    <ChapterRenderBoundary
+                      resetKey={`${active?.id ?? "empty"}-${revealToken}`}
+                      onRetry={() => void write()}
+                    >
+                      <AnimatePresence initial={false}>
+                        {active ? (
+                          <motion.div
+                            key={`${active.id}-${preset}-${revealToken}`}
+                            initial={{ opacity: 0, x: 8 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -8 }}
+                            transition={{ duration: 0.28 }}
+                            className="space-y-0"
+                          >
+                            <ChapterHero
+                              entry={active}
+                              revealStage={revealStage}
+                              focusMode={focusMode}
+                            />
+                            <StorySections
+                              entry={active}
+                              revealStage={revealStage}
+                              focusMode={focusMode}
+                            />
+                          </motion.div>
+                        ) : (
+                          <motion.div key="empty" {...sceneTransition}>
+                            <EmptyStoryState onGenerate={write} />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </ChapterRenderBoundary>
+                  )}
                 </motion.div>
 
                 <aside className={focusMode ? "hidden" : "hidden xl:block"}>

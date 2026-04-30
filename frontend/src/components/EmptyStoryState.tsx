@@ -29,7 +29,7 @@ export function EmptyStoryState({ onGenerate }: Props) {
         onClick={onGenerate}
         className="mt-8 rounded-2xl bg-accent-600 px-6 py-3 text-sm font-semibold text-white shadow-paper"
       >
-        Write my Katha
+        Generate your first Kata
       </motion.button>
     </motion.div>
   );

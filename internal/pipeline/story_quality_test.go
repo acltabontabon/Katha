@@ -31,9 +31,10 @@ func TestCountOpeningUnits_Semicolons(t *testing.T) {
 func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 	t.Parallel()
 	d := finalStoryDraft{
-		Title:   "Concrete work in api",
-		Summary: "We shipped fixes.",
-		Opening: "First real sentence about the feature. Second sentence about the pipeline.",
+		Title:    "Concrete work in api",
+		Subtitle: "Subtitle line.",
+		Summary:  "We shipped fixes.",
+		Opening:  "Shipped auth refresh in acme/api with pipeline hardening. Follow-up work tightened rollout toggles in acme/web so both surfaces stayed aligned.",
 		KeyMoments: []string{
 			"shipped the auth refresh path end-to-end including migration and rollout toggles",
 			"cut incident noise by adding structured logging around the flaky payment webhook",
@@ -48,15 +49,69 @@ func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 			"practical learning about test doubles and contract tests for providers",
 			"keeping integration tests close to the adapter boundary reduced flake",
 		},
-		PerformanceReviewNotes: []string{"delivered scoped features with traceable commits across two repos"},
-		NextChapter:            []string{"next", "steps"},
+		PerformanceReviewNotes: []string{
+			"delivered scoped features with traceable commits across two repos",
+			"owned reliability improvements with measurable incident reduction",
+		},
+		TopProjects: []finalTopProject{
+			{Repo: "acme/api", Summary: "s", WhyItMatters: "m"},
+			{Repo: "acme/web", Summary: "s2", WhyItMatters: "m2"},
+		},
+		NextChapter: []string{"next", "steps"},
 	}
-	if reasons := validateStoryQuality(d, 20); len(reasons) != 0 {
+	known := []string{"acme/api", "acme/web"}
+	if reasons := validateStoryQuality(d, 20, known, StoryQualityHints{}); len(reasons) != 0 {
 		t.Fatalf("expected pass, got %#v", reasons)
 	}
 	d2 := d
 	d2.Opening = "Growth and progress defined this period. Another sentence here for padding length."
-	if reasons := validateStoryQuality(d2, 20); len(reasons) == 0 {
+	if reasons := validateStoryQuality(d2, 20, known, StoryQualityHints{}); len(reasons) == 0 {
 		t.Fatal("expected banned phrase failure")
+	}
+}
+
+func TestValidateStoryQuality_AsIReflectOpening(t *testing.T) {
+	t.Parallel()
+	d := finalStoryDraft{
+		Title:                  "T",
+		Subtitle:               "S",
+		Opening:                "As I reflect on the week, we shipped fixes. Second sentence with feat: detail.",
+		KeyMoments:             []string{"long moment one about work", "long moment two about work", "long moment three about work"},
+		ProblemsSolved:         []string{"one problem solved with detail", "two problems solved"},
+		Learnings:              []string{"learning one", "learning two"},
+		PerformanceReviewNotes: []string{"note one", "note two"},
+		TopProjects: []finalTopProject{
+			{Repo: "r/a", Summary: "s", WhyItMatters: "m"},
+			{Repo: "r/b", Summary: "s2", WhyItMatters: "m2"},
+		},
+	}
+	if reasons := validateStoryQuality(d, 20, []string{"r/a", "r/b"}, StoryQualityHints{}); len(reasons) == 0 {
+		t.Fatal("expected as I reflect failure")
+	}
+}
+
+func TestValidateStoryQuality_PerfNotesThin(t *testing.T) {
+	t.Parallel()
+	long := "This is a long enough key moment sentence about concrete engineering work that should pass the one-liner heuristic without issue here."
+	d := finalStoryDraft{
+		Title:    "T",
+		Subtitle: "S",
+		Opening:  "First sentence about x/y service area with real engineering detail and length. Second sentence continues x/z timeline with similar concrete depth here.",
+		KeyMoments: []string{
+			long + " one",
+			long + " two",
+			long + " three",
+		},
+		ProblemsSolved:         []string{"first problem solved sentence with enough words to pass quality heuristics", "second problem solved sentence with enough words to pass quality heuristics"},
+		Learnings:              []string{"first learning sentence with enough words to pass quality heuristics here", "second learning sentence with enough words to pass quality heuristics here"},
+		PerformanceReviewNotes: []string{"only one performance note sentence with enough words to matter here"},
+		TopProjects: []finalTopProject{
+			{Repo: "x/y", Summary: "s", WhyItMatters: "m"},
+			{Repo: "x/z", Summary: "s2", WhyItMatters: "m2"},
+		},
+		NextChapter: []string{"next step one sentence with enough words", "next step two sentence with enough words"},
+	}
+	if reasons := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{}); len(reasons) == 0 {
+		t.Fatal("expected perf notes failure for activity >= 8")
 	}
 }

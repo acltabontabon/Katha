@@ -9,6 +9,7 @@ var bannedPhrases = []string{
 	"growth and progress",
 	"journey of growth",
 	"journey of learning",
+	"as i reflect",
 	"final stretch",
 	"diverse contributors",
 	"steady execution",
@@ -28,16 +29,29 @@ var genericTitlePatterns = []string{
 	"steady progress",
 	"a time of growth",
 	"chapter of reflection",
+	"chapter of growth",
 	"looking back",
 	"journey forward",
 	"building momentum",
 }
 
-func validateStoryQuality(draft finalStoryDraft, activityTotal int) []string {
+// StoryQualityHints carries Stage 2 text used to relax opening checks (repo, theme, or synthesis overlap).
+type StoryQualityHints struct {
+	PeriodSummary string
+	Themes        []string
+}
+
+func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos []string, hints StoryQualityHints) []string {
 	var reasons []string
 	opening := strings.TrimSpace(draft.Opening)
 	if countOpeningUnits(opening) < 2 {
 		reasons = append(reasons, "opening must be at least 2 sentences with concrete work")
+	}
+	if strings.HasPrefix(strings.ToLower(opening), "as i reflect") {
+		reasons = append(reasons, "opening must not start with as I reflect")
+	}
+	if countOpeningUnits(opening) >= 2 && activityTotal >= 8 && !openingRelaxedOK(opening, knownRepos, hints) {
+		reasons = append(reasons, "opening should mention at least one known repository, a listed theme, or a concrete phrase from the period synthesis")
 	}
 	title := strings.ToLower(strings.TrimSpace(draft.Title))
 	if title == "" || isGenericTitle(title) {
@@ -48,8 +62,13 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int) []string {
 	for _, phrase := range bannedPhrases {
 		if strings.Contains(low, phrase) {
 			reasons = append(reasons, "contains banned phrase: "+phrase)
-			break
 		}
+	}
+	if activityTotal >= 8 && len(draft.KeyMoments) < 3 {
+		reasons = append(reasons, "need at least 3 key moments for the amount of activity")
+	}
+	if len(draft.PerformanceReviewNotes) < 2 && activityTotal >= 8 {
+		reasons = append(reasons, "need at least 2 performance review notes for the amount of activity")
 	}
 	if sectionTooThin(draft.KeyMoments, activityTotal) {
 		reasons = append(reasons, "keyMoments are too thin or too few for the amount of activity")
@@ -60,10 +79,36 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int) []string {
 	if sectionTooThin(draft.Learnings, activityTotal) {
 		reasons = append(reasons, "learnings are too thin or too few")
 	}
-	if oneLinerMajority(draft.KeyMoments) || oneLinerMajority(draft.ProblemsSolved) {
+	if oneLinerMajority(draft.KeyMoments) || oneLinerMajoritySparse(draft.ProblemsSolved) || oneLinerMajoritySparse(draft.Learnings) {
 		reasons = append(reasons, "too many one-line bullets in key sections")
 	}
+	if activityTotal >= 8 && len(draft.NextChapter) < 2 {
+		reasons = append(reasons, "need at least 2 next chapter items for the amount of activity")
+	}
+	if activityTotal >= 8 && len(draft.TopProjects) < 2 {
+		reasons = append(reasons, "topProjects must include at least two repositories for the amount of activity")
+	}
+	if len(knownRepos) > 0 && len(draft.TopProjects) > 0 && !topProjectsReferenceRealRepos(draft.TopProjects, knownRepos) {
+		reasons = append(reasons, "topProjects must reference real repositories from the evidence")
+	}
 	return reasons
+}
+
+func topProjectsReferenceRealRepos(projects []finalTopProject, known []string) bool {
+	set := make(map[string]struct{}, len(known))
+	for _, k := range known {
+		set[strings.TrimSpace(k)] = struct{}{}
+	}
+	for _, p := range projects {
+		r := strings.TrimSpace(p.Repo)
+		if r == "" {
+			continue
+		}
+		if _, ok := set[r]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // countOpeningUnits counts readable “units” in an opening: sentence-ending punctuation,
@@ -159,10 +204,147 @@ func isGenericTitle(title string) bool {
 			return true
 		}
 	}
+	if strings.Contains(title, "chapter of ") {
+		rest := strings.TrimSpace(strings.TrimPrefix(title, "chapter of "))
+		if rest == "" || strings.Contains(rest, "reflection") || strings.Contains(rest, "growth") {
+			return true
+		}
+	}
 	if len(strings.Fields(title)) <= 3 && (strings.Contains(title, "progress") || strings.Contains(title, "growth") || strings.Contains(title, "journey")) {
 		return true
 	}
 	return false
+}
+
+// openingRelaxedOK is true when the opening mentions a known repo, concrete work signals, a listed theme, or a synthesis phrase.
+func openingRelaxedOK(opening string, knownRepos []string, hints StoryQualityHints) bool {
+	if openingConcreteRefCount(opening, knownRepos) >= 1 {
+		return true
+	}
+	low := strings.ToLower(opening)
+	for _, t := range hints.Themes {
+		t = strings.TrimSpace(t)
+		if len(t) < 3 {
+			continue
+		}
+		if strings.Contains(low, strings.ToLower(t)) {
+			return true
+		}
+	}
+	return openingUsesSynthesisPhrase(opening, hints.PeriodSummary)
+}
+
+func openingUsesSynthesisPhrase(opening, periodSummary string) bool {
+	periodSummary = strings.TrimSpace(periodSummary)
+	if len(periodSummary) < 25 {
+		return false
+	}
+	low := strings.ToLower(opening)
+	for _, frag := range synthesisPhrasesForMatch(periodSummary) {
+		if len(frag) >= 12 && strings.Contains(low, frag) {
+			return true
+		}
+	}
+	return false
+}
+
+func synthesisPhrasesForMatch(periodSummary string) []string {
+	var out []string
+	for _, part := range strings.FieldsFunc(periodSummary, func(r rune) bool {
+		return r == '.' || r == ';' || r == '\n'
+	}) {
+		part = strings.TrimSpace(part)
+		if len(part) < 25 || len(part) > 180 {
+			continue
+		}
+		out = append(out, strings.ToLower(part))
+	}
+	if len(out) == 0 && len(periodSummary) >= 25 {
+		s := strings.ToLower(periodSummary)
+		if len(s) > 160 {
+			s = s[:160]
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// patchOpeningIfThin appends a second sentence when the model returned only one opening unit but Stage 2 synthesis gives enough to expand safely.
+func patchOpeningIfThin(opening string, stage2 crossRepoSynthesis, prepared preparedInput) string {
+	if countOpeningUnits(opening) >= 2 {
+		return opening
+	}
+	opening = strings.TrimSpace(opening)
+	if opening == "" {
+		return opening
+	}
+	topRepo := ""
+	if len(prepared.TopRepositories) > 0 {
+		topRepo = strings.TrimSpace(prepared.TopRepositories[0].Repo)
+	}
+	second := ""
+	ps := strings.TrimSpace(stage2.PeriodSummary)
+	if len(ps) >= 40 {
+		second = firstSentenceLikeForPatch(ps)
+	}
+	if second == "" && len(stage2.DominantThemes) > 0 {
+		tag := strings.TrimSpace(stage2.DominantThemes[0])
+		if len(tag) >= 3 {
+			if topRepo != "" {
+				second = "The work in this window especially threaded through " + tag + " in and around " + topRepo + "."
+			} else {
+				second = "The work in this window especially threaded through " + tag + " and related implementation changes."
+			}
+		}
+	}
+	if second == "" && topRepo != "" {
+		second = "Commits across " + topRepo + " carried most of the implementation momentum visible in this period."
+	}
+	if second == "" {
+		return opening
+	}
+	if !strings.HasSuffix(opening, ".") && !strings.HasSuffix(opening, "!") && !strings.HasSuffix(opening, "?") {
+		opening += "."
+	}
+	return opening + " " + second
+}
+
+func firstSentenceLikeForPatch(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) < 40 {
+		return ""
+	}
+	if dot := strings.Index(s, "."); dot > 50 && dot < 280 {
+		return strings.TrimSpace(s[:dot+1])
+	}
+	if len(s) > 220 {
+		return truncateRunes(s, 220) + "."
+	}
+	return s
+}
+
+func openingConcreteRefCount(opening string, knownRepos []string) int {
+	low := strings.ToLower(opening)
+	n := 0
+	seen := map[string]struct{}{}
+	for _, r := range knownRepos {
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		rl := strings.ToLower(r)
+		if _, ok := seen[rl]; ok {
+			continue
+		}
+		if strings.Contains(low, rl) {
+			seen[rl] = struct{}{}
+			n++
+		}
+	}
+	if openingHasConcreteWorkSignals(opening) {
+		n++
+	}
+	return n
 }
 
 func openingHasConcreteWorkSignals(s string) bool {
@@ -194,16 +376,12 @@ func joinDraftText(d finalStoryDraft) string {
 		}
 	}
 	write(d.Title)
+	write(d.Subtitle)
 	write(d.Summary)
 	write(d.Opening)
-	write(d.Narrative)
-	for _, s := range d.Workstreams {
-		write(s)
-	}
 	for _, p := range d.TopProjects {
 		write(p.Summary)
-		write(p.WhatHappened)
-		write(p.WhyItMattered)
+		write(p.WhyItMatters)
 		for _, t := range p.Themes {
 			write(t)
 		}
@@ -243,12 +421,26 @@ func sectionTooThin(items []string, activityTotal int) bool {
 }
 
 func oneLinerMajority(items []string) bool {
-	if len(items) < 2 {
+	if len(items) < 4 {
 		return false
 	}
 	short := 0
 	for _, s := range items {
-		if len(strings.TrimSpace(s)) < 45 {
+		if len(strings.TrimSpace(s)) < 40 {
+			short++
+		}
+	}
+	return short*2 > len(items)
+}
+
+// oneLinerMajoritySparse flags problems/learnings when several items are extremely short (but is lenient for 2-item sections).
+func oneLinerMajoritySparse(items []string) bool {
+	if len(items) < 3 {
+		return false
+	}
+	short := 0
+	for _, s := range items {
+		if len(strings.TrimSpace(s)) < 28 {
 			short++
 		}
 	}

@@ -8,7 +8,7 @@ export function TestKathaPreview({ preview }: Props) {
       <p className="text-xs text-ink-500">Test output</p>
       <p className="mt-1 text-sm italic text-ink-700">
         {preview?.trim() ||
-          "Your local writer responded, but the sample was empty. You can run the test again."}
+          "No sample text yet. Run setup or “Run local model test” to verify your writer."}
       </p>
     </div>
   );

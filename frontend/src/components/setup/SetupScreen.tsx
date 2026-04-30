@@ -11,14 +11,11 @@ type Props = {
   onRetry: () => void;
   onTestAgain: () => void;
   testingModel: boolean;
-  onWriteFirstKatha: () => void;
-  onOpenOllama: () => void;
+  onDismissSetup: () => void;
   onVerifyGitHub: (token: string) => void;
   onSkipGitHub: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
-  selectedRange: string;
-  onSelectRange: (value: string) => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
   showDetails: boolean;
@@ -34,14 +31,11 @@ export function SetupScreen({
   onRetry,
   onTestAgain,
   testingModel,
-  onWriteFirstKatha,
-  onOpenOllama,
+  onDismissSetup,
   onVerifyGitHub,
   onSkipGitHub,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
-  selectedRange,
-  onSelectRange,
   githubVerification,
   githubVerifying,
   showDetails,
@@ -58,14 +52,11 @@ export function SetupScreen({
       onRetry={onRetry}
       onTestAgain={onTestAgain}
       testingModel={testingModel}
-      onWriteFirstKatha={onWriteFirstKatha}
-      onOpenOllama={onOpenOllama}
+      onDismissSetup={onDismissSetup}
       onVerifyGitHub={onVerifyGitHub}
       onSkipGitHub={onSkipGitHub}
       onOpenGitHubTokenSettings={onOpenGitHubTokenSettings}
       onRemoveGitHubToken={onRemoveGitHubToken}
-      selectedRange={selectedRange}
-      onSelectRange={onSelectRange}
       githubVerification={githubVerification}
       githubVerifying={githubVerifying}
       showDetails={showDetails}

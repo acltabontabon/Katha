@@ -38,10 +38,16 @@ export interface TopProject {
 export interface GenerationInfo {
   provider: "ollama" | "template" | string;
   modelName: string;
-  fallbackUsed: boolean;
-  fallbackReason: string;
-  note: string;
   diagnostics?: GenerationDiagnostics;
+}
+
+export interface GenerationProgress {
+  stage: string;
+  label: string;
+  progress: number;
+  detail?: string;
+  current?: number;
+  total?: number;
 }
 
 export interface GenerationStageDiagnostics {
@@ -56,6 +62,11 @@ export interface GenerationStageDiagnostics {
   retried: boolean;
   retryCount: number;
   finalResult: string;
+  timeoutMs?: number;
+  repoCount?: number;
+  evidenceCount?: number;
+  promptCharsBeforeCompact?: number;
+  promptCharsAfterCompact?: number;
 }
 
 export interface GenerationDiagnostics {
@@ -65,6 +76,8 @@ export interface GenerationDiagnostics {
   startedAt: string;
   durationMs: number;
   activityCount: number;
+  repoCount: number;
+  selectedCommits: number;
   promptChars: number;
   responseStatus: number;
   errorType: string;
@@ -76,6 +89,11 @@ export interface GenerationDiagnostics {
   failedStage: string;
   stages: GenerationStageDiagnostics[];
   debugSummary?: string;
+  validationResult: string;
+  validationReasons?: string[];
+  unloadAttempted: boolean;
+  unloadResult: string;
+  unloadError?: string;
 }
 
 export interface TimeRange {
@@ -139,6 +157,9 @@ export interface SetupStatus {
   githubAvatarUrl: string;
   sampleActivityCount: number;
   accessibleReposCount: number;
+  downloadCompleted?: number;
+  downloadTotal?: number;
+  downloadLastStatus?: string;
 }
 
 export interface GitHubVerificationResult {

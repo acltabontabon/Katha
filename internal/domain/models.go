@@ -133,51 +133,87 @@ type EvidenceItem struct {
 }
 
 type GenerationInfo struct {
-	Provider       string                `json:"provider"`
-	ModelName      string                `json:"modelName"`
-	FallbackUsed   bool                  `json:"fallbackUsed"`
-	FallbackReason string                `json:"fallbackReason"`
-	Note           string                `json:"note"`
-	Diagnostics    GenerationDiagnostics `json:"diagnostics"`
+	Provider    string                `json:"provider"`
+	ModelName   string                `json:"modelName"`
+	Diagnostics GenerationDiagnostics `json:"diagnostics"`
 }
 
+// GenerationProgress describes coarse progress for the main Generate Katha flow (UI).
+type GenerationProgress struct {
+	Stage    string `json:"stage"`
+	Label    string `json:"label"`
+	Progress int    `json:"progress"`
+	Detail   string `json:"detail,omitempty"`
+	Current  int    `json:"current,omitempty"`
+	Total    int    `json:"total,omitempty"`
+}
+
+// RepoSummaryProgressStart returns percent when starting repo `current` (1-based) of `total`.
+func RepoSummaryProgressStart(current, total int) int {
+	if total <= 0 {
+		return 40
+	}
+	if current < 1 {
+		current = 1
+	}
+	if current > total {
+		current = total
+	}
+	return 25 + (30*(current-1))/total
+}
+
+// RepoSummaryProgressComplete returns percent after finishing all repository summaries.
+func RepoSummaryProgressComplete() int { return 55 }
+
 type GenerationRequest struct {
-	PreferOllama          bool
-	ModelName             string
-	Debug                 bool
-	AllowTemplateFallback bool
+	PreferOllama         bool
+	ModelName            string
+	Debug                bool
+	OnGenerationProgress func(GenerationProgress)
 }
 
 type GenerationDiagnostics struct {
-	Provider       string                       `json:"provider"`
-	ModelName      string                       `json:"modelName"`
-	Endpoint       string                       `json:"endpoint"`
-	StartedAt      string                       `json:"startedAt"`
-	DurationMs     int64                        `json:"durationMs"`
-	ActivityCount  int                          `json:"activityCount"`
-	PromptChars    int                          `json:"promptChars"`
-	ResponseStatus int                          `json:"responseStatus"`
-	ErrorType      string                       `json:"errorType"`
-	RawError       string                       `json:"rawError"`
-	ParseError     string                       `json:"parseError"`
-	Retried        bool                         `json:"retried"`
-	RetryCount     int                          `json:"retryCount"`
-	FinalResult    string                       `json:"finalResult"`
-	FailedStage    string                       `json:"failedStage"`
-	Stages         []GenerationStageDiagnostics `json:"stages"`
-	DebugSummary   string                       `json:"debugSummary,omitempty"`
+	Provider          string                       `json:"provider"`
+	ModelName         string                       `json:"modelName"`
+	Endpoint          string                       `json:"endpoint"`
+	StartedAt         string                       `json:"startedAt"`
+	DurationMs        int64                        `json:"durationMs"`
+	ActivityCount     int                          `json:"activityCount"`
+	RepoCount         int                          `json:"repoCount"`
+	SelectedCommits   int                          `json:"selectedCommits"`
+	PromptChars       int                          `json:"promptChars"`
+	ResponseStatus    int                          `json:"responseStatus"`
+	ErrorType         string                       `json:"errorType"`
+	RawError          string                       `json:"rawError"`
+	ParseError        string                       `json:"parseError"`
+	Retried           bool                         `json:"retried"`
+	RetryCount        int                          `json:"retryCount"`
+	FinalResult       string                       `json:"finalResult"`
+	FailedStage       string                       `json:"failedStage"`
+	Stages            []GenerationStageDiagnostics `json:"stages"`
+	DebugSummary      string                       `json:"debugSummary,omitempty"`
+	ValidationResult  string                       `json:"validationResult"`
+	ValidationReasons []string                     `json:"validationReasons,omitempty"`
+	UnloadAttempted   bool                         `json:"unloadAttempted"`
+	UnloadResult      string                       `json:"unloadResult"`
+	UnloadError       string                       `json:"unloadError,omitempty"`
 }
 
 type GenerationStageDiagnostics struct {
-	Stage          string `json:"stage"`
-	StartedAt      string `json:"startedAt"`
-	DurationMs     int64  `json:"durationMs"`
-	PromptChars    int    `json:"promptChars"`
-	ResponseStatus int    `json:"responseStatus"`
-	ErrorType      string `json:"errorType"`
-	RawError       string `json:"rawError"`
-	ParseError     string `json:"parseError"`
-	Retried        bool   `json:"retried"`
-	RetryCount     int    `json:"retryCount"`
-	FinalResult    string `json:"finalResult"`
+	Stage                    string `json:"stage"`
+	StartedAt                string `json:"startedAt"`
+	DurationMs               int64  `json:"durationMs"`
+	PromptChars              int    `json:"promptChars"`
+	ResponseStatus           int    `json:"responseStatus"`
+	ErrorType                string `json:"errorType"`
+	RawError                 string `json:"rawError"`
+	ParseError               string `json:"parseError"`
+	Retried                  bool   `json:"retried"`
+	RetryCount               int    `json:"retryCount"`
+	FinalResult              string `json:"finalResult"`
+	TimeoutMs                int64  `json:"timeoutMs,omitempty"`
+	RepoCount                int    `json:"repoCount,omitempty"`
+	EvidenceCount            int    `json:"evidenceCount,omitempty"`
+	PromptCharsBeforeCompact int    `json:"promptCharsBeforeCompact,omitempty"`
+	PromptCharsAfterCompact  int    `json:"promptCharsAfterCompact,omitempty"`
 }

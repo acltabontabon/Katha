@@ -4,8 +4,6 @@ export const journeyStages = [
   "welcome",
   "local-ai",
   "connect-github",
-  "verify-github",
-  "choose-range",
   "ready",
 ] as const;
 
@@ -15,8 +13,6 @@ export const journeyStageLabels: Record<JourneyStage, string> = {
   welcome: "Welcome",
   "local-ai": "Local AI",
   "connect-github": "Connect GitHub",
-  "verify-github": "Verify",
-  "choose-range": "Range",
   ready: "Ready",
 };
 
@@ -42,31 +38,34 @@ export function deriveJourneyStage(
   if (!status.githubConnected) {
     return "connect-github";
   }
-  if (status.githubConnected && !status.sampleActivityCount && !status.setupCompleted) {
-    return "verify-github";
-  }
-  if (status.githubConnected && status.selectedDefaultRange === "") {
-    return "choose-range";
-  }
   return "ready";
 }
 
 export function stageFromBackendStep(step: string): JourneyStage {
   switch (step) {
+    case "Checking Ollama":
+    case "Checking local AI":
+      return "local-ai";
+    case "Installing Ollama":
     case "Installing Ollama if needed":
       return "local-ai";
     case "Starting Ollama":
       return "local-ai";
-    case "Downloading lightweight model":
+    case "Downloading model":
       return "local-ai";
+    case "Loading model":
+      return "local-ai";
+    case "Running test":
     case "Testing story generation":
+      return "local-ai";
+    case "Completed":
       return "local-ai";
     case "Connect GitHub":
       return "connect-github";
     case "Verify GitHub access":
-      return "verify-github";
+      return "connect-github";
     case "Choose activity range":
-      return "choose-range";
+      return "ready";
     case "Ready to write your Katha":
       return "ready";
     default:

@@ -5,8 +5,6 @@ type Props = {
   errorMessage: string;
   actionableMessage: string;
   suggestions: string[];
-  canOpenOllama: boolean;
-  onOpenOllama: () => void;
   details: string;
   showDetails: boolean;
   onToggleDetails: () => void;
@@ -17,8 +15,6 @@ export function SetupErrorDetails({
   errorMessage,
   actionableMessage,
   suggestions,
-  canOpenOllama,
-  onOpenOllama,
   details,
   showDetails,
   onToggleDetails,
@@ -50,15 +46,6 @@ export function SetupErrorDetails({
             >
               Check Again
             </button>
-            {canOpenOllama && (
-              <button
-                type="button"
-                onClick={onOpenOllama}
-                className="rounded-xl border border-rose-200 bg-rose-100 px-3 py-1.5 text-xs font-medium text-rose-700"
-              >
-                Open Ollama
-              </button>
-            )}
           </div>
           {details && (
             <button

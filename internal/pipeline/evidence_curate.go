@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	evidenceCommitCap = 25
+	evidenceCommitCap = 15
 )
 
 type commitCandidate struct {
@@ -133,10 +133,10 @@ func buildRepoEvidenceForRepo(repo string, acts []preparedActivity) repoEvidence
 	})
 
 	totalCand := len(deduped)
-	msgs := make([]string, 0, minInt(totalCand, evidenceCommitCap))
+	msgs := make([]string, 0, min(totalCand, evidenceCommitCap))
 	commitsOmitted := 0
 	if totalCand > 0 {
-		n := minInt(totalCand, evidenceCommitCap)
+		n := min(totalCand, evidenceCommitCap)
 		selected := deduped[:n]
 		for _, c := range selected {
 			msgs = append(msgs, c.message)
@@ -160,32 +160,39 @@ func buildRepoEvidenceForRepo(repo string, acts []preparedActivity) repoEvidence
 
 func scoreCommitMessage(msg string) int {
 	lower := strings.ToLower(strings.TrimSpace(msg))
+	base := 45
 	switch {
 	case strings.HasPrefix(lower, "feat"):
-		return 100
+		base = 100
 	case strings.HasPrefix(lower, "fix"):
-		return 95
+		base = 95
 	case strings.HasPrefix(lower, "refactor"):
-		return 90
+		base = 90
 	case strings.HasPrefix(lower, "perf"):
-		return 88
+		base = 88
 	case strings.HasPrefix(lower, "docs"):
-		return 70
+		base = 70
 	case strings.HasPrefix(lower, "test"):
-		return 75
+		base = 75
 	case strings.HasPrefix(lower, "build:"), strings.HasPrefix(lower, "ci:"):
-		return 35
+		base = 35
 	case strings.Contains(lower, "bump") || strings.Contains(lower, "dependabot") ||
 		strings.Contains(lower, "dependency") || strings.Contains(lower, "deps"):
-		return 25
+		base = 25
 	case strings.HasPrefix(lower, "chore"):
-		return 40
+		base = 40
 	case strings.Contains(lower, "format") || strings.Contains(lower, "lint") || strings.Contains(lower, "typo"):
-		return 20
+		base = 20
 	default:
 		if len(lower) >= 40 {
-			return 55
+			base = 55
 		}
-		return 45
 	}
+	if strings.Contains(msg, "(") && strings.Contains(msg, ":") {
+		base += 5
+	}
+	if strings.Contains(msg, "/") {
+		base += 3
+	}
+	return base
 }

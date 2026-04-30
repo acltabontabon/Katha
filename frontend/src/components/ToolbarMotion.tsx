@@ -27,6 +27,8 @@ type Props = {
   onToggleRaw: () => void;
   rawOpen: boolean;
   hasActiveChapter: boolean;
+  /** When true, primary generate label invites first-time generation (no chapters yet). */
+  firstChapterCTA: boolean;
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onOpenSetup: () => void;
@@ -48,6 +50,7 @@ export function Toolbar(props: Props) {
     onToggleRaw,
     rawOpen,
     hasActiveChapter,
+    firstChapterCTA,
     focusMode,
     onToggleFocusMode,
     onOpenSetup,
@@ -75,7 +78,7 @@ export function Toolbar(props: Props) {
       <div className="flex flex-wrap items-center gap-2 border-t border-parchment-200/80 pt-5">
         <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onGenerate} disabled={loading} className="inline-flex items-center gap-2 rounded-2xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-paper transition-opacity disabled:opacity-60">
           <Sparkles className="h-4 w-4" strokeWidth={2} />
-          {loading ? "Writing..." : "Generate Katha"}
+          {loading ? "Writing..." : firstChapterCTA ? "Generate your first Kata" : "Generate Katha"}
         </motion.button>
         {!focusMode && <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onRegenerate} disabled={loading} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100 disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} strokeWidth={2} />Regenerate</motion.button>}
         {!focusMode && <motion.button type="button" whileHover={{ scale: 1.02, y: -1 }} whileTap={{ scale: 0.98 }} onClick={onCopy} disabled={!hasActiveChapter} className="inline-flex items-center gap-2 rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700 shadow-sm hover:border-accent-200 hover:bg-parchment-100 disabled:cursor-not-allowed disabled:opacity-45"><Copy className="h-4 w-4" strokeWidth={2} />Copy</motion.button>}

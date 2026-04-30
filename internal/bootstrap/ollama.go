@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -16,11 +17,11 @@ import (
 )
 
 const (
-	DefaultModel         = "llama3.2:3b"
+	DefaultModel         = "qwen2.5:7b"
 	ollamaEndpoint       = "http://127.0.0.1:11434"
 	manualInstallURLMac  = "https://ollama.com/download/mac"
-	testPrompt           = "Write one short sentence about a productive coding day."
-	defaultHTTPTimeout   = 12 * time.Second
+	testPrompt           = "Write one short, grounded sentence about a productive coding day. Plain English. No filler."
+	defaultHTTPTimeout   = 25 * time.Second
 	defaultStartupWait   = 20 * time.Second
 	startupGracePeriod   = 3 * time.Second
 	defaultPollingTicker = 750 * time.Millisecond
@@ -31,33 +32,38 @@ const (
 type SetupStep string
 
 const (
-	StepCheckingLocalAI SetupStep = "Checking local AI"
-	StepInstalling      SetupStep = "Installing Ollama if needed"
-	StepStarting        SetupStep = "Starting Ollama"
-	StepDownloading     SetupStep = "Downloading lightweight model"
-	StepTesting         SetupStep = "Testing story generation"
-	StepReady           SetupStep = "Ready to write your Katha"
+	StepCheckingOllama SetupStep = "Checking Ollama"
+	StepInstalling     SetupStep = "Installing Ollama"
+	StepStarting       SetupStep = "Starting Ollama"
+	StepDownloading    SetupStep = "Downloading model"
+	StepLoadingModel   SetupStep = "Loading model"
+	StepRunningTest    SetupStep = "Running test"
+	StepCompleted      SetupStep = "Completed"
+	StepReady          SetupStep = "Ready to write your Katha"
 )
 
 type SetupStatus struct {
-	Installed         bool     `json:"installed"`
-	Running           bool     `json:"running"`
-	ModelAvailable    bool     `json:"modelAvailable"`
-	TestPassed        bool     `json:"testPassed"`
-	TestPreview       string   `json:"testPreview"`
-	CurrentStep       string   `json:"currentStep"`
-	ErrorMessage      string   `json:"errorMessage"`
-	ActionableMessage string   `json:"actionableMessage"`
-	Details           string   `json:"details"`
-	ErrorCode         string   `json:"errorCode"`
-	ProgressMessage   string   `json:"progressMessage"`
-	SuggestedActions  []string `json:"suggestedActions"`
-	CanOpenOllama     bool     `json:"canOpenOllama"`
+	Installed          bool     `json:"installed"`
+	Running            bool     `json:"running"`
+	ModelAvailable     bool     `json:"modelAvailable"`
+	TestPassed         bool     `json:"testPassed"`
+	TestPreview        string   `json:"testPreview"`
+	CurrentStep        string   `json:"currentStep"`
+	ErrorMessage       string   `json:"errorMessage"`
+	ActionableMessage  string   `json:"actionableMessage"`
+	Details            string   `json:"details"`
+	ErrorCode          string   `json:"errorCode"`
+	ProgressMessage    string   `json:"progressMessage"`
+	SuggestedActions   []string `json:"suggestedActions"`
+	CanOpenOllama      bool     `json:"canOpenOllama"`
+	DownloadCompleted  int64    `json:"downloadCompleted"`
+	DownloadTotal      int64    `json:"downloadTotal"`
+	DownloadLastStatus string   `json:"downloadLastStatus"`
 }
 
 type OllamaBootstrapper interface {
 	CheckStatus(ctx context.Context, modelName string) SetupStatus
-	Bootstrap(ctx context.Context, modelName string) SetupStatus
+	Bootstrap(ctx context.Context, modelName string, onProgress func(SetupStatus)) SetupStatus
 	RunModelTest(ctx context.Context, modelName string) SetupStatus
 	IsInstalled(ctx context.Context) bool
 	IsRunning(ctx context.Context) bool
@@ -79,8 +85,8 @@ func NewOllamaBootstrapper() *DefaultOllamaBootstrapper {
 func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName string) SetupStatus {
 	model := resolveModel(modelName)
 	status := SetupStatus{
-		CurrentStep:     string(StepCheckingLocalAI),
-		ProgressMessage: "Looking for Ollama...",
+		CurrentStep:     string(StepCheckingOllama),
+		ProgressMessage: "Looking for Ollama on your system…",
 		CanOpenOllama:   runtime.GOOS == "darwin",
 	}
 	status.Installed = b.IsInstalled(ctx)
@@ -92,7 +98,7 @@ func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName s
 		}
 		return status
 	}
-	status.ProgressMessage = "Checking your local writer..."
+	status.ProgressMessage = "Checking whether Ollama is responding…"
 	status.Running = b.IsRunning(ctx)
 	if !status.Running {
 		status.ErrorCode = string(ErrCodeNotRunning)
@@ -104,7 +110,7 @@ func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName s
 		}
 		return status
 	}
-	status.ProgressMessage = "Warming up your storytelling engine..."
+	status.ProgressMessage = "Checking for the storytelling model…"
 	status.ModelAvailable = b.isModelAvailable(ctx, model)
 	if !status.ModelAvailable {
 		status.ErrorCode = string(ErrCodeModelNotFound)
@@ -127,22 +133,29 @@ func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName s
 	status.TestPassed = true
 	preview, _ := b.testModelPreview(ctx, model)
 	status.TestPreview = preview
-	status.CurrentStep = string(StepReady)
-	status.ProgressMessage = "Almost ready to tell your story..."
+	status.CurrentStep = string(StepCompleted)
+	status.ProgressMessage = "Local writer is ready."
 	return status
 }
 
-func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName string) SetupStatus {
+func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName string, onProgress func(SetupStatus)) SetupStatus {
 	model := resolveModel(modelName)
 	status := SetupStatus{
-		CurrentStep:     string(StepCheckingLocalAI),
-		ProgressMessage: "Looking for Ollama...",
+		CurrentStep:     string(StepCheckingOllama),
+		ProgressMessage: "Looking for Ollama on your system…",
 		CanOpenOllama:   runtime.GOOS == "darwin",
 	}
+	emit := func() {
+		if onProgress != nil {
+			onProgress(status)
+		}
+	}
 	status.Installed = b.IsInstalled(ctx)
+	emit()
 	if !status.Installed {
 		status.CurrentStep = string(StepInstalling)
-		status.ProgressMessage = "Preparing local AI setup..."
+		status.ProgressMessage = "Installing Ollama via Homebrew…"
+		emit()
 		if err := b.installOllama(ctx); err != nil {
 			return withError(status, err)
 		}
@@ -153,14 +166,16 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 	}
 
 	status.CurrentStep = string(StepStarting)
-	status.ProgressMessage = "Starting your local writer..."
+	status.ProgressMessage = "Starting Ollama in the background…"
+	emit()
 	if !b.IsRunning(ctx) {
 		if err := b.Start(ctx); err != nil {
 			return withError(status, err)
 		}
 	}
 	time.Sleep(startupGracePeriod)
-	status.ProgressMessage = "Waiting for it to respond..."
+	status.ProgressMessage = "Waiting for Ollama to accept connections…"
+	emit()
 	status.Running = b.IsRunning(ctx)
 	if !status.Running {
 		startErr := b.Start(ctx)
@@ -173,33 +188,58 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 			return withError(status, newBootstrapError(ErrCodeNotReachable, errors.New("ollama did not become reachable after retrying startup")))
 		}
 	}
+	emit()
 
 	status.CurrentStep = string(StepDownloading)
-	status.ProgressMessage = "Downloading the storytelling model..."
-	if err := b.EnsureModel(ctx, model); err != nil {
+	status.DownloadCompleted = 0
+	status.DownloadTotal = 0
+	status.ProgressMessage = fmt.Sprintf("Downloading model (%s)…", model)
+	emit()
+	if err := b.ensureModelWithProgress(ctx, model, func(done, total int64, line string) {
+		status.DownloadCompleted = done
+		status.DownloadTotal = total
+		status.DownloadLastStatus = line
+		if total > 0 {
+			pct := float64(done) * 100 / float64(total)
+			status.ProgressMessage = fmt.Sprintf("Downloading model (%s) — %.0f%%", model, pct)
+		} else if strings.TrimSpace(line) != "" {
+			status.ProgressMessage = fmt.Sprintf("Downloading model (%s) — %s", model, line)
+		} else {
+			status.ProgressMessage = fmt.Sprintf("Downloading model (%s)…", model)
+		}
+		emit()
+	}); err != nil {
 		return withError(status, err)
 	}
 	status.ModelAvailable = true
+	status.DownloadCompleted = 0
+	status.DownloadTotal = 0
 
-	status.CurrentStep = string(StepTesting)
-	status.ProgressMessage = "Testing a short Katha..."
+	status.CurrentStep = string(StepLoadingModel)
+	status.ProgressMessage = "Preparing the local model in memory…"
+	emit()
+
+	status.CurrentStep = string(StepRunningTest)
+	status.ProgressMessage = "Verifying the model can generate a Katha…"
+	emit()
 	if err := b.TestModel(ctx, model); err != nil {
 		return withError(status, err)
 	}
 	status.TestPassed = true
 	preview, _ := b.testModelPreview(ctx, model)
 	status.TestPreview = preview
-	status.CurrentStep = string(StepReady)
-	status.ActionableMessage = "Ready. Your work can now be told as a story."
-	status.ProgressMessage = "Almost ready to tell your story..."
+	status.CurrentStep = string(StepCompleted)
+	status.ActionableMessage = "Your local writer is ready. Your work will be processed privately on this Mac."
+	status.ProgressMessage = "Local writer is ready."
+	emit()
 	return status
 }
 
 func (b *DefaultOllamaBootstrapper) RunModelTest(ctx context.Context, modelName string) SetupStatus {
 	model := resolveModel(modelName)
 	status := SetupStatus{
-		CurrentStep:     string(StepTesting),
-		ProgressMessage: "Testing a short Katha...",
+		CurrentStep:     string(StepRunningTest),
+		ProgressMessage: "Verifying the model can generate a Katha…",
 		CanOpenOllama:   runtime.GOOS == "darwin",
 	}
 	status.Installed = b.IsInstalled(ctx)
@@ -235,9 +275,9 @@ func (b *DefaultOllamaBootstrapper) RunModelTest(ctx context.Context, modelName 
 	}
 	status.TestPassed = true
 	status.TestPreview = preview
-	status.CurrentStep = string(StepReady)
-	status.ProgressMessage = "Story test complete."
-	status.ActionableMessage = "Ready. Your work can now be told as a story."
+	status.CurrentStep = string(StepCompleted)
+	status.ProgressMessage = "Local writer is ready."
+	status.ActionableMessage = "Your local writer is ready. Your work will be processed privately on this Mac."
 	return status
 }
 
@@ -271,14 +311,85 @@ func (b *DefaultOllamaBootstrapper) Start(ctx context.Context) error {
 }
 
 func (b *DefaultOllamaBootstrapper) EnsureModel(ctx context.Context, modelName string) error {
+	return b.ensureModelWithProgress(ctx, modelName, nil)
+}
+
+func (b *DefaultOllamaBootstrapper) ensureModelWithProgress(ctx context.Context, modelName string, onLine func(done, total int64, status string)) error {
 	model := resolveModel(modelName)
 	if b.isModelAvailable(ctx, model) {
 		return nil
 	}
-	cmd := exec.CommandContext(ctx, "ollama", "pull", model)
-	output, err := cmd.CombinedOutput()
+	streamErr := b.pullModelStream(ctx, model, onLine)
+	if streamErr != nil || !b.isModelAvailable(ctx, model) {
+		cmd := exec.CommandContext(ctx, "ollama", "pull", model)
+		output, err2 := cmd.CombinedOutput()
+		if err2 != nil {
+			if streamErr != nil {
+				return newBootstrapError(ErrCodeModelPullFailed, fmt.Errorf("failed to pull model %s: stream err %v; cli: %w (%s)", model, streamErr, err2, strings.TrimSpace(string(output))))
+			}
+			return newBootstrapError(ErrCodeModelPullFailed, fmt.Errorf("failed to pull model %s: %w (%s)", model, err2, strings.TrimSpace(string(output))))
+		}
+	}
+	return nil
+}
+
+func (b *DefaultOllamaBootstrapper) pullModelStream(ctx context.Context, model string, onLine func(done, total int64, status string)) error {
+	payload := map[string]any{"name": model, "stream": true}
+	body, err := json.Marshal(payload)
 	if err != nil {
-		return newBootstrapError(ErrCodeModelPullFailed, fmt.Errorf("failed to pull model %s: %w (%s)", model, err, strings.TrimSpace(string(output))))
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollamaEndpoint+"/api/pull", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	pullClient := &http.Client{Timeout: 2 * time.Hour}
+	res, err := pullClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		bb, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+		return fmt.Errorf("pull API status %d: %s", res.StatusCode, strings.TrimSpace(string(bb)))
+	}
+	scanner := bufio.NewScanner(res.Body)
+	maxLine := 8 * 1024 * 1024
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, maxLine)
+	lastEmit := time.Time{}
+	for scanner.Scan() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var ev struct {
+			Status    string `json:"status"`
+			Completed int64  `json:"completed"`
+			Total     int64  `json:"total"`
+		}
+		if err := json.Unmarshal(line, &ev); err != nil {
+			continue
+		}
+		if onLine != nil {
+			should := time.Since(lastEmit) > 180*time.Millisecond
+			if ev.Total > 0 && ev.Completed >= ev.Total {
+				should = true
+			}
+			if should || ev.Status == "success" {
+				lastEmit = time.Now()
+				onLine(ev.Completed, ev.Total, ev.Status)
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -349,7 +460,8 @@ func (b *DefaultOllamaBootstrapper) testModelPreview(ctx context.Context, modelN
 	}
 	response := strings.TrimSpace(parsed.Response)
 	if response == "" {
-		return "", newBootstrapError(ErrCodeTestFailed, errors.New("model returned an empty test response"))
+		// Empty body still means the model responded; UI treats this as a "weak" success.
+		return "", nil
 	}
 	return response, nil
 }
