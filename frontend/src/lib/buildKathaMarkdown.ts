@@ -22,9 +22,15 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   lines.push("");
   lines.push(entry.summary);
   lines.push("");
+  if (entry.narrativeSummary?.trim()) {
+    lines.push("## Narrative summary");
+    lines.push("");
+    lines.push(entry.narrativeSummary.trim());
+    lines.push("");
+  }
   lines.push("## Opening");
   lines.push("");
-  lines.push(entry.narrative);
+  lines.push(entry.opening?.trim() || entry.narrative);
   lines.push("");
   const sections: [string, string[]][] = [
     ["Key moments", entry.keyMoments],

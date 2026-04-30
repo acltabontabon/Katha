@@ -34,7 +34,7 @@ const (
 	stage1PromptMaxChars   = 6000
 	stage2PromptMaxChars   = 10000
 	// stage3TotalPromptMax is the combined budget for system + user prompts sent to Ollama for the final story.
-	stage3TotalPromptMax = 9900
+	stage3TotalPromptMax = 9600
 	ollamaStage1Timeout  = 90 * time.Second
 	ollamaStage2Timeout  = 120 * time.Second
 	ollamaStage3Timeout  = 180 * time.Second
@@ -50,6 +50,17 @@ Use only the provided evidence.
 Do not invent impact.
 Do not use corporate filler.
 Return valid JSON only.`
+
+// stage3SchemaCompact keeps Stage 3 user prompts small for qwen2.5:7b reliability.
+const stage3SchemaCompact = `Return JSON only. No markdown, comments, or prose outside JSON. No newlines inside strings.
+Shape: {"title":"string","subtitle":"string (optional)","narrativeSummary":"string (required)","opening":"string","topProjects":["owner/repo — summary"],"keyMoments":["string"],"problemsSolved":["string"],"frictionPoints":["string"],"learnings":["string"],"performanceReviewNotes":["string"],"nextChapter":["string"],"themes":["string"]}
+Required: title, narrativeSummary, opening, topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, nextChapter, themes (arrays may be empty). narrativeSummary is the canonical period summary; subtitle is optional.
+Title: theme-based on titleSeed and context; include a concrete work theme or project area; never use the date range as the title.
+Avoid: Engineering Journal, Katha Journal, Growth and Progress, Weekly Summary, April Journal, Monthly Recap, A Chapter of Growth.
+Good style: "From Mock Data to GitHub-Backed Stories", "Refining Katha’s Local Writer", "Improving Local AI Generation Reliability".
+Opening: 2+ sentences; ground in repo/themes from context; commit-driven is fine to mention.
+If activityCounts.total>=8: topProjects 2–3 strings each starting with a repo from topRepositories; keyMoments>=3; problemsSolved>=2; learnings>=2; performanceReviewNotes>=2; nextChapter>=2 (full sentences).
+Banned phrases anywhere: growth and progress, journey of growth, as I reflect, final stretch, steady execution, dominant thread, code fragments, diverse contributors.`
 
 type OllamaJournalGenerator struct {
 	httpClient *http.Client
@@ -163,6 +174,7 @@ type finalTopProject struct {
 type finalStoryDraft struct {
 	Title                  string            `json:"title"`
 	Subtitle               string            `json:"subtitle"`
+	NarrativeSummary       string            `json:"narrativeSummary"`
 	Summary                string            `json:"summary,omitempty"`
 	Opening                string            `json:"opening"`
 	OpeningEvidence        []string          `json:"-"`
@@ -285,6 +297,8 @@ func (e *GenerationError) FriendlyMessage() string {
 		return "This date range produced too much activity for the current model."
 	case "json_parse_failed":
 		return "The local model responded, but Katha could not read the response format."
+	case "story_incomplete":
+		return "The local model returned valid JSON, but the story object was missing required fields after normalization."
 	case "empty_response":
 		return "The local model returned an empty response."
 	case "quality_check_failed":
@@ -601,6 +615,109 @@ func clampFinalStoryDraft(d *finalStoryDraft) {
 	}
 }
 
+func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, modelName string, seed Stage3TitleSeed, currentTitle string) (string, domain.GenerationStageDiagnostics, error) {
+	seedBytes, _ := json.Marshal(seed)
+	user := "The title is too generic. Create a better theme-based title using titleSeed:\n" + string(seedBytes)
+	if strings.TrimSpace(currentTitle) != "" {
+		user += "\nCurrent title (replace): " + strings.TrimSpace(currentTitle)
+	}
+	user += "\nReturn JSON only: {\"title\":\"...\"}"
+	system := kathaSystemPrompt + "\nReturn one JSON object with only the key title. No markdown or explanations."
+	const reserve = 48
+	maxUser := stage3TotalPromptMax - len(system) - reserve
+	if maxUser < 320 {
+		maxUser = 320
+	}
+	user = truncatePrompt(user, maxUser)
+	start := time.Now()
+	res, err := g.callOllama(ctx, modelName, system, user, any("0s"), 45*time.Second)
+	diag := domain.GenerationStageDiagnostics{
+		Stage:                    "stage3:title_repair",
+		StartedAt:                start.Format(time.RFC3339),
+		DurationMs:               time.Since(start).Milliseconds(),
+		PromptChars:              len(system) + len(user),
+		PromptCharsBeforeCompact: len(system) + len(user),
+		PromptCharsAfterCompact:  len(system) + len(user),
+		ResponseStatus:           res.status,
+		FinalResult:              "success",
+	}
+	if err != nil {
+		diag.FinalResult = "failed"
+		genErr := classifyGenerationError(err)
+		diag.ErrorType = genErr.Code
+		diag.RawError = sanitizeRawError(genErr.Cause)
+		return "", diag, err
+	}
+	obj, exErr := extractJSONObject(res.text)
+	if exErr != nil {
+		diag.FinalResult = "failed"
+		diag.ErrorType = "json_parse_failed"
+		diag.ParseError = sanitizeRawError(exErr)
+		return "", diag, exErr
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal([]byte(obj), &m); err != nil {
+		fixed := repairLooseJSON(obj)
+		if err2 := json.Unmarshal([]byte(fixed), &m); err2 != nil {
+			diag.FinalResult = "failed"
+			diag.ErrorType = "json_parse_failed"
+			diag.ParseError = sanitizeRawError(err2)
+			return "", diag, err2
+		}
+	}
+	t := strings.TrimSpace(stringFromAny(m["title"]))
+	if t == "" {
+		diag.FinalResult = "failed"
+		diag.ErrorType = "empty_response"
+		return "", diag, errors.New("empty title in title repair response")
+	}
+	return t, diag, nil
+}
+
+func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName string, draft *finalStoryDraft, seed Stage3TitleSeed, stage3Diag *domain.GenerationStageDiagnostics) error {
+	t := strings.TrimSpace(draft.Title)
+	low := strings.ToLower(t)
+	needs := t == "" || isGenericTitle(low)
+	if !needs {
+		draft.Title = truncateRunes(t, 96)
+		return nil
+	}
+	if seed.hasMaterial() {
+		if det := DeterministicTitleFromSeed(seed); det != "" {
+			draft.Title = truncateRunes(strings.TrimSpace(det), 96)
+		}
+	}
+	low = strings.ToLower(strings.TrimSpace(draft.Title))
+	if draft.Title != "" && !isGenericTitle(low) {
+		return nil
+	}
+	if !seed.hasMaterial() {
+		if strings.TrimSpace(draft.Title) == "" {
+			return errors.New("title missing and no titleSeed to derive a concrete title")
+		}
+		return nil
+	}
+	title2, miniDiag, err := g.repairStage3TitleJSON(ctx, modelName, seed, draft.Title)
+	stage3Diag.PromptChars += miniDiag.PromptChars
+	stage3Diag.DurationMs += miniDiag.DurationMs
+	if err == nil && strings.TrimSpace(title2) != "" {
+		stage3Diag.RetryCount++
+		cand := strings.TrimSpace(title2)
+		if !isGenericTitle(strings.ToLower(cand)) {
+			draft.Title = truncateRunes(cand, 96)
+			return nil
+		}
+	}
+	if det := DeterministicTitleFromSeed(seed); det != "" {
+		draft.Title = truncateRunes(strings.TrimSpace(det), 96)
+		return nil
+	}
+	if strings.TrimSpace(draft.Title) == "" {
+		return errors.New("could not produce a concrete title")
+	}
+	return nil
+}
+
 func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string, tr domain.TimeRange, stage1 []repoInterpretation, stage2 crossRepoSynthesis, prepared preparedInput, req domain.GenerationRequest, knownRepos []string) (finalStoryDraft, domain.GenerationStageDiagnostics, string, []string, error) {
 	debug := req.Debug
 	if req.OnGenerationProgress != nil {
@@ -611,52 +728,50 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			Detail:   "",
 		})
 	}
-	systemPrompt := kathaSystemPrompt + "\n\nStage 3: Write the final Katha journal as a single JSON object. Stages 1–2 already analyzed the activity; you only turn the distilled JSON into narrative fields. Ground every repository name in topRepositories from that JSON—do not invent repos, products, or outcomes."
+	systemPrompt := kathaSystemPrompt + "\nStage 3: One JSON object from titleSeed + distilled context only. Ground repo names in topRepositories."
 
-	schema := `Return JSON only. No markdown. No prose before or after JSON. No trailing comments. No inline explanations. Do not put raw newlines inside string values (use spaces). All arrays must contain strings only.
-
-Shape:
-{"title":"string","subtitle":"string","opening":"string","topProjects":["owner/repo — short grounded summary", "..."],"keyMoments":["one full sentence each", "..."],"problemsSolved":["...", "..."],"frictionPoints":["..."],"learnings":["...", "..."],"performanceReviewNotes":["...", "..."],"nextChapter":["...", "..."],"themes":["..."]}
-
-Opening: at least 2 natural sentences. Use the opening scaffold below as structure only (top repo, two work themes, date span, concrete outcome)—rewrite in natural language; do not copy it verbatim if it reads stiff.
-
-When activityCounts.total in the distilled JSON is 8 or more:
-- topProjects: 2–3 strings; each must begin with a repo name from topRepositories.
-- keyMoments: 3–5 strings; problemsSolved: at least 2; learnings: at least 2; performanceReviewNotes: at least 2; nextChapter: at least 2 (each one full sentence, roughly 12+ words).
-- frictionPoints: optional; max 5 sentences if present.
-
-Banned phrases: growth and progress, journey of growth, as I reflect, final stretch, steady execution, adaptive problem solving, dominant thread, event-level shifts, code fragments, diverse contributors, intersection of build and design.`
-
-	openingScaffold := BuildStage3OpeningScaffold(stage2, prepared)
+	titleSeed := BuildStage3TitleSeed(stage2, prepared)
+	openingSeed := BuildStage3OpeningSeed(stage2, prepared)
 	header := fmt.Sprintf(
-		"Write the final engineering journal.\nDate range: %s to %s\n\n%s\n\nDistilled context (JSON — only source of repo names, themes, counts, and evidence lines):\n",
+		"Date %s–%s\ntitleSeed: %s\nopeningSignals: %s\ncontext:\n",
 		tr.From.Format("2006-01-02"),
 		tr.To.Format("2006-01-02"),
-		openingScaffold,
+		titleSeed.TitleSeedJSON(),
+		openingSeed,
 	)
 
-	const reserve = 56
+	const reserve = 80
 	userBudget := stage3TotalPromptMax - len(systemPrompt) - reserve
-	if userBudget < 1400 {
-		userBudget = 1400
+	if userBudget < 1200 {
+		userBudget = 1200
 	}
-	jsonBudget := userBudget - len(header) - len(schema) - 32
-	if jsonBudget < 400 {
-		jsonBudget = 400
+	schema := stage3SchemaCompact
+	jsonBudget := userBudget - len(header) - len(schema) - 24
+	if jsonBudget < 320 {
+		jsonBudget = 320
 	}
 	jsonBytes, evCount, topRepoCount, jsonBefore, jsonAfter := compactStage3PayloadForBudget(prepared, stage1, stage2, jsonBudget)
 	if jsonBefore > jsonAfter {
 		log.Printf("katha ollama stage3:story prompt JSON compact: charsBefore=%d charsAfter=%d", jsonBefore, jsonAfter)
 	}
 	baseUserPrompt := header + string(jsonBytes) + "\n\n" + schema
+	for attempt := 0; attempt < 12 && len(systemPrompt)+len(baseUserPrompt) > stage3TotalPromptMax; attempt++ {
+		over := len(systemPrompt) + len(baseUserPrompt) - stage3TotalPromptMax + 64
+		jsonBudget = max(240, jsonBudget-over/2)
+		jsonBytes, evCount, topRepoCount, jsonBefore, jsonAfter = compactStage3PayloadForBudget(prepared, stage1, stage2, jsonBudget)
+		if jsonBefore > jsonAfter {
+			log.Printf("katha ollama stage3:story repack compact: charsBefore=%d charsAfter=%d attempt=%d", jsonBefore, jsonAfter, attempt)
+		}
+		baseUserPrompt = header + string(jsonBytes) + "\n\n" + schema
+	}
 	if len(baseUserPrompt) > userBudget {
 		log.Printf("katha ollama stage3:story user prompt over budget: len=%d budget=%d (truncating)", len(baseUserPrompt), userBudget)
 		baseUserPrompt = truncatePrompt(baseUserPrompt, userBudget)
 	}
 	for len(systemPrompt)+len(baseUserPrompt) > stage3TotalPromptMax {
 		allow := stage3TotalPromptMax - len(systemPrompt) - 8
-		if allow < 600 {
-			allow = 600
+		if allow < 480 {
+			allow = 480
 		}
 		next := truncatePrompt(baseUserPrompt, allow)
 		if len(next) >= len(baseUserPrompt) {
@@ -665,20 +780,18 @@ Banned phrases: growth and progress, journey of growth, as I reflect, final stre
 		}
 		baseUserPrompt = next
 	}
+	combined := len(systemPrompt) + len(baseUserPrompt)
+	log.Printf("katha ollama stage3:story combined prompt chars=%d (cap=%d)", combined, stage3TotalPromptMax)
 
 	stageName := "stage3:story"
 	keepAliveStage3 := any("0s")
+	var stage3SchemaNormalized bool
 	raw, diag, err := g.executeStage(ctx, modelName, stageName, systemPrompt, baseUserPrompt, userBudget, keepAliveStage3, ollamaStage3Timeout, topRepoCount, evCount, func(text string) error {
-		parsed, parseErr := parseFinalStory(text, debug)
+		_, norm, parseErr := parseFinalStory(text, debug)
 		if parseErr != nil {
 			return parseErr
 		}
-		if strings.TrimSpace(parsed.Title) == "" || strings.TrimSpace(parsed.Opening) == "" {
-			return errors.New("missing required fields")
-		}
-		if strings.TrimSpace(parsed.Subtitle) == "" && strings.TrimSpace(parsed.Summary) == "" {
-			return errors.New("missing subtitle or summary")
-		}
+		stage3SchemaNormalized = norm
 		return nil
 	})
 	diag.PromptChars += len(systemPrompt)
@@ -687,10 +800,23 @@ Banned phrases: growth and progress, journey of growth, as I reflect, final stre
 	if err != nil {
 		return finalStoryDraft{}, diag, "", nil, err
 	}
+	if stage3SchemaNormalized {
+		diag.SchemaRecovery = "schema_normalization_needed"
+	}
 	hints := StoryQualityHints{PeriodSummary: stage2.PeriodSummary, Themes: stage2.DominantThemes}
-	parsed, _ := parseFinalStory(raw, debug)
+	parsed, _, err := parseFinalStory(raw, debug)
+	if err != nil {
+		return finalStoryDraft{}, diag, "", nil, err
+	}
 	parsed.Opening = patchOpeningIfThin(parsed.Opening, stage2, prepared)
 	clampFinalStoryDraft(&parsed)
+	if err := g.ensureStage3Title(ctx, modelName, &parsed, titleSeed, &diag); err != nil {
+		return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
+			Code:   "quality_check_failed",
+			Reason: err.Error(),
+			Cause:  err,
+		}
+	}
 	activityTotal := prepared.ActivitySummary.Total
 	reasons := validateStoryQuality(parsed, activityTotal, knownRepos, hints)
 	if len(reasons) > 0 {
@@ -699,13 +825,16 @@ Banned phrases: growth and progress, journey of growth, as I reflect, final stre
 		if len(prevSnip) > 4500 {
 			prevSnip = prevSnip[:4500] + "\n...[truncated previous JSON]"
 		}
-		repairUser := "You already produced JSON for Katha, but it failed validation.\n\n" +
+		repairUser := "The previous JSON failed quality validation.\n\n" +
 			"Validation issues (repair these; keep valid fields unchanged):\n- " +
 			strings.Join(reasons, "\n- ") +
+			"\n\nRepair only the fields tied to those issues; keep all other fields semantically stable." +
+			"\n\ntitleSeed: " + titleSeed.TitleSeedJSON() +
+			"\n\nOpening seed:\n" + openingSeed +
 			"\n\nDistilled context (JSON):\n" + string(refBytes) +
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
 			"\n\nRules: meet required counts; arrays of strings only; opening at least 2 sentences grounded in the distilled JSON; no trailing commas; no text after the closing brace."
-		repairSystem := kathaSystemPrompt + "\n\nRepair task: output one corrected JSON object only. Merge fixes into the previous JSON; keep the same flat string-array schema."
+		repairSystem := kathaSystemPrompt + "\nRepair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message)."
 		repairAllow := stage3TotalPromptMax - len(repairSystem) - reserve
 		if repairAllow < 1200 {
 			repairAllow = 1200
@@ -721,23 +850,28 @@ Banned phrases: growth and progress, journey of growth, as I reflect, final stre
 		if err2 != nil {
 			return finalStoryDraft{}, diag, "", nil, classifyGenerationError(err2)
 		}
-		p2, perr := parseFinalStory(res2.text, debug)
-		var parseErr error
+		parsed2, normRepair, perr := parseFinalStory(res2.text, debug)
 		if perr != nil {
-			parseErr = perr
-		} else if strings.TrimSpace(p2.Title) == "" || strings.TrimSpace(p2.Opening) == "" {
-			parseErr = errors.New("missing required fields")
-		} else if strings.TrimSpace(p2.Subtitle) == "" && strings.TrimSpace(p2.Summary) == "" {
-			parseErr = errors.New("missing subtitle or summary")
+			code := "json_parse_failed"
+			if isStoryIncompleteError(perr) {
+				code = "story_incomplete"
+			}
+			diag.ErrorType = code
+			diag.ParseError = sanitizeRawError(perr)
+			return finalStoryDraft{}, diag, "", nil, &GenerationError{Code: code, Reason: "Response format invalid.", Cause: perr}
 		}
-		if parseErr != nil {
-			diag.ErrorType = "json_parse_failed"
-			diag.ParseError = sanitizeRawError(parseErr)
-			return finalStoryDraft{}, diag, "", nil, &GenerationError{Code: "json_parse_failed", Reason: "Response format invalid.", Cause: parseErr}
+		if normRepair {
+			diag.SchemaRecovery = "schema_normalization_needed"
 		}
-		parsed2, _ := parseFinalStory(res2.text, debug)
 		parsed2.Opening = patchOpeningIfThin(parsed2.Opening, stage2, prepared)
 		clampFinalStoryDraft(&parsed2)
+		if err := g.ensureStage3Title(ctx, modelName, &parsed2, titleSeed, &diag); err != nil {
+			return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
+				Code:   "quality_check_failed",
+				Reason: err.Error(),
+				Cause:  err,
+			}
+		}
 		if reasons2 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints); len(reasons2) > 0 {
 			msg := "quality checks still failing after retry: " + strings.Join(reasons2, "; ")
 			diag.ErrorType = "quality_check_failed"
@@ -794,12 +928,23 @@ func (g OllamaJournalGenerator) executeStage(ctx context.Context, modelName stri
 		}
 	}
 	if parseErr := validate(result.text); parseErr != nil {
-		diag.ErrorType = "json_parse_failed"
+		structural := isStoryIncompleteError(parseErr)
+		if structural {
+			diag.ErrorType = "story_incomplete"
+		} else {
+			diag.ErrorType = "json_parse_failed"
+		}
 		diag.ParseError = sanitizeRawError(parseErr)
 		if diag.RetryCount < parseRetryLimit {
 			diag.Retried = true
 			diag.RetryCount++
-			retryPrompt := prompt + "\n\nYour previous response was invalid JSON. Return only corrected valid JSON for the same schema. No markdown. No prose before or after the JSON object."
+			var retrySuffix string
+			if structural {
+				retrySuffix = "\n\nYour previous response was valid JSON but missing required story fields or empty sections. Return one complete JSON object: title, narrativeSummary (or a substantive opening), and at least one non-empty entry among topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, or nextChapter. JSON only. No markdown or prose outside the object."
+			} else {
+				retrySuffix = "\n\nYour previous response was invalid JSON. Return the same content as valid JSON only. No comments. No markdown. No explanations. No prose before or after the JSON object."
+			}
+			retryPrompt := prompt + retrySuffix
 			retryStart := time.Now()
 			retryResult, retryErr := g.callOllama(ctx, modelName, systemPrompt, truncatePrompt(retryPrompt, maxChars), keepAlive, ollamaTimeout)
 			diag.DurationMs += time.Since(retryStart).Milliseconds()
@@ -809,12 +954,20 @@ func (g OllamaJournalGenerator) executeStage(ctx context.Context, modelName stri
 			}
 			if retryParseErr := validate(retryResult.text); retryParseErr != nil {
 				diag.ParseError = sanitizeRawError(retryParseErr)
-				return "", diag, &GenerationError{Code: "json_parse_failed", Reason: "Response format invalid.", Cause: retryParseErr}
+				retryCode := "json_parse_failed"
+				if isStoryIncompleteError(retryParseErr) {
+					retryCode = "story_incomplete"
+				}
+				return "", diag, &GenerationError{Code: retryCode, Reason: "Response format invalid.", Cause: retryParseErr}
 			}
 			diag.FinalResult = "success"
 			return retryResult.text, diag, nil
 		}
-		return "", diag, &GenerationError{Code: "json_parse_failed", Reason: "Response format invalid.", Cause: parseErr}
+		failCode := "json_parse_failed"
+		if structural {
+			failCode = "story_incomplete"
+		}
+		return "", diag, &GenerationError{Code: failCode, Reason: "Response format invalid.", Cause: parseErr}
 	}
 	diag.FinalResult = "success"
 	return result.text, diag, nil
@@ -889,33 +1042,28 @@ func (g OllamaJournalGenerator) unloadModel(ctx context.Context, modelName strin
 	return true, "success", nil
 }
 
-func parseModelOutput(raw string, debug bool) (finalStoryDraft, error) {
+func parseModelOutput(raw string, debug bool) (finalStoryDraft, bool, error) {
 	jsonBlock, err := extractJSONObject(raw)
 	if err != nil {
 		logStoryParseFailure(debug, raw, "", err)
-		return finalStoryDraft{}, err
+		return finalStoryDraft{}, false, err
 	}
 	var m map[string]interface{}
 	if err := json.Unmarshal([]byte(jsonBlock), &m); err != nil {
 		fixed := repairLooseJSON(jsonBlock)
 		if err2 := json.Unmarshal([]byte(fixed), &m); err2 != nil {
 			logStoryParseFailure(debug, raw, jsonBlock, err)
-			return finalStoryDraft{}, err2
+			return finalStoryDraft{}, false, err2
 		}
 		jsonBlock = fixed
 	}
 	out := finalStoryDraftFromMap(m)
-	if strings.TrimSpace(out.Title) == "" || strings.TrimSpace(out.Opening) == "" {
-		err := errors.New("missing required fields in model JSON")
+	normalized := normalizeStage3FinalDraft(&out)
+	if err := validateStage3AfterNormalize(&out); err != nil {
 		logStoryParseFailure(debug, raw, jsonBlock, err)
-		return finalStoryDraft{}, err
+		return finalStoryDraft{}, normalized, err
 	}
-	if strings.TrimSpace(out.Subtitle) == "" && strings.TrimSpace(out.Summary) == "" {
-		err := errors.New("missing subtitle or summary in model JSON")
-		logStoryParseFailure(debug, raw, jsonBlock, err)
-		return finalStoryDraft{}, err
-	}
-	return out, nil
+	return out, normalized, nil
 }
 
 func parseRepoInterpretation(raw string, debug bool) (repoInterpretation, error) {
@@ -958,7 +1106,7 @@ func parseCrossRepoSynthesis(raw string, debug bool) (crossRepoSynthesis, error)
 	return out, nil
 }
 
-func parseFinalStory(raw string, debug bool) (finalStoryDraft, error) {
+func parseFinalStory(raw string, debug bool) (finalStoryDraft, bool, error) {
 	return parseModelOutput(raw, debug)
 }
 
@@ -1102,6 +1250,7 @@ func toKathaFromModel(model finalStoryDraft, rangeActivity domain.RangeActivity,
 		Range:                  rangeActivity.Range,
 		Title:                  strings.TrimSpace(model.Title),
 		Summary:                summaryOut,
+		NarrativeSummary:       strings.TrimSpace(model.NarrativeSummary),
 		Opening:                strings.TrimSpace(model.Opening),
 		OpeningEvidence:        openingEv,
 		TopProjects:            topProjects,
@@ -1237,6 +1386,13 @@ func classifyGenerationError(err error) *GenerationError {
 			Code:   genErr.Code,
 			Reason: genErr.Reason,
 			Cause:  genErr.Cause,
+		}
+	}
+	if isStoryIncompleteError(err) {
+		return &GenerationError{
+			Code:   "story_incomplete",
+			Reason: "Story JSON was valid but incomplete after normalization.",
+			Cause:  err,
 		}
 	}
 	msg := strings.ToLower(err.Error())

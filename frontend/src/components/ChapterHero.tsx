@@ -63,16 +63,26 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
       initial="hidden"
       animate="visible"
       variants={chapterRevealVariants}
-      className={`mb-10 rounded-3xl border border-parchment-200/55 bg-gradient-to-b from-parchment-50/95 to-parchment-100/75 p-8 shadow-[0_1px_0_rgba(31,26,20,.035),0_12px_40px_-18px_rgba(31,26,20,.1)] sm:p-10 ${focusMode ? "sm:p-12" : ""}`}
+      className={`mb-8 rounded-3xl border border-parchment-200/55 bg-gradient-to-b from-parchment-50/95 to-parchment-100/75 p-8 shadow-[0_1px_0_rgba(31,26,20,.035),0_12px_40px_-18px_rgba(31,26,20,.1)] sm:p-10 ${focusMode ? "sm:p-12" : ""}`}
     >
       <motion.p
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: revealStage >= 1 ? 1 : 0, y: revealStage >= 1 ? 0 : 8 }}
         transition={{ duration: 0.24 }}
-        className="font-sans text-xs font-medium uppercase tracking-[0.2em] text-ink-400"
+        className="font-sans text-[11px] font-medium uppercase tracking-[0.18em] text-ink-400"
       >
-        Chapter · {eyebrow}
+        Chapter note · {eyebrow}
       </motion.p>
+      {rangeLabel ? (
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: revealStage >= 1 ? 1 : 0 }}
+          transition={{ duration: 0.24 }}
+          className="mt-2 font-sans text-xs font-medium text-ink-500"
+        >
+          {rangeLabel}
+        </motion.p>
+      ) : null}
       <motion.h2
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: revealStage >= 1 ? 1 : 0, y: revealStage >= 1 ? 0 : 12 }}
@@ -116,16 +126,6 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
           ) : null}
         </motion.div>
       ) : null}
-      {rangeLabel && (
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: revealStage >= 1 ? 1 : 0 }}
-          transition={{ duration: 0.24 }}
-          className="mt-3 font-sans text-sm font-medium text-ink-500"
-        >
-          {rangeLabel}
-        </motion.p>
-      )}
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 10 }}
@@ -134,6 +134,16 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
       >
         {entry.summary}
       </motion.p>
+      {entry.narrativeSummary ? (
+        <motion.p
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 8 }}
+          transition={{ duration: 0.28 }}
+          className={`mt-4 max-w-3xl font-sans leading-relaxed text-ink-700/90 ${focusMode ? "text-base" : "text-[0.98rem]"}`}
+        >
+          {entry.narrativeSummary}
+        </motion.p>
+      ) : null}
 
       <motion.div
         initial={{ opacity: 0 }}
@@ -143,9 +153,11 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
       >
         {!summary ? (
           <>
-            <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
-              {activityCount} activit{activityCount === 1 ? "y" : "ies"}
-            </span>
+            {activityCount > 0 ? (
+              <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
+                {activityCount} activit{activityCount === 1 ? "y" : "ies"}
+              </span>
+            ) : null}
             <span className="inline-flex items-center rounded-full bg-parchment-200/60 px-3 py-1 text-xs font-medium text-ink-700">
               {repoCount} repositor
               {repoCount === 1 ? "y" : "ies"}
@@ -190,7 +202,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: revealStage >= 3 ? 1 : 0, y: revealStage >= 3 ? 0 : 10 }}
         transition={{ duration: 0.28 }}
-        className="mt-8 border-t border-parchment-200/80 pt-8"
+        className="mt-7 border-t border-parchment-200/80 pt-7"
       >
         <p className="font-sans text-xs font-semibold uppercase tracking-wider text-ink-400">
           Opening

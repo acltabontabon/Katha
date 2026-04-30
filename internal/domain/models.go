@@ -86,6 +86,7 @@ type Katha struct {
 	Range                  TimeRange      `json:"range"`
 	Title                  string         `json:"title"`
 	Summary                string         `json:"summary"`
+	NarrativeSummary       string         `json:"narrativeSummary,omitempty"`
 	Opening                string         `json:"opening"`
 	OpeningEvidence        []string       `json:"openingEvidence,omitempty"`
 	Workstreams            []string       `json:"workstreams"`
@@ -216,4 +217,6 @@ type GenerationStageDiagnostics struct {
 	EvidenceCount            int    `json:"evidenceCount,omitempty"`
 	PromptCharsBeforeCompact int    `json:"promptCharsBeforeCompact,omitempty"`
 	PromptCharsAfterCompact  int    `json:"promptCharsAfterCompact,omitempty"`
+	// SchemaRecovery is set on success when Stage 3 JSON was repaired (e.g. missing optional fields).
+	SchemaRecovery string `json:"schemaRecovery,omitempty"`
 }

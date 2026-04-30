@@ -108,6 +108,7 @@ export interface KathaEntry {
   range: TimeRange;
   title: string;
   summary: string;
+  narrativeSummary?: string;
   opening?: string;
   openingEvidence?: string[];
   workstreams: string[];

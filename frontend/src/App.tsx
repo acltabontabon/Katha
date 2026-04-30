@@ -68,7 +68,13 @@ function toEntry(input: unknown): KathaEntry {
   return {
     ...(source as unknown as KathaEntry),
     workstreams: normalizeStringArray(source.workstreams),
-    topProjects: topProjects as KathaEntry["topProjects"],
+    topProjects: (topProjects as KathaEntry["topProjects"]).map((project) => ({
+      ...project,
+      activityCount:
+        Number.isFinite(project.activityCount) && project.activityCount > 0
+          ? project.activityCount
+          : 0,
+    })),
     themes: normalizeStringArray(source.themes),
     keyMoments: normalizeStringArray(source.keyMoments),
     problemsSolved: normalizeStringArray(source.problemsSolved),
@@ -78,6 +84,8 @@ function toEntry(input: unknown): KathaEntry {
     evidence: evidence as KathaEntry["evidence"],
     timeline: timeline as KathaEntry["timeline"],
     opening: typeof source.opening === "string" ? source.opening : undefined,
+    narrativeSummary:
+      typeof source.narrativeSummary === "string" ? source.narrativeSummary : undefined,
     nextChapter: normalizeNextChapter(source.nextChapter),
     generation: {
       provider:
@@ -124,10 +132,10 @@ function parseGenerationFailure(raw: string): GenerationFailureState | null {
         ? parsed.suggestedAction.trim()
         : undefined;
     return {
-      title: parsed.title || "Local AI could not write this Katha.",
+      title: parsed.title || "Local AI could not finish this Katha.",
       message:
         parsed.message ||
-        "Katha found your GitHub activity, but Ollama could not turn it into a story yet.",
+        "Katha found your GitHub activity, but the local model could not produce a valid journal entry.",
       reason: parsed.reason || "Ollama could not complete this generation.",
       code: parsed.code || "unknown",
       suggestedAction,
@@ -151,13 +159,25 @@ function friendlyFailureAction(code: string): string {
       return "Try a smaller date range.";
     case "json_parse_failed":
       return "Try again.";
+    case "story_incomplete":
+      return "Try again with the same range — the model returned JSON that was missing story sections.";
     case "empty_response":
       return "Try again.";
     case "quality_check_failed":
-      return "Try a smaller date range or generate again.";
+      return "Try again (Katha compacts the Stage 3 prompt) or use a smaller range.";
     default:
       return "Try again.";
   }
+}
+
+function stage3PromptCharsFromDetails(
+  d: GenerationDiagnostics | undefined,
+): number | null {
+  if (!d?.stages?.length) return null;
+  const s = d.stages.find(
+    (x) => x.stage === "stage3:story" || x.stage.startsWith("stage3:"),
+  );
+  return typeof s?.promptChars === "number" ? s.promptChars : null;
 }
 
 type ChapterRenderBoundaryProps = {
@@ -597,24 +617,33 @@ function App() {
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           role="alert"
-          className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-900"
+          className="mb-4 rounded-xl border border-rose-200/70 bg-rose-50/60 px-4 py-3 text-sm text-rose-900"
         >
-          <p className="font-semibold">{generationFailure.title}</p>
-          <p className="mt-1">{generationFailure.message}</p>
-          <p className="mt-2 text-rose-900/90">
-            <span className="font-medium">Failure:</span> {generationFailure.reason}
+          <p className="text-sm font-semibold leading-snug">{generationFailure.title}</p>
+          <p className="mt-1 text-xs leading-relaxed text-rose-900/90">
+            {generationFailure.message}
           </p>
-          {generationFailure.details?.failedStage ? (
-            <p className="mt-1 text-xs text-rose-900/80">
-              <span className="font-medium">Failed stage:</span>{" "}
-              {generationFailure.details.failedStage}
+          <div className="mt-2 grid gap-0.5 text-xs text-rose-900/85 sm:grid-cols-2">
+            {generationFailure.details?.failedStage ? (
+              <p>
+                <span className="font-semibold">Failed stage:</span>{" "}
+                {generationFailure.details.failedStage}
+              </p>
+            ) : null}
+            <p>
+              <span className="font-semibold">Reason:</span> {generationFailure.reason}
+            </p>
+          </div>
+          {generationFailure.details?.validationReasons?.length ? (
+            <p className="mt-2 line-clamp-2 text-xs text-rose-900/80">
+              {generationFailure.details.validationReasons.join(" · ")}
             </p>
           ) : null}
-          <p className="mt-1 text-rose-900/80">{friendlyFailureAction(generationFailure.code)}</p>
+          <p className="mt-1 text-xs text-rose-900/80">{friendlyFailureAction(generationFailure.code)}</p>
           {generationFailure.suggestedAction ? (
-            <p className="mt-1 text-sm text-rose-900/85">{generationFailure.suggestedAction}</p>
+            <p className="mt-1 text-xs text-rose-900/85">{generationFailure.suggestedAction}</p>
           ) : null}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => void write()}
@@ -642,25 +671,44 @@ function App() {
             </button>
           </div>
           {generationFailure.showDetails && generationFailure.details ? (
-            <pre className="mt-3 max-h-48 overflow-auto rounded-xl border border-rose-200 bg-rose-100/70 p-2 text-xs text-rose-950">
-{`Provider: ${generationFailure.details.provider || "Ollama"}
-Model: ${generationFailure.details.modelName || "unknown"}
-Endpoint: ${generationFailure.details.endpoint || "http://127.0.0.1:11434"}
-Activities: ${generationFailure.details.activityCount}
-Repos: ${generationFailure.details.repoCount ?? "n/a"}
-Selected commits: ${generationFailure.details.selectedCommits ?? "n/a"}
-Prompt size: ${generationFailure.details.promptChars} chars
-Duration: ${generationFailure.details.durationMs} ms
-Failure: ${generationFailure.details.errorType || generationFailure.code}
-Raw error: ${generationFailure.details.rawError || "n/a"}
-Parse error: ${generationFailure.details.parseError || "n/a"}
-Failed stage: ${generationFailure.details.failedStage || "n/a"}
-Retries: ${generationFailure.details.retryCount ?? 0}
-Validation: ${generationFailure.details.validationResult ?? "n/a"}
-Validation reasons: ${(generationFailure.details.validationReasons ?? []).join("; ") || "n/a"}
-Unload: ${generationFailure.details.unloadResult ?? "n/a"}
-Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
-            </pre>
+            <div className="mt-2 overflow-hidden rounded-lg border border-rose-200/80 bg-white/80">
+              <dl className="grid grid-cols-1 divide-y divide-rose-100 text-[11px] leading-snug text-rose-950 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                {(() => {
+                  const det = generationFailure.details;
+                  const s3 = stage3PromptCharsFromDetails(det ?? undefined);
+                  const promptRows: [string, string][] =
+                    s3 != null
+                      ? [
+                          ["Stage 3 prompt (system+user)", `${s3} chars`],
+                          ["Pipeline total (all stages)", `${det!.promptChars} chars`],
+                        ]
+                      : [["Pipeline prompt (all stages)", `${det!.promptChars} chars`]];
+                  const rows: [string, string][] = [
+                    ["Provider", det!.provider || "Ollama"],
+                    ["Model", det!.modelName || "unknown"],
+                    ["Activities", `${det!.activityCount}`],
+                    ["Repos", `${det!.repoCount ?? "n/a"}`],
+                    ["Selected commits", `${det!.selectedCommits ?? "n/a"}`],
+                    ...promptRows,
+                    ["Duration", `${det!.durationMs} ms`],
+                    ["Failure", det!.errorType || generationFailure.code],
+                    ["Parse error", det!.parseError || "n/a"],
+                    ["Retries", `${det!.retryCount ?? 0}`],
+                    ["Validation", det!.validationResult || "n/a"],
+                    [
+                      "Validation reasons",
+                      (det!.validationReasons ?? []).join("; ") || "n/a",
+                    ],
+                  ];
+                  return rows.map(([label, value]) => (
+                    <div key={label} className="px-3 py-2">
+                      <dt className="font-semibold text-rose-900/80">{label}</dt>
+                      <dd className="mt-0.5 break-words text-rose-950">{value}</dd>
+                    </div>
+                  ));
+                })()}
+              </dl>
+            </div>
           ) : null}
         </motion.div>
       )}
@@ -718,7 +766,7 @@ Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
               <div
-                className={`grid items-start gap-x-10 gap-y-10 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_260px]"}`}
+                className={`grid items-start gap-x-8 gap-y-8 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_250px]"}`}
               >
                 <div
                   className={`min-w-0 self-start ${focusMode ? "mx-auto max-w-4xl w-full" : "mx-auto w-full max-w-4xl"}`}
@@ -773,7 +821,7 @@ Unload error: ${generationFailure.details.unloadError ?? "n/a"}`}
                 <aside
                   className={`min-w-0 self-start ${focusMode ? "hidden" : "hidden xl:block"}`}
                 >
-                  <div className="sticky top-6 rounded-2xl border border-parchment-200/50 bg-parchment-50/70 p-4 shadow-[0_1px_0_rgba(31,26,20,.03),0_4px_16px_-8px_rgba(31,26,20,.08)]">
+                  <div className="rounded-2xl border border-parchment-200/50 bg-parchment-50/70 p-3 shadow-[0_1px_0_rgba(31,26,20,.03),0_4px_16px_-8px_rgba(31,26,20,.08)] xl:sticky xl:top-8">
                     <PastChapters
                       entries={entries}
                       active={active}

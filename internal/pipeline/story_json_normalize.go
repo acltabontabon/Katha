@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -145,10 +146,14 @@ func firstNonEmpty(values ...string) string {
 }
 
 var jsonTrailingCommaRE = regexp.MustCompile(`,(\s*[\]}])`)
+var jsonLineCommentRE = regexp.MustCompile(`(?m)^\s*//.*$`)
+var jsonInlineCommentRE = regexp.MustCompile(`(?m)\s+//.*$`)
 
 // repairLooseJSON fixes common model mistakes (e.g. trailing commas) before json.Unmarshal.
 func repairLooseJSON(jsonBlock string) string {
 	jsonBlock = strings.TrimSpace(jsonBlock)
+	jsonBlock = jsonLineCommentRE.ReplaceAllString(jsonBlock, "")
+	jsonBlock = jsonInlineCommentRE.ReplaceAllString(jsonBlock, "")
 	return jsonTrailingCommaRE.ReplaceAllString(jsonBlock, "$1")
 }
 
@@ -325,6 +330,165 @@ func padEvidenceRows(texts []string, evidences [][]string) ([]string, [][]string
 	return texts, evidences
 }
 
+// storyIncompleteError marks valid JSON that still lacks required story content after normalization.
+type storyIncompleteError struct {
+	msg string
+}
+
+func (e *storyIncompleteError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.msg
+}
+
+func isStoryIncompleteError(err error) bool {
+	var s *storyIncompleteError
+	return errors.As(err, &s)
+}
+
+func subtitleLineFromBody(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if i := strings.IndexAny(s, ".!?"); i >= 12 && i < 240 {
+		return strings.TrimSpace(s[:i+1])
+	}
+	return truncateRunes(s, 120)
+}
+
+func excerptForSummaryFromOpening(opening string) string {
+	opening = strings.TrimSpace(opening)
+	if opening == "" {
+		return ""
+	}
+	return subtitleLineFromBody(opening)
+}
+
+func joinThemesSnippet(themes []string, maxRunes int) string {
+	if len(themes) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, min(len(themes), 4))
+	for _, t := range themes {
+		t = strings.TrimSpace(t)
+		if t != "" {
+			parts = append(parts, t)
+		}
+		if len(parts) >= 4 {
+			break
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return truncateRunes(strings.Join(parts, ", "), maxRunes)
+}
+
+// normalizeStage3FinalDraft fills optional fields, coerces nil slices to empty slices, and pads evidence rows.
+// Returns whether any repair was applied.
+func normalizeStage3FinalDraft(d *finalStoryDraft) bool {
+	repaired := false
+	if d == nil {
+		return false
+	}
+	if strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) != "" {
+		ex := excerptForSummaryFromOpening(d.Opening)
+		if ex != "" {
+			d.NarrativeSummary = truncateRunes(ex, 500)
+			repaired = true
+		}
+	}
+	if strings.TrimSpace(d.Subtitle) == "" {
+		sub := firstNonEmpty(
+			subtitleLineFromBody(d.NarrativeSummary),
+			strings.TrimSpace(d.Title),
+			joinThemesSnippet(d.Themes, 120),
+		)
+		if sub != "" {
+			d.Subtitle = sub
+			repaired = true
+		}
+	}
+	if strings.TrimSpace(d.Summary) == "" {
+		sum := firstNonEmpty(strings.TrimSpace(d.NarrativeSummary), excerptForSummaryFromOpening(d.Opening))
+		if sum != "" {
+			d.Summary = sum
+			repaired = true
+		}
+	}
+	if d.TopProjects == nil {
+		d.TopProjects = []finalTopProject{}
+		repaired = true
+	}
+	coerce := func(sl *[]string, ev *[][]string) {
+		if *sl == nil {
+			*sl = []string{}
+			repaired = true
+		}
+		if *ev == nil && len(*sl) > 0 {
+			*ev = make([][]string, len(*sl))
+			repaired = true
+		}
+		t0, e0 := len(*sl), len(*ev)
+		t, e := padEvidenceRows(*sl, *ev)
+		if len(t) != t0 || len(e) != e0 {
+			repaired = true
+		}
+		*sl, *ev = t, e
+	}
+	coerce(&d.KeyMoments, &d.KeyMomentsEvidence)
+	coerce(&d.ProblemsSolved, &d.ProblemsSolvedEvidence)
+	coerce(&d.FrictionPoints, &d.FrictionEvidence)
+	coerce(&d.Learnings, &d.LearningsEvidence)
+	coerce(&d.PerformanceReviewNotes, &d.PerformanceEvidence)
+	if d.NextChapter == nil {
+		d.NextChapter = []string{}
+		repaired = true
+	}
+	if d.Themes == nil {
+		d.Themes = []string{}
+		repaired = true
+	}
+	return repaired
+}
+
+func draftHasMeaningfulStorySection(d *finalStoryDraft) bool {
+	if d == nil {
+		return false
+	}
+	for _, p := range d.TopProjects {
+		if strings.TrimSpace(p.Repo) != "" || strings.TrimSpace(p.Summary) != "" || strings.TrimSpace(p.WhyItMatters) != "" {
+			return true
+		}
+	}
+	for _, xs := range [][]string{d.KeyMoments, d.ProblemsSolved, d.FrictionPoints, d.Learnings, d.PerformanceReviewNotes, d.NextChapter} {
+		for _, s := range xs {
+			if strings.TrimSpace(s) != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func validateStage3AfterNormalize(d *finalStoryDraft) error {
+	if d == nil {
+		return &storyIncompleteError{msg: "story draft is nil"}
+	}
+	if strings.TrimSpace(d.Title) == "" {
+		return &storyIncompleteError{msg: "missing title after normalization"}
+	}
+	if strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) == "" {
+		return &storyIncompleteError{msg: "missing narrative summary and opening after normalization"}
+	}
+	if !draftHasMeaningfulStorySection(d) {
+		return &storyIncompleteError{msg: "missing meaningful story sections after normalization"}
+	}
+	return nil
+}
+
 func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	openingText, openingEv := splitAnchoredField(m["opening"])
 	summaryText, _ := splitAnchoredField(m["summary"])
@@ -335,9 +499,16 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	fp, fe := normalizeAnchoredStrings(m["frictionPoints"])
 	lr, le := normalizeAnchoredStrings(m["learnings"])
 	pr, pe := normalizeAnchoredStrings(m["performanceReviewNotes"])
+	nsPrimary, _ := splitAnchoredField(m["narrativeSummary"])
+	nsSnake, _ := splitAnchoredField(m["narrative_summary"])
+	narrativeSummary := firstNonEmpty(nsPrimary, nsSnake)
+	if strings.TrimSpace(narrativeSummary) == "" {
+		narrativeSummary = combinedSummary
+	}
 	return finalStoryDraft{
 		Title:                  stringFromAny(m["title"]),
 		Subtitle:               subtitleText,
+		NarrativeSummary:       narrativeSummary,
 		Summary:                combinedSummary,
 		Opening:                openingText,
 		OpeningEvidence:        openingEv,

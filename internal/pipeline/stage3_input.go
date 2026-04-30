@@ -182,6 +182,33 @@ func BuildStage3OpeningScaffold(stage2 crossRepoSynthesis, prepared preparedInpu
 	)
 }
 
+func BuildStage3OpeningSeed(stage2 crossRepoSynthesis, prepared preparedInput) string {
+	topRepo := ""
+	if len(prepared.TopRepositories) > 0 {
+		topRepo = strings.TrimSpace(prepared.TopRepositories[0].Repo)
+	}
+	themes := capStrings(stage2.DominantThemes, 3, 90)
+	themeLabel := "implementation polish"
+	if len(themes) > 0 {
+		themeLabel = strings.Join(themes, ", ")
+	}
+	repoLabel := "a known repository"
+	if topRepo != "" {
+		repoLabel = topRepo
+	}
+	outcome := extractOutcomeSnippet(stage2.PeriodSummary)
+	if outcome == "" {
+		outcome = "the shift from activity logs to grounded engineering storytelling"
+	}
+	s := fmt.Sprintf(
+		"Opening signals: repo=%s; themes=%s; commit-driven; outcome=%s.",
+		repoLabel,
+		themeLabel,
+		outcome,
+	)
+	return truncateRunes(s, 200)
+}
+
 func extractOutcomeSnippet(period string) string {
 	period = strings.TrimSpace(period)
 	if period == "" {

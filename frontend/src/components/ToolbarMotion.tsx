@@ -1,5 +1,15 @@
 import { motion } from "framer-motion";
-import { Copy, FileDown, Focus, MoreHorizontal, RefreshCw, ScrollText, Sparkles, Wrench } from "lucide-react";
+import {
+  Copy,
+  FileDown,
+  Focus,
+  Library,
+  MoreHorizontal,
+  RefreshCw,
+  ScrollText,
+  Settings,
+  Sparkles,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RangePreset } from "../types";
 import { TimeRangeTabs } from "./TimeRangeTabs";
@@ -24,8 +34,9 @@ type Props = {
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onOpenSetup: () => void;
-  /** When false, show "Local AI setup" in the overflow menu. */
-  localAIReady: boolean;
+  onOpenPastChapters: () => void;
+  /** Hide past-chapters entry (e.g. focus mode or desktop sidebar visible). */
+  showPastChaptersInMenu: boolean;
 };
 
 export function Toolbar(props: Props) {
@@ -48,7 +59,8 @@ export function Toolbar(props: Props) {
     focusMode,
     onToggleFocusMode,
     onOpenSetup,
-    localAIReady,
+    onOpenPastChapters,
+    showPastChaptersInMenu,
   } = props;
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,14 +80,14 @@ export function Toolbar(props: Props) {
   const closeMenu = () => setMenuOpen(false);
 
   const menuButtonClass =
-    "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-ink-600 transition-colors hover:bg-parchment-100/90";
+    "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink-600 transition-colors hover:bg-parchment-100/90 active:opacity-80";
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28 }}
-      className="mb-6 border-b border-parchment-200/70 pb-6"
+      className="mt-8 border-t border-parchment-200/60 pt-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div
@@ -102,51 +114,49 @@ export function Toolbar(props: Props) {
           {showTopPrimaryGenerate ? (
             <motion.button
               type="button"
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
               onClick={onGenerate}
               disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity disabled:opacity-55"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 active:opacity-90 disabled:opacity-55"
             >
               <Sparkles className="h-4 w-4 shrink-0" strokeWidth={2} />
               {loading ? "Writing…" : "Generate Katha"}
             </motion.button>
           ) : null}
 
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={onToggleFocusMode}
-            title={focusMode ? "Exit focus mode" : "Focus mode"}
-            aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
-              focusMode
-                ? "bg-parchment-200/80 text-accent-700"
-                : "text-ink-500 hover:bg-parchment-100/80 hover:text-ink-700"
-            }`}
-          >
-            <Focus className="h-4 w-4" strokeWidth={2} />
-          </motion.button>
-
           <div ref={menuWrapRef} className="relative">
             <motion.button
               type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.96 }}
               onClick={() => setMenuOpen((o) => !o)}
               aria-expanded={menuOpen}
               aria-haspopup="menu"
               title="More actions"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-parchment-100/80 hover:text-ink-700"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-parchment-100/80 hover:text-ink-700 active:opacity-80"
             >
               <MoreHorizontal className="h-5 w-5" strokeWidth={2} />
             </motion.button>
             {menuOpen ? (
               <div
                 role="menu"
-                className="absolute right-0 z-40 mt-1 min-w-[13rem] rounded-xl border border-parchment-200/90 bg-parchment-50/95 py-1 shadow-paper backdrop-blur-sm"
+                className="absolute right-0 z-40 mt-2 min-w-[14rem] rounded-2xl border border-parchment-200/90 bg-parchment-50/95 py-1 shadow-paper backdrop-blur-sm"
               >
+                {showPastChaptersInMenu ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuButtonClass}
+                    onClick={() => {
+                      onOpenPastChapters();
+                      closeMenu();
+                    }}
+                  >
+                    <Library className="h-4 w-4 shrink-0" />
+                    Past chapters
+                  </button>
+                ) : null}
                 {hasActiveChapter ? (
                   <button
                     type="button"
@@ -162,6 +172,18 @@ export function Toolbar(props: Props) {
                     Regenerate
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuButtonClass}
+                  onClick={() => {
+                    onToggleFocusMode();
+                    closeMenu();
+                  }}
+                >
+                  <Focus className="h-4 w-4 shrink-0" />
+                  {focusMode ? "Exit focus mode" : "Focus mode"}
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -198,22 +220,20 @@ export function Toolbar(props: Props) {
                   }}
                 >
                   <ScrollText className="h-4 w-4 shrink-0" />
-                  {rawOpen ? "Close raw activity" : "View raw activity"}
+                  {rawOpen ? "Close evidence trail" : "View evidence trail"}
                 </button>
-                {!localAIReady ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={menuButtonClass}
-                    onClick={() => {
-                      onOpenSetup();
-                      closeMenu();
-                    }}
-                  >
-                    <Wrench className="h-4 w-4 shrink-0" />
-                    Local AI setup
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuButtonClass}
+                  onClick={() => {
+                    onOpenSetup();
+                    closeMenu();
+                  }}
+                >
+                  <Settings className="h-4 w-4 shrink-0" />
+                  Settings &amp; setup
+                </button>
               </div>
             ) : null}
           </div>

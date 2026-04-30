@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func TestNormalizeStringSlice_ObjectAsMap(t *testing.T) {
 func TestParseModelOutput_TrailingCommaRepair(t *testing.T) {
 	t.Parallel()
 	raw := `{"title":"T","subtitle":"S.","opening":"First sentence here with enough length. Second sentence with r/a detail.","keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[],"topProjects":[{"repo":"r/a","summary":"x","whyItMatters":"y","activityCount":0,"evidence":[]},],}`
-	out, err := parseModelOutput(raw, true)
+	out, _, err := parseModelOutput(raw, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func TestParseModelOutput_TrailingCommaRepair(t *testing.T) {
 func TestNormalizeTopProjects_StringEntries(t *testing.T) {
 	t.Parallel()
 	raw := `{"title":"T","subtitle":"S","opening":"A. B.","topProjects":["acme/api — ship auth flow", "acme/web — tighten validation"],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[]}`
-	out, err := parseModelOutput(raw, true)
+	out, _, err := parseModelOutput(raw, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +52,8 @@ func TestNormalizeTopProjects_StringEntries(t *testing.T) {
 
 func TestParseModelOutput_MinimalValid(t *testing.T) {
 	t.Parallel()
-	raw := `{"title":"T","subtitle":"One-line subtitle.","opening":"First sentence about real work. Second sentence with repo/name detail.","keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[],"topProjects":[]}`
-	out, err := parseModelOutput(raw, true)
+	raw := `{"title":"T","subtitle":"One-line subtitle.","opening":"First sentence about real work. Second sentence with repo/name detail.","keyMoments":["Shipped the reliability fix end to end."],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[],"topProjects":[]}`
+	out, _, err := parseModelOutput(raw, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestParseModelOutput_MinimalValid(t *testing.T) {
 func TestParseModelOutput_TopProjectsThemesAsString(t *testing.T) {
 	t.Parallel()
 	raw := `{"title":"T","subtitle":"S","opening":"First. Second.","topProjects":[{"repo":"r/a","summary":"x","whyItMatters":"y","activityCount":3,"themes":"single"}],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[]}`
-	out, err := parseModelOutput(raw, true)
+	out, _, err := parseModelOutput(raw, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +128,63 @@ func TestFinalStoryDraftFromMap_AnchoredKeyMoments(t *testing.T) {
 	}
 	if len(out.KeyMomentsEvidence) != 1 || len(out.KeyMomentsEvidence[0]) != 1 {
 		t.Fatalf("keyMomentsEvidence: %#v", out.KeyMomentsEvidence)
+	}
+}
+
+func TestParseModelOutput_NarrativeSummaryWithoutSubtitleOrSummary(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"Grounded Title","narrativeSummary":"Long narrative about acme/api work in this range. It continues with more detail here.","opening":"First concrete sentence about the system. Second sentence names acme/api changes.","topProjects":["acme/api — hardening timeouts"],"keyMoments":["Shipped the reliability fix end to end."],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":["reliability"]}`
+	out, norm, err := parseModelOutput(raw, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !norm {
+		t.Fatalf("expected schema normalization (subtitle/summary repair)")
+	}
+	if strings.TrimSpace(out.Subtitle) == "" || strings.TrimSpace(out.Summary) == "" {
+		t.Fatalf("expected derived subtitle/summary, got subtitle=%q summary=%q", out.Subtitle, out.Summary)
+	}
+	if out.NarrativeSummary == "" {
+		t.Fatalf("narrativeSummary missing")
+	}
+}
+
+func TestParseModelOutput_NarrativeSummarySnakeCase(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"T2","narrative_summary":"Snake case body text here with enough content. Second phrase for length.","opening":"One. Two.","topProjects":["acme/z — zed"],"keyMoments":["m"],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[]}`
+	out, _, err := parseModelOutput(raw, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.NarrativeSummary, "Snake case") {
+		t.Fatalf("narrative: %q", out.NarrativeSummary)
+	}
+}
+
+func TestParseModelOutput_NullArraysBecomeEmpty(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"T3","narrativeSummary":"Enough narrative text here. More text follows for subtitle derivation.","opening":"A. B.","topProjects":null,"keyMoments":["One substantive moment describing work in this range."],"problemsSolved":null,"frictionPoints":null,"learnings":null,"performanceReviewNotes":null,"nextChapter":null,"themes":null}`
+	out, _, err := parseModelOutput(raw, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.TopProjects == nil || out.KeyMoments == nil || out.Themes == nil {
+		t.Fatalf("expected non-nil slices, top=%v key=%v themes=%v", out.TopProjects, out.KeyMoments, out.Themes)
+	}
+	if len(out.TopProjects) != 0 {
+		t.Fatalf("topProjects: %#v", out.TopProjects)
+	}
+}
+
+func TestParseModelOutput_StoryIncompleteWithoutSections(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"Only Title","narrativeSummary":"Some narrative.","opening":"First sentence here. Second sentence here.","topProjects":[],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":["x"]}`
+	_, _, err := parseModelOutput(raw, true)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !isStoryIncompleteError(err) {
+		t.Fatalf("want storyIncompleteError, got %T %v", err, err)
 	}
 }
 

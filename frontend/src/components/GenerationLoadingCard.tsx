@@ -3,8 +3,8 @@ import type { GenerationProgress } from "../types";
 
 export const INITIAL_GENERATION_PROGRESS: GenerationProgress = {
   stage: "starting",
-  label: "Preparing your Katha...",
-  detail: "Getting ready to read your activity.",
+  label: "Reading your GitHub trail...",
+  detail: "Getting ready to gather evidence for your chapter.",
   progress: 0,
 };
 
@@ -49,7 +49,7 @@ export function GenerationLoadingCard({ progress, indeterminate: _indeterminate 
         className="rounded-3xl border border-parchment-200/70 bg-parchment-50/85 p-10 shadow-[0_1px_0_rgba(31,26,20,.04),0_10px_28px_-14px_rgba(31,26,20,.1)]"
       >
         <p className="flex items-center font-serif text-xl text-ink-800">
-          Writing your story
+          Writing your Katha
           <WritingDots />
         </p>
 
@@ -66,8 +66,8 @@ export function GenerationLoadingCard({ progress, indeterminate: _indeterminate 
           />
         </div>
         <p className="mt-3 text-sm text-ink-500">
-          Local AI is drafting your chapter — this can take a little while. The lines above update as
-          the writer progresses.
+          Local AI is shaping this chapter step by step. Progress stays visible while the writer
+          reads, synthesizes, and drafts.
         </p>
       </motion.div>
 

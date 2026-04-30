@@ -46,7 +46,7 @@ export function KathaTimelineDrawer({ open, onClose, entry }: Props) {
           <motion.aside
             role="dialog"
             aria-modal="true"
-            aria-labelledby="raw-activity-title"
+            aria-labelledby="evidence-trail-title"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
@@ -55,10 +55,10 @@ export function KathaTimelineDrawer({ open, onClose, entry }: Props) {
           >
             <div className="flex items-center justify-between border-b border-parchment-200 px-5 py-4">
               <h2
-                id="raw-activity-title"
+                id="evidence-trail-title"
                 className="font-serif text-lg font-semibold text-ink-900"
               >
-                Raw activity
+                Evidence trail
               </h2>
               <motion.button
                 type="button"
@@ -73,6 +73,9 @@ export function KathaTimelineDrawer({ open, onClose, entry }: Props) {
             </div>
 
             <div className="px-5 pt-4">
+              <p className="mb-3 text-xs leading-relaxed text-ink-500">
+                These are the commits and events Katha used as source material.
+              </p>
               <div className="inline-flex rounded-full border border-parchment-200 bg-parchment-100/80 p-1">
                 {(
                   [

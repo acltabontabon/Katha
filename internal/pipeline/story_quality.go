@@ -25,6 +25,11 @@ var bannedPhrases = []string{
 }
 
 var genericTitlePatterns = []string{
+	"engineering journal",
+	"katha journal",
+	"weekly summary",
+	"monthly recap",
+	"april journal",
 	"growth and progress",
 	"steady progress",
 	"a time of growth",
@@ -33,6 +38,8 @@ var genericTitlePatterns = []string{
 	"looking back",
 	"journey forward",
 	"building momentum",
+	"katha engineering journal",
+	"the final katha",
 }
 
 // StoryQualityHints carries Stage 2 text used to relax opening checks (repo, theme, or synthesis overlap).
@@ -50,12 +57,11 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if strings.HasPrefix(strings.ToLower(opening), "as i reflect") {
 		reasons = append(reasons, "opening must not start with as I reflect")
 	}
-	if countOpeningUnits(opening) >= 2 && activityTotal >= 8 && !openingRelaxedOK(opening, knownRepos, hints) {
-		reasons = append(reasons, "opening should mention at least one known repository, a listed theme, or a concrete phrase from the period synthesis")
+	if countOpeningUnits(opening) >= 2 && !openingRelaxedOK(opening, knownRepos, hints) {
+		reasons = append(reasons, "opening should mention at least one known repository or listed theme")
 	}
-	title := strings.ToLower(strings.TrimSpace(draft.Title))
-	if title == "" || isGenericTitle(title) {
-		reasons = append(reasons, "title is missing or too generic")
+	if countOpeningUnits(opening) >= 2 && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
+		reasons = append(reasons, "opening should mention at least one concrete work area")
 	}
 	corpus := joinDraftText(draft)
 	low := strings.ToLower(corpus)
@@ -199,6 +205,9 @@ func hasLetter(s string) bool {
 }
 
 func isGenericTitle(title string) bool {
+	if titleLooksDateBasedJournal(title) {
+		return true
+	}
 	for _, p := range genericTitlePatterns {
 		if strings.Contains(title, p) {
 			return true
@@ -213,7 +222,27 @@ func isGenericTitle(title string) bool {
 	if len(strings.Fields(title)) <= 3 && (strings.Contains(title, "progress") || strings.Contains(title, "growth") || strings.Contains(title, "journey")) {
 		return true
 	}
+	if strings.Contains(title, "engineering journal:") {
+		return true
+	}
 	return false
+}
+
+func titleLooksDateBasedJournal(title string) bool {
+	if !strings.Contains(title, "journal") {
+		return false
+	}
+	hasDigit := false
+	for _, r := range title {
+		if r >= '0' && r <= '9' {
+			hasDigit = true
+			break
+		}
+	}
+	if !hasDigit {
+		return false
+	}
+	return strings.Contains(title, " to ") || strings.Contains(title, "–") || strings.Contains(title, " - ")
 }
 
 // openingRelaxedOK is true when the opening mentions a known repo, concrete work signals, a listed theme, or a synthesis phrase.
@@ -367,6 +396,41 @@ func openingHasConcreteWorkSignals(s string) bool {
 	return false
 }
 
+func openingHasConcreteWorkArea(s string) bool {
+	low := strings.ToLower(s)
+	workAreas := []string{
+		"github integration",
+		"github",
+		"local ai",
+		"ollama",
+		"setup",
+		"onboarding",
+		"ui",
+		"repository",
+		"repo",
+		"commit",
+		"commits",
+		"pull request",
+		"issue",
+		"generation",
+		"diagnostics",
+		"prompt",
+		"validation",
+		"parser",
+		"schema",
+		"api",
+		"integration",
+		"pipeline",
+		"story",
+	}
+	for _, area := range workAreas {
+		if strings.Contains(low, area) {
+			return true
+		}
+	}
+	return false
+}
+
 func joinDraftText(d finalStoryDraft) string {
 	var b strings.Builder
 	write := func(s string) {
@@ -378,6 +442,7 @@ func joinDraftText(d finalStoryDraft) string {
 	write(d.Title)
 	write(d.Subtitle)
 	write(d.Summary)
+	write(d.NarrativeSummary)
 	write(d.Opening)
 	for _, p := range d.TopProjects {
 		write(p.Summary)

@@ -24,19 +24,20 @@ export function PastChapters({
   onSelect,
   embedded = false,
 }: Props) {
+  const compact = entries.length <= 1;
   return (
-    <nav aria-label="Past chapters" className="space-y-3">
+    <nav aria-label="Past chapters" className={compact ? "space-y-2" : "space-y-3"}>
       {!embedded && (
         <>
           <h2 className="font-serif text-lg font-semibold text-ink-900">
             Past chapters
           </h2>
           <p className="text-xs leading-relaxed text-ink-500">
-            Revisit earlier stories. Selected chapter is highlighted softly.
+            Quiet reading history of previous chapters.
           </p>
         </>
       )}
-      <ul className="space-y-2">
+      <ul className={compact ? "space-y-1.5" : "space-y-2"}>
         {entries.map((entry, index) => {
           const selected = active?.id === entry.id;
           const chip = themeFromTitle(entry.title);
@@ -49,10 +50,10 @@ export function PastChapters({
                 transition={{ delay: index * 0.04 }}
                 whileHover={{ x: 2 }}
                 onClick={() => onSelect(entry)}
-                className={`w-full rounded-2xl border px-4 py-3 text-left transition-shadow ${
+                className={`w-full rounded-2xl border px-3.5 text-left transition-shadow ${compact ? "py-2.5" : "py-3"} ${
                   selected
                     ? "border-accent-200/80 bg-parchment-200/50 shadow-paper ring-2 ring-accent-200/40"
-                    : "border-parchment-200/80 bg-parchment-50/80 hover:border-parchment-300 hover:shadow-sm"
+                    : "border-parchment-200/80 bg-parchment-50/80 hover:border-parchment-300 hover:bg-parchment-100/80 hover:shadow-sm"
                 }`}
               >
                 <p className="font-serif text-sm font-semibold leading-snug text-ink-900 line-clamp-2">

@@ -126,6 +126,7 @@ type GenerationStageDiagnosticsDTO struct {
 	EvidenceCount            int    `json:"evidenceCount,omitempty"`
 	PromptCharsBeforeCompact int    `json:"promptCharsBeforeCompact,omitempty"`
 	PromptCharsAfterCompact  int    `json:"promptCharsAfterCompact,omitempty"`
+	SchemaRecovery           string `json:"schemaRecovery,omitempty"`
 }
 
 type KathaDTO struct {
@@ -134,6 +135,7 @@ type KathaDTO struct {
 	Range                  TimeRangeDTO       `json:"range"`
 	Title                  string             `json:"title"`
 	Summary                string             `json:"summary"`
+	NarrativeSummary       string             `json:"narrativeSummary,omitempty"`
 	Opening                string             `json:"opening"`
 	OpeningEvidence        []string           `json:"openingEvidence,omitempty"`
 	Workstreams            []string           `json:"workstreams"`
@@ -419,8 +421,8 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 			d.UnloadError = ues
 			a.emitGenerationFailed(lastProgress, detail)
 			detailsPayload := map[string]any{
-				"title":   "Local AI could not write this Katha.",
-				"message": "Katha found your GitHub activity, but Ollama could not turn it into a story yet.",
+				"title":   "Local AI could not finish this Katha.",
+				"message": "Katha found your GitHub activity, but the local model could not produce a valid journal entry.",
 				"reason":  genErr.FriendlyMessage(),
 				"code":    genErr.Code,
 				"details": toGenerationDiagnosticsDTO(d),
@@ -700,11 +702,11 @@ func generationProgressLabel(stage string) string {
 	case "fetching_github":
 		return "Reading your GitHub trail..."
 	case "curating_evidence":
-		return "Picking useful signals from your commits..."
+		return "Choosing the strongest evidence..."
 	case "repo_summary":
 		return "Understanding each project..."
 	case "synthesis":
-		return "Finding themes across your work..."
+		return "Finding the shape of the story..."
 	case "final_story":
 		return "Writing your Katha..."
 	case "saving":
@@ -903,6 +905,7 @@ func toDTO(story domain.Katha) KathaDTO {
 		},
 		Title:                  story.Title,
 		Summary:                story.Summary,
+		NarrativeSummary:       story.NarrativeSummary,
 		Opening:                story.Opening,
 		OpeningEvidence:        story.OpeningEvidence,
 		Workstreams:            story.Workstreams,
@@ -951,6 +954,7 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 			EvidenceCount:            stage.EvidenceCount,
 			PromptCharsBeforeCompact: stage.PromptCharsBeforeCompact,
 			PromptCharsAfterCompact:  stage.PromptCharsAfterCompact,
+			SchemaRecovery:           stage.SchemaRecovery,
 		})
 	}
 	return GenerationDiagnosticsDTO{
@@ -986,9 +990,11 @@ func ollamaGenerationSuggestedAction(code string) string {
 	case "timeout", "prompt_too_large":
 		return "Try a smaller date range or close other GPU-heavy apps, then generate again."
 	case "quality_check_failed":
-		return "Narrow the range so the story can stay closer to fewer commits."
+		return "Try again after Katha compacts the final prompt, or narrow the date range so the model sees less context."
 	case "json_parse_failed", "empty_response":
 		return "Generate again — local models sometimes return an invalid shape on busy weeks."
+	case "story_incomplete":
+		return "Generate again — the model returned JSON that was too thin (missing title, narrative, or story sections)."
 	default:
 		return ""
 	}

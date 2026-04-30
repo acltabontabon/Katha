@@ -21,20 +21,17 @@ type Props = {
 export function StorySections({ entry, revealStage = 4, focusMode = false }: Props) {
   const showSections = revealStage >= 4;
   const topProjectItems = entry.topProjects.map((project) => {
-    const themes = project.themes.length ? ` Themes: ${project.themes.join(", ")}.` : "";
-    const lines: string[] = [`${project.repo} (${project.activityCount} activities)`];
-    if (project.whatHappened) {
-      lines.push(`What happened: ${project.whatHappened}`);
-    } else if (project.summary) {
-      lines.push(project.summary);
+    const lines: string[] = [project.repo];
+    const narrative = project.summary || project.whatHappened || project.whyItMattered;
+    if (narrative) {
+      lines.push(narrative);
     }
-    if (project.whyItMattered) {
-      lines.push(`Why it mattered: ${project.whyItMattered}`);
+    if (project.activityCount > 0) {
+      lines.push(`Evidence: ${project.activityCount} commits`);
+    } else if (project.evidenceCommits?.length) {
+      lines.push(`Evidence: ${project.evidenceCommits.slice(0, 2).join(" · ")}`);
     }
-    if (project.evidenceCommits?.length) {
-      lines.push(`Evidence: ${project.evidenceCommits.slice(0, 6).join(" · ")}`);
-    }
-    return `${lines.join("\n")}${themes}`;
+    return lines.join("\n");
   });
 
   return (
