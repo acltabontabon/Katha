@@ -13,7 +13,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { rangePhraseForCta } from "../lib/rangeCtaLabel";
 import type { RangePreset } from "../types";
-import { TimeRangeTabs } from "./TimeRangeTabs";
+import { TimeRangeTabs, type TimeRangeTabsHandle } from "./TimeRangeTabs";
 
 type Props = {
   preset: RangePreset;
@@ -63,6 +63,7 @@ export function Toolbar(props: Props) {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuWrapRef = useRef<HTMLDivElement>(null);
+  const rangeTabsRef = useRef<TimeRangeTabsHandle>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -77,12 +78,18 @@ export function Toolbar(props: Props) {
 
   const closeMenu = () => setMenuOpen(false);
 
-  const customIncomplete = preset === "custom" && (!customFrom || !customTo);
   const generateLabel = loading
     ? "Writing…"
-    : customIncomplete
-      ? "Choose start and end dates"
-      : `Generate Katha for ${rangePhraseForCta(preset, customFrom, customTo)}`;
+    : `Generate Katha for ${rangePhraseForCta(preset, customFrom, customTo)}`;
+
+  const handleGenerateClick = () => {
+    if (loading) return;
+    if (preset === "custom" && (!customFrom || !customTo)) {
+      rangeTabsRef.current?.openCustomRangeEditor();
+      return;
+    }
+    onGenerate();
+  };
 
   const menuButtonClass =
     "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink-600 transition-colors hover:bg-parchment-100/90 active:opacity-80";
@@ -97,6 +104,7 @@ export function Toolbar(props: Props) {
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <TimeRangeTabs
+            ref={rangeTabsRef}
             preset={preset}
             onPresetChange={onPresetChange}
             customFrom={customFrom}
@@ -110,8 +118,8 @@ export function Toolbar(props: Props) {
             type="button"
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            onClick={onGenerate}
-            disabled={loading || customIncomplete}
+            onClick={handleGenerateClick}
+            disabled={loading}
             className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 active:opacity-90 disabled:opacity-55"
           >
             <Sparkles className="h-4 w-4 shrink-0" strokeWidth={2} />

@@ -1,8 +1,9 @@
 import { motion } from "framer-motion";
 import { BookMarked, Sparkles } from "lucide-react";
+import { useRef } from "react";
 import { rangePhraseForCta } from "../lib/rangeCtaLabel";
 import type { GenerationProgress, RangePreset } from "../types";
-import { TimeRangeTabs } from "./TimeRangeTabs";
+import { StoryRangeNarrative, type StoryRangeNarrativeHandle } from "./StoryRangeNarrative";
 
 type Props = {
   onGenerate: () => void;
@@ -33,13 +34,21 @@ export function EmptyStoryState({
   onOpenPastChapters,
   showPastChaptersLink,
 }: Props) {
-  const customIncomplete = preset === "custom" && (!customFrom || !customTo);
+  const narrativeRef = useRef<StoryRangeNarrativeHandle>(null);
   const rangePhrase = rangePhraseForCta(preset, customFrom, customTo);
-  const ctaLabel = loading
-    ? "Writing…"
-    : customIncomplete
-      ? "Choose start and end dates"
-      : `Generate Katha for ${rangePhrase}`;
+  const ctaLabel = loading ? "Writing…" : `Generate Katha for ${rangePhrase}`;
+
+  const handlePrimaryClick = () => {
+    if (loading) return;
+    if (preset === "custom" && (!customFrom || !customTo)) {
+      narrativeRef.current?.openNextEmptyPicker();
+      return;
+    }
+    void onGenerate();
+  };
+
+  const linkClass =
+    "border-0 bg-transparent p-0 font-medium text-ink-500 underline decoration-parchment-300/90 underline-offset-[3px] transition-colors duration-150 ease-out hover:text-ink-700 hover:decoration-parchment-400/80";
 
   return (
     <motion.div
@@ -47,13 +56,13 @@ export function EmptyStoryState({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       layout
-      className="flex min-h-[22rem] flex-col items-center justify-center rounded-3xl border border-dashed border-parchment-300/90 bg-gradient-to-b from-parchment-50/95 to-parchment-100/50 px-8 py-14 text-center shadow-[inset_0_1px_0_rgba(255,255,255,.6),0_12px_40px_-20px_rgba(31,26,20,.1)]"
+      className="relative flex min-h-[22rem] flex-col items-center justify-center rounded-3xl border border-parchment-200/60 bg-gradient-to-b from-parchment-50/98 via-parchment-50/90 to-parchment-100/70 px-8 py-14 text-center shadow-[inset_0_1px_0_rgba(255,255,255,.65),0_24px_56px_-32px_rgba(31,26,20,.1)]"
     >
       <motion.div
         initial={{ scale: 0.92, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ delay: 0.06, duration: 0.35, ease: "easeOut" }}
-        className="mb-6 flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-2xl bg-parchment-200/55 text-accent-600 ring-1 ring-parchment-200/60"
+        className="mb-6 flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-2xl bg-parchment-200/45 text-accent-600 ring-1 ring-parchment-200/50"
       >
         <BookMarked className="h-9 w-9" strokeWidth={1.5} />
       </motion.div>
@@ -65,9 +74,9 @@ export function EmptyStoryState({
         of logs.
       </p>
 
-      <div className="mt-8 w-full max-w-md text-left">
-        <TimeRangeTabs
-          variant="hero"
+      <div className="mt-10 w-full sm:mt-11">
+        <StoryRangeNarrative
+          ref={narrativeRef}
           preset={preset}
           onPresetChange={onPresetChange}
           customFrom={customFrom}
@@ -77,66 +86,61 @@ export function EmptyStoryState({
         />
       </div>
 
-      <motion.button
+      <button
         type="button"
-        layout
-        disabled={loading || customIncomplete}
-        whileHover={loading || customIncomplete ? undefined : { scale: 1.02, y: -1 }}
-        whileTap={loading || customIncomplete ? undefined : { scale: 0.99 }}
-        transition={{ type: "spring", stiffness: 420, damping: 28 }}
-        onClick={() => void onGenerate()}
-        className="mt-8 inline-flex max-w-full items-center gap-2.5 rounded-2xl bg-accent-600 px-6 py-3.5 text-base font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,.2)_inset,0_6px_20px_-6px_rgba(180,87,31,.45)] transition-shadow hover:shadow-[0_1px_0_rgba(255,255,255,.2)_inset,0_10px_28px_-8px_rgba(180,87,31,.5)] disabled:pointer-events-none disabled:opacity-60 sm:px-8"
+        disabled={loading}
+        onClick={handlePrimaryClick}
+        className="group mt-10 inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-2xl bg-accent-600 px-6 py-3.5 text-base font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,.2)_inset,0_6px_22px_-8px_rgba(180,87,31,.42)] transition-[transform,box-shadow,opacity] duration-200 ease-out hover:scale-[1.02] hover:shadow-[0_1px_0_rgba(255,255,255,.22)_inset,0_14px_36px_-12px_rgba(180,87,31,.48)] active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 disabled:hover:scale-100 disabled:hover:shadow-[0_1px_0_rgba(255,255,255,.2)_inset,0_6px_22px_-8px_rgba(180,87,31,.42)] sm:mt-11 sm:px-8"
       >
         <Sparkles
-          className={`h-5 w-5 shrink-0 ${loading ? "animate-pulse" : ""}`}
+          className={`h-5 w-5 shrink-0 transition-[transform,opacity] duration-200 ease-out group-hover:-translate-y-px group-hover:opacity-90 ${loading ? "animate-pulse" : ""}`}
           strokeWidth={2}
           aria-hidden
         />
         <span className="min-w-0 text-balance">{ctaLabel}</span>
-      </motion.button>
-      <p className="mt-4 max-w-sm font-sans text-xs leading-relaxed text-ink-400">
-        {loading
-          ? progress?.detail ||
-            progress?.label ||
-            "We'll turn your recent work into a story — this can take a little while on local AI."
-          : "Uses your connected GitHub activity for the period you select."}
-      </p>
+      </button>
 
       {loading ? (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: "auto" }}
-          transition={{ duration: 0.28 }}
-          className="mt-6 w-full max-w-sm"
-        >
-          <div className="relative h-1 w-full overflow-hidden rounded-full bg-parchment-200/60">
-            <motion.div
-              className="absolute inset-y-0 left-0 w-[45%] rounded-full bg-gradient-to-r from-transparent via-accent-400/50 to-transparent"
-              animate={{ x: ["-40%", "140%"] }}
-              transition={{ duration: 1.55, repeat: Infinity, ease: "easeInOut" }}
-            />
-          </div>
-        </motion.div>
-      ) : null}
-
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 font-sans text-xs text-ink-400">
-        {showPastChaptersLink ? (
-          <button
-            type="button"
-            onClick={onOpenPastChapters}
-            className="rounded-md px-0.5 underline-offset-2 transition-colors hover:text-ink-600 hover:underline"
+        <>
+          <p className="mt-5 max-w-sm font-sans text-xs leading-relaxed text-ink-400">
+            {progress?.detail ||
+              progress?.label ||
+              "We'll turn your recent work into a story — this can take a little while on local AI."}
+          </p>
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="mt-5 w-full max-w-sm"
           >
-            Reading history
+            <div className="relative h-1 w-full overflow-hidden rounded-full bg-parchment-200/60">
+              <motion.div
+                className="absolute inset-y-0 left-0 w-[45%] rounded-full bg-gradient-to-r from-transparent via-accent-400/50 to-transparent"
+                animate={{ x: ["-40%", "140%"] }}
+                transition={{ duration: 1.55, repeat: Infinity, ease: "easeInOut" }}
+              />
+            </div>
+          </motion.div>
+        </>
+      ) : (
+        <p className="mt-5 max-w-md font-sans text-xs leading-relaxed text-ink-400">
+          Uses your GitHub activity for the period you choose
+          {showPastChaptersLink ? (
+            <>
+              {" "}
+              ·{" "}
+              <button type="button" onClick={onOpenPastChapters} className={linkClass}>
+                Earlier chapters
+              </button>
+            </>
+          ) : null}
+          {" "}
+          ·{" "}
+          <button type="button" onClick={onOpenSetup} className={linkClass}>
+            Manage connection
           </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={onOpenSetup}
-          className="rounded-md px-0.5 underline-offset-2 transition-colors hover:text-ink-600 hover:underline"
-        >
-          Settings &amp; setup
-        </button>
-      </div>
+        </p>
+      )}
     </motion.div>
   );
 }

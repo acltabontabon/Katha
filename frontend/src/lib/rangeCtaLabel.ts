@@ -16,6 +16,27 @@ function formatShortMd(isoDate: string, includeYear: boolean): string {
   }).format(d);
 }
 
+/** Editorial chip label for one end of a custom range (e.g. "May 1" or "Jan 4, 2025"). */
+export function formatCustomChipLabel(iso: string, pairIso: string): string {
+  const d = parseLocalDate(iso);
+  if (!d) return "";
+  const o = pairIso ? parseLocalDate(pairIso) : null;
+  const nowY = new Date().getFullYear();
+  const includeYear =
+    d.getFullYear() !== nowY || (o != null && o.getFullYear() !== d.getFullYear());
+  return formatShortMd(iso, includeYear);
+}
+
+/** Pill label for the hero custom range control (editorial, with arrow). */
+export function formatNarrativeCustomPill(fromISO: string, toISO: string): string {
+  const a = fromISO ? formatCustomChipLabel(fromISO, toISO) : "";
+  const b = toISO ? formatCustomChipLabel(toISO, fromISO) : "";
+  if (a && b) return `${a} → ${b}`;
+  if (a) return `${a} → …`;
+  if (b) return `… → ${b}`;
+  return "Choose dates";
+}
+
 /** Short phrase used after "Generate Katha for …" on the primary CTA. */
 export function rangePhraseForCta(
   preset: RangePreset,
@@ -30,14 +51,9 @@ export function rangePhraseForCta(
     case "ytd":
       return "This Year";
     case "custom": {
-      const df = parseLocalDate(customFrom);
-      const dt = parseLocalDate(customTo);
-      if (df && dt) {
-        const crossYear = df.getFullYear() !== dt.getFullYear();
-        const a = formatShortMd(customFrom, crossYear);
-        const b = formatShortMd(customTo, crossYear);
-        if (a && b) return `${a} – ${b}`;
-      }
+      const a = formatCustomChipLabel(customFrom, customTo);
+      const b = formatCustomChipLabel(customTo, customFrom);
+      if (a && b) return `${a} – ${b}`;
       return "Custom Range";
     }
     default:
