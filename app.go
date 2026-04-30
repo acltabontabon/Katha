@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	defaultWindowWidth  = 1200
-	defaultWindowHeight = 900
-	minWindowWidth      = 1000
-	minWindowHeight     = 760
+	defaultWindowWidth  = 1280
+	defaultWindowHeight = 920
+	minWindowWidth      = 1100
+	minWindowHeight     = 800
 )
 
 type App struct {
@@ -161,12 +161,7 @@ func (a *App) domReady(ctx context.Context) {
 
 	wailsruntime.WindowSetMinSize(ctx, minWindowWidth, minWindowHeight)
 	wailsruntime.WindowSetSize(ctx, width, height)
-
-	if !a.isSavedPositionLikelyVisible(ctx, width, height) {
-		wailsruntime.WindowCenter(ctx)
-		return
-	}
-	wailsruntime.WindowSetPosition(ctx, a.settings.Window.X, a.settings.Window.Y)
+	wailsruntime.WindowCenter(ctx)
 }
 
 func (a *App) shutdown(ctx context.Context) {

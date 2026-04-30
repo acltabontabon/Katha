@@ -10,15 +10,20 @@ import {
 type Props = {
   activeStage: JourneyStage;
   failedStage: JourneyStage | null;
+  compact?: boolean;
 };
 
-export function SetupProgress({ activeStage, failedStage }: Props) {
+export function SetupProgress({ activeStage, failedStage, compact = false }: Props) {
   const activeIndex = journeyStages.indexOf(activeStage);
   const failedIndex = failedStage ? journeyStages.indexOf(failedStage) : -1;
+  const visibleStages = compact
+    ? journeyStages.filter((_stage, index) => index === activeIndex || index === activeIndex + 1)
+    : journeyStages;
 
   return (
     <ol className="space-y-2">
-      {journeyStages.map((stage, index) => {
+      {visibleStages.map((stage) => {
+        const index = journeyStages.indexOf(stage);
         const state: JourneyStepState =
           failedIndex === index
             ? "failed"

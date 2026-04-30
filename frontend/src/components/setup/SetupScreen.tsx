@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { GitHubVerificationResult, SetupStatus } from "../../types";
 import { SetupWizard } from "./SetupWizard";
 
@@ -48,12 +48,6 @@ export function SetupScreen({
   onToggleDetails,
 }: Props) {
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
-
-  useEffect(() => {
-    if (status?.installed || status?.running || status?.modelAvailable || status?.testPassed) {
-      setWelcomeDismissed(true);
-    }
-  }, [status?.installed, status?.running, status?.modelAvailable, status?.testPassed]);
 
   return (
     <SetupWizard

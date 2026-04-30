@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { useMemo, useState } from "react";
+import { Check } from "lucide-react";
 import { AnimatePresence } from "../ui/AnimatePresence";
 import type { GitHubVerificationResult, SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
@@ -62,21 +63,23 @@ export function SetupWizard({
   onDismissWelcome,
 }: Props) {
   const [tokenInput, setTokenInput] = useState("");
-  const [showInstructions, setShowInstructions] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showTokenHint, setShowTokenHint] = useState(false);
 
   const [rangeConfirmed, setRangeConfirmed] = useState(false);
   const activeStage = useMemo(() => {
+    if (!welcomeDismissed) return "welcome" as const;
     if (!status) return "local-ai" as const;
-    if (!welcomeDismissed && !status.localAIReady) return "welcome" as const;
     if (!status.localAIReady) return "local-ai" as const;
     if (!status.githubConnected) return "connect-github" as const;
     if (!rangeConfirmed && githubVerification?.connected) return "verify-github" as const;
     if (!rangeConfirmed) return "choose-range" as const;
     return "ready" as const;
-  }, [status, rangeConfirmed, githubVerification?.connected]);
+  }, [status, rangeConfirmed, githubVerification?.connected, welcomeDismissed]);
   const failedStage = status?.errorMessage
     ? stageFromBackendStep(status.currentStep)
     : null;
+  const isWelcomeStage = activeStage === "welcome";
 
   const stageNode = renderStage({
     stage: activeStage,
@@ -95,8 +98,11 @@ export function SetupWizard({
     onSkipGitHub,
     onOpenGitHubTokenSettings,
     onRemoveGitHubToken,
-    showInstructions,
-    onToggleInstructions: () => setShowInstructions((prev) => !prev),
+    showHelpModal,
+    onOpenHelpModal: () => setShowHelpModal(true),
+    onCloseHelpModal: () => setShowHelpModal(false),
+    showTokenHint,
+    onShowTokenHint: () => setShowTokenHint(true),
     selectedRange,
     onSelectRange: (value: string) => {
       onSelectRange(value);
@@ -110,25 +116,93 @@ export function SetupWizard({
   });
 
   return (
-    <section className="mx-auto flex h-[calc(100vh-9rem)] w-full max-w-5xl min-h-[34rem] items-center">
-      <div className="grid h-full w-full max-h-[calc(100vh-9rem)] grid-cols-1 overflow-hidden rounded-3xl border border-parchment-200/90 bg-parchment-50/95 shadow-paper lg:grid-cols-[1.2fr_0.8fr]">
+    <section className="mx-auto flex h-[calc(100vh-96px)] w-full max-w-[1140px] px-6 py-6 lg:px-8 lg:py-8">
+      <div className="grid h-full w-full max-h-[calc(100vh-96px)] grid-cols-1 overflow-hidden rounded-3xl border border-parchment-200/80 bg-parchment-50/95 shadow-paper lg:grid-cols-[65%_35%]">
         <div className="flex min-h-0 flex-col">
-          <div className="min-h-0 flex-1 overflow-auto px-6 py-6 sm:px-8">
+          <div
+            className={`mx-auto min-h-0 w-full max-w-[740px] flex-1 px-7 py-7 sm:px-9 sm:py-8 ${
+              isWelcomeStage ? "overflow-hidden" : "overflow-auto"
+            }`}
+          >
             <AnimatePresence mode="wait" initial={false}>
               <div key={activeStage}>{stageNode}</div>
             </AnimatePresence>
           </div>
         </div>
-        <aside className="border-t border-parchment-200/80 bg-parchment-100/55 px-5 py-6 lg:border-l lg:border-t-0">
-          <div className="space-y-4">
+        <aside className="border-t border-parchment-200/60 bg-parchment-100/35 px-6 py-6 lg:border-l lg:border-t-0">
+          <div className={`space-y-4 ${isWelcomeStage ? "pt-1" : ""}`}>
             <SetupIllustration stage={activeStage} />
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
               Setup journey
             </p>
-            <SetupProgress activeStage={activeStage} failedStage={failedStage} />
+            <SetupProgress activeStage={activeStage} failedStage={failedStage} compact={isWelcomeStage} />
           </div>
         </aside>
       </div>
+      <AnimatePresence>
+        {showHelpModal ? (
+          <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/35 px-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="w-full max-w-[560px] overflow-hidden rounded-3xl border border-parchment-200 bg-parchment-50 shadow-paper"
+            >
+              <div className="border-b border-parchment-200/80 px-5 py-4">
+                <h3 className="font-serif text-2xl font-semibold text-ink-900">
+                  How to create a GitHub token
+                </h3>
+              </div>
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto px-5 py-4 text-sm leading-6 text-ink-700">
+                <ol className="list-inside list-decimal space-y-1">
+                  <li>Go to GitHub Settings → Developer settings.</li>
+                  <li>Open Personal access tokens → Fine-grained tokens.</li>
+                  <li>Click "Generate new token".</li>
+                  <li>Select repositories.</li>
+                  <li>Under Repository permissions, set these to Read:</li>
+                </ol>
+                <ul className="space-y-1 pl-2">
+                  {[
+                    "Contents -> Read",
+                    "Pull requests -> Read",
+                    "Issues -> Read",
+                    "Metadata -> Read",
+                    "Commit statuses -> Read",
+                  ].map((permission) => (
+                    <li key={permission} className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-emerald-600" strokeWidth={2.4} />
+                      <span>{permission}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p>6. Generate the token and paste it into Katha.</p>
+              </div>
+              <div className="flex items-center justify-between border-t border-parchment-200/80 px-5 py-4">
+                <button
+                  type="button"
+                  onClick={onOpenGitHubTokenSettings}
+                  className="text-sm font-medium text-accent-700 underline-offset-2 hover:underline"
+                >
+                  Open GitHub settings
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowHelpModal(false)}
+                  className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2 text-sm font-medium text-ink-700"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </section>
   );
 }
@@ -150,8 +224,11 @@ function renderStage({
   onSkipGitHub,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
-  showInstructions,
-  onToggleInstructions,
+  showHelpModal: _showHelpModal,
+  onOpenHelpModal,
+  onCloseHelpModal: _onCloseHelpModal,
+  showTokenHint,
+  onShowTokenHint,
   selectedRange,
   onSelectRange,
   githubVerification,
@@ -176,8 +253,11 @@ function renderStage({
   onSkipGitHub: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
-  showInstructions: boolean;
-  onToggleInstructions: () => void;
+  showHelpModal: boolean;
+  onOpenHelpModal: () => void;
+  onCloseHelpModal: () => void;
+  showTokenHint: boolean;
+  onShowTokenHint: () => void;
   selectedRange: string;
   onSelectRange: (value: string) => void;
   githubVerification: GitHubVerificationResult | null;
@@ -188,18 +268,34 @@ function renderStage({
 }) {
   if (stage === "welcome") {
     return (
-      <SetupStage
-        title="Welcome to Katha"
-        body="Katha uses local AI to turn your development activity into readable stories. Before writing your first chapter, let's prepare your local writer."
+      <motion.div
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, y: -12 }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
+        className="flex h-full items-center justify-center"
       >
-        <SetupActionPanel
-          primaryLabel="Start setup"
-          primaryAction={() => {
-            onDismissWelcome();
-            onSetup();
-          }}
-        />
-      </SetupStage>
+        <div className="mx-auto max-w-2xl space-y-4 text-center">
+          <h1 className="font-serif text-5xl font-semibold text-ink-900">Katha</h1>
+          <p className="text-xl text-ink-700">Your work, told as a story.</p>
+          <p className="mx-auto max-w-xl text-base leading-7 text-ink-600">
+            Turn your development activity into readable chapters you can revisit, reflect on, and
+            use for performance reviews.
+          </p>
+          <div className="pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                onDismissWelcome();
+                onSetup();
+              }}
+              className="inline-flex items-center rounded-2xl bg-accent-600 px-5 py-3 text-sm font-semibold text-white shadow-paper transition-transform duration-200 hover:-translate-y-0.5"
+            >
+              Start setup
+            </button>
+          </div>
+        </div>
+      </motion.div>
     );
   }
 
@@ -281,62 +377,47 @@ function renderStage({
           <p className="mt-2 text-xs text-ink-500">
             GitHub.com only for now. Fine-grained token with read-only repository access is recommended.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-5">
             <button
               type="button"
-              onClick={() => onVerifyGitHub(tokenInput)}
-              disabled={githubVerifying || tokenInput.trim().length === 0}
+              onClick={() => {
+                if (tokenInput.trim().length === 0) {
+                  onShowTokenHint();
+                  return;
+                }
+                onVerifyGitHub(tokenInput);
+              }}
+              disabled={githubVerifying}
               className="inline-flex items-center rounded-2xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-paper disabled:opacity-60"
             >
-              {githubVerifying ? "Verifying..." : "Verify GitHub"}
+              {githubVerifying ? "Reading your GitHub activity..." : "Verify GitHub"}
             </button>
+          </div>
+          {showTokenHint && tokenInput.trim().length === 0 ? (
+            <p className="mt-2 text-xs text-amber-700">Paste your GitHub token to continue.</p>
+          ) : null}
+          <div className="mt-3">
             <button
               type="button"
               onClick={onSkipGitHub}
-              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
+              disabled={githubVerifying}
+              className="text-sm font-medium text-ink-500 underline-offset-2 hover:text-ink-700 hover:underline disabled:opacity-60"
             >
               Skip for now
             </button>
-            <button
-              type="button"
-              onClick={onOpenGitHubTokenSettings}
-              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
-            >
-              Open GitHub token settings
-            </button>
-            <button
-              type="button"
-              onClick={onRemoveGitHubToken}
-              className="inline-flex items-center rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700"
-            >
-              Remove token
-            </button>
-            <button
-              type="button"
-              onClick={onToggleInstructions}
-              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
-            >
-              {showInstructions ? "Hide token instructions" : "Show token instructions"}
-            </button>
           </div>
-          <AnimatePresence initial={false}>
-            {showInstructions && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="mt-4 rounded-2xl border border-parchment-200 bg-parchment-100/70 p-3 text-sm text-ink-700"
+          <div className="mt-4">
+            <p className="text-xs text-ink-500">
+              Need help creating a GitHub token?{" "}
+              <button
+                type="button"
+                onClick={onOpenHelpModal}
+                className="font-medium text-accent-700 underline-offset-2 hover:underline"
               >
-                <ol className="list-inside list-decimal space-y-1">
-                  <li>Go to GitHub Settings → Developer settings.</li>
-                  <li>Open Personal access tokens → Fine-grained tokens.</li>
-                  <li>Generate new token and select repositories to include.</li>
-                  <li>Grant read-only access needed for activity.</li>
-                  <li>Copy the token and paste it here.</li>
-                </ol>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                Show steps
+              </button>
+            </p>
+          </div>
         </SetupStage>
       );
     case "verify-github":
@@ -365,6 +446,15 @@ function renderStage({
             primaryLabel="Choose activity range"
             primaryAction={() => onSelectRange(selectedRange || "weekly")}
           />
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={onRemoveGitHubToken}
+              className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
+            >
+              Remove token
+            </button>
+          </div>
         </SetupStage>
       );
     case "choose-range":
