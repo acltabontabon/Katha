@@ -5,8 +5,13 @@ import {
   GetSetupStatus,
   History,
   OpenOllama,
+  OpenGitHubTokenSettings,
+  RemoveGitHubToken,
   RunModelTest,
   RunSetup,
+  SetSelectedDefaultRange,
+  SkipGitHubForNow,
+  VerifyGitHubToken,
   WriteKatha,
 } from "../wailsjs/go/main/App";
 import { AppShell } from "./components/AppShell";
@@ -22,7 +27,13 @@ import { SetupScreen } from "./components/setup/SetupScreen";
 import { Toolbar } from "./components/ToolbarMotion";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import { sceneTransition } from "./lib/motionPresets";
-import type { KathaEntry, MockTheme, RangePreset, SetupStatus } from "./types";
+import type {
+  GitHubVerificationResult,
+  KathaEntry,
+  MockTheme,
+  RangePreset,
+  SetupStatus,
+} from "./types";
 
 const DEFAULT_SETUP_MODEL = "llama3.2:3b";
 
@@ -48,6 +59,11 @@ function App() {
   const [setupActiveMessage, setSetupActiveMessage] = useState("Looking for Ollama...");
   const [setupShowDetails, setSetupShowDetails] = useState(false);
   const [setupModelTesting, setSetupModelTesting] = useState(false);
+  const [githubVerification, setGitHubVerification] =
+    useState<GitHubVerificationResult | null>(null);
+  const [githubVerifying, setGitHubVerifying] = useState(false);
+  const [selectedDefaultRange, setSelectedDefaultRange] =
+    useState<RangePreset>("weekly");
 
   const reloadHistory = useCallback(async () => {
     const result = await History();
@@ -63,6 +79,10 @@ function App() {
       try {
         const status = (await GetSetupStatus()) as SetupStatus;
         setSetupStatus(status);
+        if (status.selectedDefaultRange) {
+          setSelectedDefaultRange(status.selectedDefaultRange as RangePreset);
+          setPreset(status.selectedDefaultRange as RangePreset);
+        }
         setShowSetupScreen(status.needsOnboarding);
         if (!status.needsOnboarding) {
           await reloadHistory();
@@ -196,6 +216,13 @@ function App() {
           "Click Check Again to rerun setup.",
         ],
         canOpenOllama: true,
+        localAIReady: false,
+        githubConnected: prev?.githubConnected ?? false,
+        selectedDefaultRange: prev?.selectedDefaultRange ?? "weekly",
+        githubUsername: prev?.githubUsername ?? "",
+        githubAvatarUrl: prev?.githubAvatarUrl ?? "",
+        sampleActivityCount: prev?.sampleActivityCount ?? 0,
+        accessibleReposCount: prev?.accessibleReposCount ?? 0,
       }));
     } finally {
       window.clearInterval(ticker);
@@ -222,6 +249,63 @@ function App() {
       setSetupModelTesting(false);
     }
   }, [reloadHistory]);
+
+  const verifyGitHub = useCallback(async (token: string) => {
+    setGitHubVerifying(true);
+    setSetupShowDetails(false);
+    try {
+      const result = (await VerifyGitHubToken(token)) as GitHubVerificationResult;
+      setGitHubVerification(result);
+      const status = (await GetSetupStatus()) as SetupStatus;
+      setSetupStatus(status);
+      setShowSetupScreen(status.needsOnboarding);
+    } catch (e) {
+      setGitHubVerification({
+        connected: false,
+        username: "",
+        avatarUrl: "",
+        sampleActivityCount: 0,
+        accessibleReposCount: 0,
+        errorMessage: "I couldn't reach GitHub. Check your internet connection.",
+        details: `${e}`,
+      });
+    } finally {
+      setGitHubVerifying(false);
+    }
+  }, []);
+
+  const skipGitHub = useCallback(async () => {
+    const status = (await SkipGitHubForNow()) as SetupStatus;
+    setSetupStatus(status);
+    setShowSetupScreen(status.needsOnboarding);
+  }, []);
+
+  const removeGitHubToken = useCallback(async () => {
+    await RemoveGitHubToken();
+    setGitHubVerification(null);
+    const status = (await GetSetupStatus()) as SetupStatus;
+    setSetupStatus(status);
+    setShowSetupScreen(true);
+  }, []);
+
+  const selectDefaultRange = useCallback(async (value: string) => {
+    await SetSelectedDefaultRange(value);
+    setSelectedDefaultRange(value as RangePreset);
+    setPreset(value as RangePreset);
+    const status = (await GetSetupStatus()) as SetupStatus;
+    setSetupStatus({
+      ...status,
+      selectedDefaultRange: value,
+      sampleActivityCount:
+        githubVerification?.sampleActivityCount ?? status.sampleActivityCount,
+    });
+  }, [githubVerification?.sampleActivityCount]);
+
+  const writeFirstKatha = useCallback(async () => {
+    setPreset(selectedDefaultRange);
+    await write();
+    setShowSetupScreen(false);
+  }, [selectedDefaultRange]);
 
   return (
     <AppShell>
@@ -299,8 +383,16 @@ function App() {
                 onRetry={() => void runSetup()}
                 onTestAgain={() => void runModelTest()}
                 testingModel={setupModelTesting}
-                onContinue={() => setShowSetupScreen(false)}
+                onWriteFirstKatha={() => void writeFirstKatha()}
                 onOpenOllama={() => void OpenOllama()}
+                onVerifyGitHub={(token) => void verifyGitHub(token)}
+                onSkipGitHub={() => void skipGitHub()}
+                onOpenGitHubTokenSettings={() => void OpenGitHubTokenSettings()}
+                onRemoveGitHubToken={() => void removeGitHubToken()}
+                selectedRange={selectedDefaultRange}
+                onSelectRange={(value) => void selectDefaultRange(value)}
+                githubVerification={githubVerification}
+                githubVerifying={githubVerifying}
                 showDetails={setupShowDetails}
                 onToggleDetails={() => setSetupShowDetails((prev) => !prev)}
               />

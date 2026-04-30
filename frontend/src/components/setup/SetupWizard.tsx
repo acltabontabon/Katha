@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
+import { useMemo, useState } from "react";
 import { AnimatePresence } from "../ui/AnimatePresence";
-import type { SetupStatus } from "../../types";
+import type { GitHubVerificationResult, SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
 import { SetupErrorPanel } from "./SetupErrorPanel";
 import { SetupIllustration } from "./SetupIllustration";
@@ -8,7 +9,6 @@ import { SetupProgress } from "./SetupProgress";
 import { SetupStage } from "./SetupStage";
 import { TestKathaPreview } from "./TestKathaPreview";
 import {
-  deriveJourneyStage,
   journeyStageLabels,
   stageFromBackendStep,
   type JourneyStage,
@@ -22,8 +22,16 @@ type Props = {
   onRetry: () => void;
   onTestAgain: () => void;
   testingModel: boolean;
-  onContinue: () => void;
+  onWriteFirstKatha: () => void;
   onOpenOllama: () => void;
+  onVerifyGitHub: (token: string) => void;
+  onSkipGitHub: () => void;
+  onOpenGitHubTokenSettings: () => void;
+  onRemoveGitHubToken: () => void;
+  selectedRange: string;
+  onSelectRange: (value: string) => void;
+  githubVerification: GitHubVerificationResult | null;
+  githubVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
   welcomeDismissed: boolean;
@@ -38,14 +46,34 @@ export function SetupWizard({
   onRetry,
   onTestAgain,
   testingModel,
-  onContinue,
+  onWriteFirstKatha,
   onOpenOllama,
+  onVerifyGitHub,
+  onSkipGitHub,
+  onOpenGitHubTokenSettings,
+  onRemoveGitHubToken,
+  selectedRange,
+  onSelectRange,
+  githubVerification,
+  githubVerifying,
   showDetails,
   onToggleDetails,
   welcomeDismissed,
   onDismissWelcome,
 }: Props) {
-  const activeStage = deriveJourneyStage(status, !welcomeDismissed);
+  const [tokenInput, setTokenInput] = useState("");
+  const [showInstructions, setShowInstructions] = useState(false);
+
+  const [rangeConfirmed, setRangeConfirmed] = useState(false);
+  const activeStage = useMemo(() => {
+    if (!status) return "local-ai" as const;
+    if (!welcomeDismissed && !status.localAIReady) return "welcome" as const;
+    if (!status.localAIReady) return "local-ai" as const;
+    if (!status.githubConnected) return "connect-github" as const;
+    if (!rangeConfirmed && githubVerification?.connected) return "verify-github" as const;
+    if (!rangeConfirmed) return "choose-range" as const;
+    return "ready" as const;
+  }, [status, rangeConfirmed, githubVerification?.connected]);
   const failedStage = status?.errorMessage
     ? stageFromBackendStep(status.currentStep)
     : null;
@@ -59,8 +87,23 @@ export function SetupWizard({
     onRetry,
     onTestAgain,
     testingModel,
-    onContinue,
+    onWriteFirstKatha,
     onOpenOllama,
+    tokenInput,
+    onTokenInput: setTokenInput,
+    onVerifyGitHub,
+    onSkipGitHub,
+    onOpenGitHubTokenSettings,
+    onRemoveGitHubToken,
+    showInstructions,
+    onToggleInstructions: () => setShowInstructions((prev) => !prev),
+    selectedRange,
+    onSelectRange: (value: string) => {
+      onSelectRange(value);
+      setRangeConfirmed(true);
+    },
+    githubVerification,
+    githubVerifying,
     showDetails,
     onToggleDetails,
     onDismissWelcome,
@@ -99,8 +142,20 @@ function renderStage({
   onRetry,
   onTestAgain,
   testingModel,
-  onContinue,
+  onWriteFirstKatha,
   onOpenOllama,
+  tokenInput,
+  onTokenInput,
+  onVerifyGitHub,
+  onSkipGitHub,
+  onOpenGitHubTokenSettings,
+  onRemoveGitHubToken,
+  showInstructions,
+  onToggleInstructions,
+  selectedRange,
+  onSelectRange,
+  githubVerification,
+  githubVerifying,
   showDetails,
   onToggleDetails,
   onDismissWelcome,
@@ -113,8 +168,20 @@ function renderStage({
   onRetry: () => void;
   onTestAgain: () => void;
   testingModel: boolean;
-  onContinue: () => void;
+  onWriteFirstKatha: () => void;
   onOpenOllama: () => void;
+  tokenInput: string;
+  onTokenInput: (value: string) => void;
+  onVerifyGitHub: (token: string) => void;
+  onSkipGitHub: () => void;
+  onOpenGitHubTokenSettings: () => void;
+  onRemoveGitHubToken: () => void;
+  showInstructions: boolean;
+  onToggleInstructions: () => void;
+  selectedRange: string;
+  onSelectRange: (value: string) => void;
+  githubVerification: GitHubVerificationResult | null;
+  githubVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
   onDismissWelcome: () => void;
@@ -166,100 +233,181 @@ function renderStage({
   }
 
   switch (stage) {
-    case "check":
+    case "local-ai":
       return (
         <SetupStage
-          title="Finding your local writer"
-          body="Katha is checking if Ollama is already installed and ready."
+          title="Prepare your local writer"
+          body="Before we open your GitHub chapter, Katha makes sure local AI is ready on this Mac."
           status={inProgress ? activeMessage : status?.progressMessage}
-        >
-          <SetupActionPanel
-            primaryLabel={inProgress ? "Checking..." : "Check again"}
-            primaryAction={onSetup}
-            primaryDisabled={inProgress}
-          />
-        </SetupStage>
-      );
-    case "install":
-      return (
-        <SetupStage
-          title="Install or locate Ollama"
-          body="Katha can help install Ollama through Homebrew if available. If Homebrew is unavailable, use the official Ollama download and terminal guidance."
-          status={status?.installed ? "Ollama is already installed." : "Ollama is missing."}
-        >
-          {!status?.installed ? (
-            <div className="rounded-2xl border border-parchment-200 bg-parchment-100/60 p-3 text-xs text-ink-600">
-              <p>Official download: https://ollama.com/download</p>
-              <p className="mt-1">Terminal: brew install ollama</p>
-            </div>
-          ) : null}
-          <SetupActionPanel
-            primaryLabel={inProgress ? "Installing..." : "Install Ollama"}
-            primaryAction={onSetup}
-            primaryDisabled={inProgress}
-            secondaryLabel={status?.canOpenOllama ? "Open Ollama" : undefined}
-            secondaryAction={status?.canOpenOllama ? onOpenOllama : undefined}
-          />
-        </SetupStage>
-      );
-    case "start":
-      return (
-        <SetupStage
-          title="Starting your local writer"
-          body="Ollama is installed. Katha is starting it so it can help write your stories."
-          status={inProgress ? activeMessage : status?.progressMessage}
-        >
-          <SetupActionPanel
-            primaryLabel={inProgress ? "Starting..." : "Start Ollama"}
-            primaryAction={onSetup}
-            primaryDisabled={inProgress}
-            secondaryLabel={status?.canOpenOllama ? "Open Ollama" : undefined}
-            secondaryAction={status?.canOpenOllama ? onOpenOllama : undefined}
-          />
-        </SetupStage>
-      );
-    case "model":
-      return (
-        <SetupStage
-          title="Preparing the storytelling model"
-          body="Katha uses a lightweight local model so your activity can be turned into a readable story."
-          status={`Model: ${status?.modelName || "llama3.2:3b"}`}
-        >
-          <SetupActionPanel
-            primaryLabel={inProgress ? "Downloading..." : "Download model"}
-            primaryAction={onSetup}
-            primaryDisabled={inProgress}
-          />
-        </SetupStage>
-      );
-    case "test":
-      return (
-        <SetupStage
-          title="Writing a test Katha"
-          body="Katha is asking your local model to write a short test story."
-          status={testingModel ? "Running model test..." : status?.progressMessage}
         >
           <TestKathaPreview preview={status?.testPreview} />
           <SetupActionPanel
-            primaryLabel={testingModel ? "Testing..." : "Test again"}
-            primaryAction={onTestAgain}
-            primaryDisabled={testingModel}
-            secondaryLabel="Run full setup"
-            secondaryAction={onSetup}
+            primaryLabel={inProgress ? "Preparing..." : "Set up local AI"}
+            primaryAction={onSetup}
             secondaryDisabled={inProgress}
+            secondaryLabel={status?.canOpenOllama ? "Open Ollama" : undefined}
+            secondaryAction={status?.canOpenOllama ? onOpenOllama : undefined}
+            primaryDisabled={inProgress}
           />
+          <div className="mt-3">
+            <button
+              type="button"
+              className="text-xs font-medium text-accent-700 underline-offset-2 hover:underline"
+              onClick={onTestAgain}
+              disabled={testingModel}
+            >
+              {testingModel ? "Testing..." : "Run local model test"}
+            </button>
+          </div>
+        </SetupStage>
+      );
+    case "connect-github":
+      return (
+        <SetupStage
+          title="Connect GitHub"
+          body="Katha needs your GitHub activity so it can turn your work into a story."
+          status="Katha uses this token only to read your GitHub activity. Your token stays on this Mac."
+        >
+          <label className="block text-xs font-medium uppercase tracking-wide text-ink-500">
+            GitHub token
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(event) => onTokenInput(event.target.value)}
+              placeholder="ghp_... or github_pat_..."
+              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
+            />
+          </label>
+          <p className="mt-2 text-xs text-ink-500">
+            GitHub.com only for now. Fine-grained token with read-only repository access is recommended.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onVerifyGitHub(tokenInput)}
+              disabled={githubVerifying || tokenInput.trim().length === 0}
+              className="inline-flex items-center rounded-2xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-paper disabled:opacity-60"
+            >
+              {githubVerifying ? "Verifying..." : "Verify GitHub"}
+            </button>
+            <button
+              type="button"
+              onClick={onSkipGitHub}
+              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
+            >
+              Skip for now
+            </button>
+            <button
+              type="button"
+              onClick={onOpenGitHubTokenSettings}
+              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
+            >
+              Open GitHub token settings
+            </button>
+            <button
+              type="button"
+              onClick={onRemoveGitHubToken}
+              className="inline-flex items-center rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700"
+            >
+              Remove token
+            </button>
+            <button
+              type="button"
+              onClick={onToggleInstructions}
+              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
+            >
+              {showInstructions ? "Hide token instructions" : "Show token instructions"}
+            </button>
+          </div>
+          <AnimatePresence initial={false}>
+            {showInstructions && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                className="mt-4 rounded-2xl border border-parchment-200 bg-parchment-100/70 p-3 text-sm text-ink-700"
+              >
+                <ol className="list-inside list-decimal space-y-1">
+                  <li>Go to GitHub Settings → Developer settings.</li>
+                  <li>Open Personal access tokens → Fine-grained tokens.</li>
+                  <li>Generate new token and select repositories to include.</li>
+                  <li>Grant read-only access needed for activity.</li>
+                  <li>Copy the token and paste it here.</li>
+                </ol>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </SetupStage>
+      );
+    case "verify-github":
+      return (
+        <SetupStage
+          title="GitHub verified"
+          body="GitHub is connected. Katha can now find the story in your work."
+          status={githubVerifying ? "Reading your GitHub trail..." : "Connected account"}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4"
+          >
+            <p className="text-sm font-semibold text-emerald-900">
+              @{githubVerification?.username || status?.githubUsername || "github-user"}
+            </p>
+            <p className="mt-1 text-xs text-emerald-800">
+              Sample activity: {githubVerification?.sampleActivityCount ?? status?.sampleActivityCount ?? 0}
+            </p>
+            {githubVerification?.errorMessage ? (
+              <p className="mt-2 text-xs text-amber-700">{githubVerification.errorMessage}</p>
+            ) : null}
+          </motion.div>
+          <SetupActionPanel
+            primaryLabel="Choose activity range"
+            primaryAction={() => onSelectRange(selectedRange || "weekly")}
+          />
+        </SetupStage>
+      );
+    case "choose-range":
+      return (
+        <SetupStage
+          title="Choose activity range"
+          body="Pick the chapter window Katha should read first."
+          status="Default: This Week"
+        >
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { id: "weekly", label: "This Week" },
+              { id: "monthly", label: "This Month" },
+              { id: "ytd", label: "Year to Date" },
+              { id: "custom", label: "Custom" },
+            ].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => onSelectRange(option.id)}
+                className={`rounded-2xl border px-3 py-2 text-sm ${
+                  selectedRange === option.id
+                    ? "border-accent-500 bg-accent-50 text-accent-800"
+                    : "border-parchment-200 bg-white text-ink-700"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-ink-500">Finding the fragments of your story...</p>
         </SetupStage>
       );
     case "ready":
       return (
         <SetupStage
-          title="Ready to write your Katha"
+          title="Ready to write first Katha"
           body="Your local writer is ready. Your work can now be told as a story."
           status="Setup complete"
         >
           <SuccessPulse />
           <TestKathaPreview preview={status?.testPreview} />
-          <SetupActionPanel primaryLabel="Continue to Katha" primaryAction={onContinue} />
+          <SetupActionPanel primaryLabel="Write my first Katha" primaryAction={onWriteFirstKatha} />
         </SetupStage>
       );
     default:
@@ -288,20 +436,27 @@ function SuccessPulse() {
 }
 
 function errorTitle(stage: JourneyStage): string {
-  if (stage === "start") return "I couldn't start your local writer yet.";
-  if (stage === "model") return "The model download did not finish.";
+  if (stage === "local-ai") return "I couldn't start your local writer yet.";
+  if (stage === "connect-github" || stage === "verify-github")
+    return "I couldn't verify GitHub yet.";
   return "I couldn't finish this setup step yet.";
 }
 
 function fallbackSuggestions(stage: JourneyStage): string[] {
-  if (stage === "start") {
+  if (stage === "local-ai") {
     return [
       "Try opening Ollama manually.",
       "Then click Retry.",
       "Restart Katha if needed.",
     ];
   }
-  if (stage === "model") {
+  if (stage === "connect-github" || stage === "verify-github") {
+    return [
+      "Check token permissions and copy it again.",
+      "Try Verify GitHub once more.",
+    ];
+  }
+  if (stage === "choose-range") {
     return ["Check your internet connection.", "Click Retry."];
   }
   return ["Click Retry to continue setup."];

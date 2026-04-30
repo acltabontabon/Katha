@@ -10,9 +10,14 @@ import (
 )
 
 type AppSettings struct {
-	SetupCompleted bool   `json:"setupCompleted"`
-	ModelName      string `json:"modelName"`
-	Window         Window `json:"window"`
+	SetupCompleted       bool   `json:"setupCompleted"`
+	LocalAIReady         bool   `json:"localAIReady"`
+	GitHubConnected      bool   `json:"githubConnected"`
+	SelectedDefaultRange string `json:"selectedDefaultRange"`
+	ModelName            string `json:"modelName"`
+	GitHubUsername       string `json:"githubUsername"`
+	GitHubAvatarURL      string `json:"githubAvatarUrl"`
+	Window               Window `json:"window"`
 }
 
 type Window struct {

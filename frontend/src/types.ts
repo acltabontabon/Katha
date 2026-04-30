@@ -55,4 +55,21 @@ export interface SetupStatus {
   modelName: string;
   needsOnboarding: boolean;
   isAutoStart: boolean;
+  localAIReady: boolean;
+  githubConnected: boolean;
+  selectedDefaultRange: string;
+  githubUsername: string;
+  githubAvatarUrl: string;
+  sampleActivityCount: number;
+  accessibleReposCount: number;
+}
+
+export interface GitHubVerificationResult {
+  connected: boolean;
+  username: string;
+  avatarUrl: string;
+  sampleActivityCount: number;
+  accessibleReposCount: number;
+  errorMessage: string;
+  details: string;
 }

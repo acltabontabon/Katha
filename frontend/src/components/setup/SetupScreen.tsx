@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SetupStatus } from "../../types";
+import type { GitHubVerificationResult, SetupStatus } from "../../types";
 import { SetupWizard } from "./SetupWizard";
 
 type Props = {
@@ -11,8 +11,16 @@ type Props = {
   onRetry: () => void;
   onTestAgain: () => void;
   testingModel: boolean;
-  onContinue: () => void;
+  onWriteFirstKatha: () => void;
   onOpenOllama: () => void;
+  onVerifyGitHub: (token: string) => void;
+  onSkipGitHub: () => void;
+  onOpenGitHubTokenSettings: () => void;
+  onRemoveGitHubToken: () => void;
+  selectedRange: string;
+  onSelectRange: (value: string) => void;
+  githubVerification: GitHubVerificationResult | null;
+  githubVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
 };
@@ -26,8 +34,16 @@ export function SetupScreen({
   onRetry,
   onTestAgain,
   testingModel,
-  onContinue,
+  onWriteFirstKatha,
   onOpenOllama,
+  onVerifyGitHub,
+  onSkipGitHub,
+  onOpenGitHubTokenSettings,
+  onRemoveGitHubToken,
+  selectedRange,
+  onSelectRange,
+  githubVerification,
+  githubVerifying,
   showDetails,
   onToggleDetails,
 }: Props) {
@@ -48,8 +64,16 @@ export function SetupScreen({
       onRetry={onRetry}
       onTestAgain={onTestAgain}
       testingModel={testingModel}
-      onContinue={onContinue}
+      onWriteFirstKatha={onWriteFirstKatha}
       onOpenOllama={onOpenOllama}
+      onVerifyGitHub={onVerifyGitHub}
+      onSkipGitHub={onSkipGitHub}
+      onOpenGitHubTokenSettings={onOpenGitHubTokenSettings}
+      onRemoveGitHubToken={onRemoveGitHubToken}
+      selectedRange={selectedRange}
+      onSelectRange={onSelectRange}
+      githubVerification={githubVerification}
+      githubVerifying={githubVerifying}
       showDetails={showDetails}
       onToggleDetails={onToggleDetails}
       welcomeDismissed={welcomeDismissed}

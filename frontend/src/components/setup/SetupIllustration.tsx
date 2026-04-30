@@ -3,9 +3,8 @@ import {
   BookOpen,
   Bot,
   CheckCircle2,
-  Feather,
+  Github,
   HardDriveDownload,
-  PlayCircle,
   Search,
 } from "lucide-react";
 import type { JourneyStage } from "./setupJourney";
@@ -33,16 +32,14 @@ function iconForStage(stage: JourneyStage) {
   switch (stage) {
     case "welcome":
       return BookOpen;
-    case "check":
-      return Search;
-    case "install":
+    case "local-ai":
       return Bot;
-    case "start":
-      return PlayCircle;
-    case "model":
+    case "connect-github":
+      return Github;
+    case "verify-github":
+      return Search;
+    case "choose-range":
       return HardDriveDownload;
-    case "test":
-      return Feather;
     case "ready":
       return CheckCircle2;
     default:

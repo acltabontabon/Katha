@@ -2,11 +2,10 @@ import type { SetupStatus } from "../../types";
 
 export const journeyStages = [
   "welcome",
-  "check",
-  "install",
-  "start",
-  "model",
-  "test",
+  "local-ai",
+  "connect-github",
+  "verify-github",
+  "choose-range",
   "ready",
 ] as const;
 
@@ -14,11 +13,10 @@ export type JourneyStage = (typeof journeyStages)[number];
 
 export const journeyStageLabels: Record<JourneyStage, string> = {
   welcome: "Welcome",
-  check: "Check",
-  install: "Install",
-  start: "Start",
-  model: "Model",
-  test: "Test",
+  "local-ai": "Local AI",
+  "connect-github": "Connect GitHub",
+  "verify-github": "Verify",
+  "choose-range": "Range",
   ready: "Ready",
 };
 
@@ -32,44 +30,46 @@ export function deriveJourneyStage(
     return "welcome";
   }
 
-  if (!status) return "check";
+  if (!status) return "local-ai";
 
   if (status.errorMessage) {
     return stageFromBackendStep(status.currentStep);
   }
 
-  if (status.installed && status.running && status.modelAvailable && status.testPassed) {
-    return "ready";
+  if (!status.localAIReady) {
+    return "local-ai";
   }
-  if (status.installed && status.running && status.modelAvailable && !status.testPassed) {
-    return "test";
+  if (!status.githubConnected) {
+    return "connect-github";
   }
-  if (status.installed && status.running && !status.modelAvailable) {
-    return "model";
+  if (status.githubConnected && !status.sampleActivityCount && !status.setupCompleted) {
+    return "verify-github";
   }
-  if (status.installed && !status.running) {
-    return "start";
+  if (status.githubConnected && status.selectedDefaultRange === "") {
+    return "choose-range";
   }
-  if (!status.installed) {
-    return "install";
-  }
-
-  return "check";
+  return "ready";
 }
 
 export function stageFromBackendStep(step: string): JourneyStage {
   switch (step) {
     case "Installing Ollama if needed":
-      return "install";
+      return "local-ai";
     case "Starting Ollama":
-      return "start";
+      return "local-ai";
     case "Downloading lightweight model":
-      return "model";
+      return "local-ai";
     case "Testing story generation":
-      return "test";
+      return "local-ai";
+    case "Connect GitHub":
+      return "connect-github";
+    case "Verify GitHub access":
+      return "verify-github";
+    case "Choose activity range":
+      return "choose-range";
     case "Ready to write your Katha":
       return "ready";
     default:
-      return "check";
+      return "local-ai";
   }
 }

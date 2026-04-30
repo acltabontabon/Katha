@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	stdruntime "runtime"
 	"time"
 
+	activitygithub "Katha/internal/activity/github"
 	"Katha/internal/bootstrap"
+	"Katha/internal/credentials"
 	"Katha/internal/domain"
+	intgithub "Katha/internal/integration/github"
 	"Katha/internal/pipeline"
 	"Katha/internal/store"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -25,12 +29,16 @@ const (
 type App struct {
 	ctx              context.Context
 	provider         domain.ActivityProvider
+	mockProvider     domain.ActivityProvider
+	githubProvider   domain.ActivityProvider
 	normalizer       domain.ActivityNormalizer
 	aggregator       domain.ActivityAggregator
 	generator        domain.JournalGenerator
 	journalStore     domain.JournalStore
 	bootstrapper     bootstrap.OllamaBootstrapper
 	settingsStore    store.SettingsStore
+	credentialStore  credentials.Store
+	githubClient     intgithub.Client
 	settings         store.AppSettings
 	setupCompleted   bool
 	defaultModelName string
@@ -68,35 +76,61 @@ type KathaDTO struct {
 }
 
 type SetupStatusDTO struct {
-	Installed         bool     `json:"installed"`
-	Running           bool     `json:"running"`
-	ModelAvailable    bool     `json:"modelAvailable"`
-	TestPassed        bool     `json:"testPassed"`
-	TestPreview       string   `json:"testPreview"`
-	CurrentStep       string   `json:"currentStep"`
-	ErrorMessage      string   `json:"errorMessage"`
-	ActionableMessage string   `json:"actionableMessage"`
-	Details           string   `json:"details"`
-	ErrorCode         string   `json:"errorCode"`
-	ProgressMessage   string   `json:"progressMessage"`
-	SuggestedActions  []string `json:"suggestedActions"`
-	CanOpenOllama     bool     `json:"canOpenOllama"`
-	SetupCompleted    bool     `json:"setupCompleted"`
-	ModelName         string   `json:"modelName"`
-	NeedsOnboarding   bool     `json:"needsOnboarding"`
-	IsAutoStart       bool     `json:"isAutoStart"`
+	Installed            bool     `json:"installed"`
+	Running              bool     `json:"running"`
+	ModelAvailable       bool     `json:"modelAvailable"`
+	TestPassed           bool     `json:"testPassed"`
+	TestPreview          string   `json:"testPreview"`
+	CurrentStep          string   `json:"currentStep"`
+	ErrorMessage         string   `json:"errorMessage"`
+	ActionableMessage    string   `json:"actionableMessage"`
+	Details              string   `json:"details"`
+	ErrorCode            string   `json:"errorCode"`
+	ProgressMessage      string   `json:"progressMessage"`
+	SuggestedActions     []string `json:"suggestedActions"`
+	CanOpenOllama        bool     `json:"canOpenOllama"`
+	SetupCompleted       bool     `json:"setupCompleted"`
+	ModelName            string   `json:"modelName"`
+	NeedsOnboarding      bool     `json:"needsOnboarding"`
+	IsAutoStart          bool     `json:"isAutoStart"`
+	LocalAIReady         bool     `json:"localAIReady"`
+	GitHubConnected      bool     `json:"githubConnected"`
+	SelectedDefaultRange string   `json:"selectedDefaultRange"`
+	GitHubUsername       string   `json:"githubUsername"`
+	GitHubAvatarURL      string   `json:"githubAvatarUrl"`
+	SampleActivityCount  int      `json:"sampleActivityCount"`
+	AccessibleReposCount int      `json:"accessibleReposCount"`
+}
+
+type GitHubVerificationDTO struct {
+	Connected            bool   `json:"connected"`
+	Username             string `json:"username"`
+	AvatarURL            string `json:"avatarUrl"`
+	SampleActivityCount  int    `json:"sampleActivityCount"`
+	AccessibleReposCount int    `json:"accessibleReposCount"`
+	ErrorMessage         string `json:"errorMessage"`
+	Details              string `json:"details"`
 }
 
 func NewApp() *App {
 	settingsPath := defaultSettingsPath()
+	configDir, _ := os.UserConfigDir()
+	credentialStore := credentials.NewGitHubTokenStore(configDir)
+	githubClient := intgithub.NewClient()
+	mockProvider := pipeline.MockActivityProvider{}
+	githubProvider := activitygithub.NewProvider(githubClient, credentialStore)
 	return &App{
-		provider:         pipeline.MockActivityProvider{},
+		provider:         mockProvider,
+		mockProvider:     mockProvider,
+		githubProvider:   githubProvider,
 		normalizer:       pipeline.SimpleNormalizer{},
 		aggregator:       pipeline.SimpleAggregator{},
 		generator:        pipeline.TemplateJournalGenerator{},
 		journalStore:     store.NewMemoryJournalStore(),
 		bootstrapper:     bootstrap.NewOllamaBootstrapper(),
 		settingsStore:    store.NewFileSettingsStore(settingsPath),
+		credentialStore:  credentialStore,
+		githubClient:     githubClient,
 		defaultModelName: bootstrap.DefaultModel,
 	}
 }
@@ -106,9 +140,15 @@ func (a *App) startup(ctx context.Context) {
 	settings, err := a.settingsStore.Load(ctx)
 	if err == nil {
 		a.settings = settings
-		a.setupCompleted = settings.SetupCompleted
+		a.setupCompleted = settings.SetupCompleted || settings.LocalAIReady
 		if settings.ModelName != "" {
 			a.defaultModelName = settings.ModelName
+		}
+		if settings.SelectedDefaultRange == "" {
+			a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
+		}
+		if settings.GitHubConnected {
+			a.provider = a.githubProvider
 		}
 	}
 }
@@ -149,9 +189,15 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 	if err != nil {
 		return KathaDTO{}, err
 	}
-	raw, err := a.provider.Fetch(a.ctx, tr, domain.FetchOptions{
+	provider := a.activeProvider()
+	raw, err := provider.Fetch(a.ctx, tr, domain.FetchOptions{
 		MockTheme: domain.MockTheme(mockTheme),
 	})
+	if err != nil && provider != a.mockProvider {
+		raw, err = a.mockProvider.Fetch(a.ctx, tr, domain.FetchOptions{
+			MockTheme: domain.MockTheme(mockTheme),
+		})
+	}
 	if err != nil {
 		return KathaDTO{}, err
 	}
@@ -195,7 +241,12 @@ func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
 			dto = toSetupDTO(status, modelName, a.setupCompleted, true)
 		}
 	}
-	dto.NeedsOnboarding = !(dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed)
+	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
+	dto.GitHubConnected = a.settings.GitHubConnected
+	dto.SelectedDefaultRange = a.selectedRange()
+	dto.GitHubUsername = a.settings.GitHubUsername
+	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
+	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
 	return dto, nil
 }
 
@@ -203,11 +254,17 @@ func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
 	resolvedModel := resolveModelName(modelName, a.defaultModelName)
 	status := a.bootstrapper.Bootstrap(a.ctx, resolvedModel)
 	dto := toSetupDTO(status, resolvedModel, status.TestPassed, false)
-	dto.NeedsOnboarding = !(dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed)
+	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
+	dto.GitHubConnected = a.settings.GitHubConnected
+	dto.SelectedDefaultRange = a.selectedRange()
+	dto.GitHubUsername = a.settings.GitHubUsername
+	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
+	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
 	if status.TestPassed {
 		a.setupCompleted = true
 		a.defaultModelName = resolvedModel
 		a.settings.SetupCompleted = true
+		a.settings.LocalAIReady = true
 		a.settings.ModelName = resolvedModel
 		if saveErr := a.settingsStore.Save(a.ctx, a.settings); saveErr != nil {
 			dto.ErrorMessage = "Setup finished, but I couldn't save your preferences."
@@ -222,8 +279,95 @@ func (a *App) RunModelTest() (SetupStatusDTO, error) {
 	modelName := resolveModelName("", a.defaultModelName)
 	status := a.bootstrapper.RunModelTest(a.ctx, modelName)
 	dto := toSetupDTO(status, modelName, a.setupCompleted, false)
-	dto.NeedsOnboarding = !(dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed)
+	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
+	dto.GitHubConnected = a.settings.GitHubConnected
+	dto.SelectedDefaultRange = a.selectedRange()
+	dto.GitHubUsername = a.settings.GitHubUsername
+	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
+	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
 	return dto, nil
+}
+
+func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
+	profile, err := a.githubClient.VerifyToken(a.ctx, token)
+	if err != nil {
+		return verificationError(err), nil
+	}
+	now := time.Now()
+	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: now.AddDate(0, 0, -7), To: now}
+	events, fetchErr := a.githubClient.FetchEvents(a.ctx, token, tr)
+	if fetchErr != nil {
+		if ghErr, ok := fetchErr.(*intgithub.Error); ok && ghErr.Code == intgithub.ErrNoActivity {
+			if saveErr := a.credentialStore.SaveGitHubToken(a.ctx, token); saveErr != nil {
+				return GitHubVerificationDTO{}, saveErr
+			}
+			a.settings.GitHubConnected = true
+			a.settings.GitHubUsername = profile.Username
+			a.settings.GitHubAvatarURL = profile.AvatarURL
+			a.provider = a.githubProvider
+			_ = a.settingsStore.Save(a.ctx, a.settings)
+			return GitHubVerificationDTO{
+				Connected:           true,
+				Username:            profile.Username,
+				AvatarURL:           profile.AvatarURL,
+				ErrorMessage:        ghErr.Message,
+				SampleActivityCount: 0,
+			}, nil
+		}
+		return verificationError(fetchErr), nil
+	}
+	if err := a.credentialStore.SaveGitHubToken(a.ctx, token); err != nil {
+		return GitHubVerificationDTO{}, err
+	}
+	a.settings.GitHubConnected = true
+	a.settings.GitHubUsername = profile.Username
+	a.settings.GitHubAvatarURL = profile.AvatarURL
+	a.provider = a.githubProvider
+	if err := a.settingsStore.Save(a.ctx, a.settings); err != nil {
+		return GitHubVerificationDTO{}, err
+	}
+	return GitHubVerificationDTO{
+		Connected:           true,
+		Username:            profile.Username,
+		AvatarURL:           profile.AvatarURL,
+		SampleActivityCount: len(events),
+	}, nil
+}
+
+func (a *App) SkipGitHubForNow() (SetupStatusDTO, error) {
+	a.settings.GitHubConnected = false
+	a.provider = a.mockProvider
+	if a.settings.SelectedDefaultRange == "" {
+		a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
+	}
+	if err := a.settingsStore.Save(a.ctx, a.settings); err != nil {
+		return SetupStatusDTO{}, err
+	}
+	return a.GetSetupStatus()
+}
+
+func (a *App) RemoveGitHubToken() error {
+	_ = a.credentialStore.DeleteGitHubToken(a.ctx)
+	a.settings.GitHubConnected = false
+	a.settings.GitHubUsername = ""
+	a.settings.GitHubAvatarURL = ""
+	a.provider = a.mockProvider
+	return a.settingsStore.Save(a.ctx, a.settings)
+}
+
+func (a *App) SetSelectedDefaultRange(rangePreset string) error {
+	switch domain.RangePreset(rangePreset) {
+	case domain.RangeWeekly, domain.RangeMonthly, domain.RangeYTD, domain.RangeCustom:
+		a.settings.SelectedDefaultRange = rangePreset
+	default:
+		a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
+	}
+	return a.settingsStore.Save(a.ctx, a.settings)
+}
+
+func (a *App) OpenGitHubTokenSettings() error {
+	cmd := exec.CommandContext(a.ctx, "open", "https://github.com/settings/personal-access-tokens/new")
+	return cmd.Run()
 }
 
 func (a *App) RerunSetup() (SetupStatusDTO, error) {
@@ -290,6 +434,33 @@ func toSetupDTO(status bootstrap.SetupStatus, modelName string, setupCompleted b
 		ModelName:         modelName,
 		IsAutoStart:       isAutoStart,
 	}
+}
+
+func (a *App) activeProvider() domain.ActivityProvider {
+	if a.settings.GitHubConnected {
+		return a.githubProvider
+	}
+	return a.mockProvider
+}
+
+func (a *App) selectedRange() string {
+	if a.settings.SelectedDefaultRange == "" {
+		return string(domain.RangeWeekly)
+	}
+	return a.settings.SelectedDefaultRange
+}
+
+func verificationError(err error) GitHubVerificationDTO {
+	dto := GitHubVerificationDTO{Connected: false}
+	var ghErr *intgithub.Error
+	if errors.As(err, &ghErr) {
+		dto.ErrorMessage = ghErr.Message
+		dto.Details = ghErr.Details
+		return dto
+	}
+	dto.ErrorMessage = "I couldn't reach GitHub. Check your internet connection."
+	dto.Details = err.Error()
+	return dto
 }
 
 func maxInt(a int, b int) int {
