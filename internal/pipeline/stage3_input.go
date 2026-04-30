@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"Katha/internal/domain"
 )
 
 const (
@@ -14,7 +16,132 @@ const (
 	stage3MaxTopRepos           = 3
 	stage3MaxEvidencePerRepo    = 2
 	stage3EvidenceLineMaxRunes  = 160
+	// storyHookSeedMaxJSONChars caps storyHook seed JSON in the Stage 3 user prompt (~1k budget for seed + constraint).
+	storyHookSeedMaxJSONChars = 520
+	storyHookPromptBlockMax   = 960
 )
+
+// StoryHookSeed pre-anchors storyHook with repos, themes, and commit-shaped signals (Stage 3).
+type StoryHookSeed struct {
+	PrimaryRepo   string   `json:"primaryRepo"`
+	SecondaryRepo string   `json:"secondaryRepo,omitempty"`
+	Themes        []string `json:"themes"`
+	Signals       []string `json:"signals"`
+}
+
+// BuildStoryHookSeed ranks repositories by activity count and collects themes plus representative commit lines.
+func BuildStoryHookSeed(prepared preparedInput, stage2 crossRepoSynthesis) StoryHookSeed {
+	var out StoryHookSeed
+	top := prepared.TopRepositories
+	n := len(top)
+	if n == 0 {
+		out.Themes = capStrings(stage2.DominantThemes, 3, 48)
+		return out
+	}
+	indices := make([]int, n)
+	for i := range indices {
+		indices[i] = i
+	}
+	sort.Slice(indices, func(i, j int) bool {
+		ai, aj := top[indices[i]].ActivityCount, top[indices[j]].ActivityCount
+		if ai != aj {
+			return ai > aj
+		}
+		return top[indices[i]].Repo < top[indices[j]].Repo
+	})
+	out.PrimaryRepo = strings.TrimSpace(top[indices[0]].Repo)
+	if n > 1 {
+		out.SecondaryRepo = strings.TrimSpace(top[indices[1]].Repo)
+	}
+	out.Themes = capStrings(stage2.DominantThemes, 3, 48)
+	seen := map[string]struct{}{}
+	for _, a := range prepared.Activities {
+		if len(out.Signals) >= 3 {
+			break
+		}
+		if a.Type != string(domain.ActivityCommit) {
+			continue
+		}
+		clean := strings.TrimSpace(normalizeCommitMessage(a.Title))
+		if len([]rune(clean)) < 12 {
+			continue
+		}
+		key := strings.ToLower(clean)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out.Signals = append(out.Signals, truncateRunes(clean, 72))
+	}
+	return out
+}
+
+// StoryHookSeedJSON returns compact JSON for prompts (bounded size).
+func (s StoryHookSeed) StoryHookSeedJSON() string {
+	c := s
+	c.Themes = capStrings(s.Themes, 3, 40)
+	c.Signals = capStrings(s.Signals, 3, 56)
+	if len([]rune(c.PrimaryRepo)) > 96 {
+		c.PrimaryRepo = truncateRunes(c.PrimaryRepo, 96)
+	}
+	if len([]rune(c.SecondaryRepo)) > 96 {
+		c.SecondaryRepo = truncateRunes(c.SecondaryRepo, 96)
+	}
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return "{}"
+	}
+	out := string(raw)
+	if len(out) > storyHookSeedMaxJSONChars {
+		// Drop secondary to shrink (primary + themes matter most).
+		c.SecondaryRepo = ""
+		raw, _ = json.Marshal(c)
+		out = string(raw)
+		if len(out) > storyHookSeedMaxJSONChars {
+			c.Signals = c.Signals[:min(1, len(c.Signals))]
+			raw, _ = json.Marshal(c)
+			out = string(raw)
+		}
+	}
+	return out
+}
+
+// FormatStoryHookPromptBlock adds seed JSON plus a hard first-sentence constraint for storyHook.
+func FormatStoryHookPromptBlock(seed StoryHookSeed) string {
+	pr := strings.TrimSpace(seed.PrimaryRepo)
+	if pr == "" {
+		return ""
+	}
+	seedLine := "storyHookSeed: " + seed.StoryHookSeedJSON()
+	themes := strings.Join(seed.Themes, ", ")
+	if themes == "" {
+		themes = "themes from context JSON topRepositories and distilled themes"
+	}
+	constraint := fmt.Sprintf("storyHookConstraint: The first sentence of storyHook MUST include the exact repository string %q and explicitly name or paraphrase at least one of these themes: %s. Use signals only as supporting color in the same paragraph.", pr, themes)
+	block := seedLine + "\n" + constraint
+	if len(block) > storyHookPromptBlockMax {
+		return truncateRunes(block, storyHookPromptBlockMax) + "…"
+	}
+	return block
+}
+
+// DeterministicStoryHookFromSeed builds a grounded hook when the model omits the repo (last resort).
+func DeterministicStoryHookFromSeed(seed StoryHookSeed) string {
+	pr := strings.TrimSpace(seed.PrimaryRepo)
+	if pr == "" {
+		return ""
+	}
+	theme := "the work themes in the distilled JSON"
+	if len(seed.Themes) > 0 && strings.TrimSpace(seed.Themes[0]) != "" {
+		theme = strings.TrimSpace(seed.Themes[0])
+	}
+	sig := "commit-shaped fixes and refactors from the activity list"
+	if len(seed.Signals) > 0 && strings.TrimSpace(seed.Signals[0]) != "" {
+		sig = strings.TrimSpace(seed.Signals[0])
+	}
+	s := fmt.Sprintf("This stretch stayed anchored in %s, with %s showing up repeatedly while the trail kept circling back to %s.", pr, theme, sig)
+	return truncateRunes(s, 480)
+}
 
 type stage3DistilledJSON struct {
 	DateRange struct {

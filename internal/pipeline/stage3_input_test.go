@@ -1,8 +1,11 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"Katha/internal/domain"
 )
 
 func TestCompactStage3PayloadForBudget(t *testing.T) {
@@ -57,5 +60,81 @@ func TestCompactStage3PayloadForBudget(t *testing.T) {
 	}
 	if before <= after {
 		t.Fatalf("expected compaction shrink: before=%d after=%d", before, after)
+	}
+}
+
+func TestBuildStoryHookSeed_ReposByActivityAndSignals(t *testing.T) {
+	t.Parallel()
+	var prep preparedInput
+	prep.TopRepositories = []struct {
+		Repo          string `json:"repo"`
+		ActivityCount int    `json:"activityCount"`
+	}{
+		{Repo: "low/activity", ActivityCount: 3},
+		{Repo: "high/activity", ActivityCount: 40},
+	}
+	prep.Activities = []preparedActivity{
+		{Type: string(domain.ActivityCommit), Title: "feat: add GenerationLoadingCard for slow paths"},
+		{Type: string(domain.ActivityCommit), Title: "refactor: tidy imports across pipeline"},
+		{Type: string(domain.ActivityIssue), Title: "noise"},
+	}
+	var stage2 crossRepoSynthesis
+	stage2.DominantThemes = []string{"UI improvements", "initial setup"}
+	seed := BuildStoryHookSeed(prep, stage2)
+	if seed.PrimaryRepo != "high/activity" {
+		t.Fatalf("primaryRepo=%q want high/activity", seed.PrimaryRepo)
+	}
+	if seed.SecondaryRepo != "low/activity" {
+		t.Fatalf("secondaryRepo=%q want low/activity", seed.SecondaryRepo)
+	}
+	if len(seed.Themes) == 0 {
+		t.Fatal("expected themes from stage2")
+	}
+	if len(seed.Signals) < 1 {
+		t.Fatal("expected at least one commit signal")
+	}
+}
+
+func TestStoryHookSeedJSON_Bounded(t *testing.T) {
+	t.Parallel()
+	seed := StoryHookSeed{
+		PrimaryRepo:   strings.Repeat("a/", 30) + "repo",
+		SecondaryRepo: "b/secondary",
+		Themes:        []string{strings.Repeat("theme ", 20), "t2"},
+		Signals:       []string{"one", "two", "three"},
+	}
+	j := seed.StoryHookSeedJSON()
+	if len(j) > storyHookSeedMaxJSONChars {
+		t.Fatalf("seed JSON len=%d want <= %d", len(j), storyHookSeedMaxJSONChars)
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal([]byte(j), &m); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+}
+
+func TestFormatStoryHookPromptBlock_IncludesRepoAndThemes(t *testing.T) {
+	t.Parallel()
+	seed := StoryHookSeed{
+		PrimaryRepo: "acltabontabon/litmus-project",
+		Themes:      []string{"UI improvements", "initial setup"},
+		Signals:     []string{"refactored imports"},
+	}
+	block := FormatStoryHookPromptBlock(seed)
+	if !strings.Contains(block, "acltabontabon/litmus-project") {
+		t.Fatalf("missing exact repo in block: %q", block)
+	}
+	if !strings.Contains(block, "UI improvements") {
+		t.Fatalf("missing theme in constraint: %q", block)
+	}
+	if len(block) > storyHookPromptBlockMax+4 { // allow ellipsis rune + …
+		t.Fatalf("block len=%d want <= %d+ellipsis", len(block), storyHookPromptBlockMax)
+	}
+}
+
+func TestFormatStoryHookPromptBlock_EmptyPrimary(t *testing.T) {
+	t.Parallel()
+	if s := FormatStoryHookPromptBlock(StoryHookSeed{Themes: []string{"x"}}); s != "" {
+		t.Fatalf("expected empty block without primary repo, got %q", s)
 	}
 }

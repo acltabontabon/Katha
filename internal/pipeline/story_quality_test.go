@@ -31,6 +31,19 @@ func TestCountOpeningUnits_Semicolons(t *testing.T) {
 	}
 }
 
+func TestReasonsAreOnlyStoryHookReasons(t *testing.T) {
+	t.Parallel()
+	if reasonsAreOnlyStoryHookReasons(nil) {
+		t.Fatal("empty reasons should be false")
+	}
+	if !reasonsAreOnlyStoryHookReasons([]string{reasonStoryHookConcrete}) {
+		t.Fatal("single hook reason should match")
+	}
+	if reasonsAreOnlyStoryHookReasons([]string{reasonStoryHookConcrete, reasonStoryReflectionInsight}) {
+		t.Fatal("mixed reasons should not match")
+	}
+}
+
 func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 	t.Parallel()
 	d := finalStoryDraft{

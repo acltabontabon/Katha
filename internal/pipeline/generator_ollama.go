@@ -682,6 +682,115 @@ func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, model
 	return t, diag, nil
 }
 
+func (g OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, modelName string, seed StoryHookSeed, currentHook string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
+	pr := strings.TrimSpace(seed.PrimaryRepo)
+	if pr == "" {
+		return "", domain.GenerationStageDiagnostics{}, errors.New("no primary repo for storyHook repair")
+	}
+	refBytes := contextJSON
+	if len(refBytes) > 2400 {
+		refBytes = append([]byte(nil), contextJSON[:2400]...)
+	}
+	user := "storyHook failed validation.\nIssues:\n" + strings.TrimSpace(validationIssues) +
+		"\n\nstoryHookSeed:\n" + seed.StoryHookSeedJSON() +
+		fmt.Sprintf("\n\nConstraint: the first sentence MUST include the exact repository string %q and explicitly reference at least one theme from storyHookSeed.themes (exact wording not required).", pr) +
+		"\n\nCurrent storyHook (replace entirely):\n" + strings.TrimSpace(currentHook) +
+		"\n\nContext (distilled JSON, trimmed):\n" + string(refBytes) +
+		"\n\nReturn JSON only: {\"storyHook\":\"...\"}"
+	system := kathaSystemPrompt + "\nReturn one JSON object with only the key storyHook. No markdown or explanations."
+	const reserve = 48
+	maxUser := stage3TotalPromptMax - len(system) - reserve
+	if maxUser < 400 {
+		maxUser = 400
+	}
+	user = truncatePrompt(user, maxUser)
+	start := time.Now()
+	res, err := g.callOllama(ctx, modelName, system, user, any("0s"), 60*time.Second)
+	diag := domain.GenerationStageDiagnostics{
+		Stage:                    "stage3:storyHook_repair",
+		StartedAt:                start.Format(time.RFC3339),
+		DurationMs:               time.Since(start).Milliseconds(),
+		PromptChars:              len(system) + len(user),
+		PromptCharsBeforeCompact: len(system) + len(user),
+		PromptCharsAfterCompact:  len(system) + len(user),
+		ResponseStatus:           res.status,
+		FinalResult:              "success",
+	}
+	if err != nil {
+		diag.FinalResult = "failed"
+		genErr := classifyGenerationError(err)
+		diag.ErrorType = genErr.Code
+		diag.RawError = sanitizeRawError(genErr.Cause)
+		return "", diag, err
+	}
+	obj, exErr := extractJSONObject(res.text)
+	if exErr != nil {
+		diag.FinalResult = "failed"
+		diag.ErrorType = "json_parse_failed"
+		diag.ParseError = sanitizeRawError(exErr)
+		return "", diag, exErr
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal([]byte(obj), &m); err != nil {
+		fixed := repairLooseJSON(obj)
+		if err2 := json.Unmarshal([]byte(fixed), &m); err2 != nil {
+			diag.FinalResult = "failed"
+			diag.ErrorType = "json_parse_failed"
+			diag.ParseError = sanitizeRawError(err2)
+			return "", diag, err2
+		}
+	}
+	hook, _ := splitAnchoredField(m["storyHook"])
+	hook = strings.TrimSpace(hook)
+	if hook == "" {
+		diag.FinalResult = "failed"
+		diag.ErrorType = "empty_response"
+		return "", diag, errors.New("empty storyHook in repair response")
+	}
+	return hook, diag, nil
+}
+
+func (g OllamaJournalGenerator) tryRepairStoryHookOnly(
+	ctx context.Context,
+	modelName string,
+	draft *finalStoryDraft,
+	hookSeed StoryHookSeed,
+	prepared preparedInput,
+	stage1 []repoInterpretation,
+	stage2 crossRepoSynthesis,
+	activityTotal int,
+	knownRepos []string,
+	hints StoryQualityHints,
+	userBudget int,
+	diag *domain.GenerationStageDiagnostics,
+	reasons []string,
+) []string {
+	if len(reasons) == 0 || !reasonsAreOnlyStoryHookReasons(reasons) || strings.TrimSpace(hookSeed.PrimaryRepo) == "" {
+		return reasons
+	}
+	refMini, _, _, _, _ := compactStage3PayloadForBudget(prepared, stage1, stage2, min(1800, userBudget-1400))
+	fixed, miniDiag, errHook := g.repairStage3StoryHookJSON(ctx, modelName, hookSeed, draft.StoryHook, strings.Join(reasons, "\n"), refMini)
+	diag.PromptChars += miniDiag.PromptChars
+	diag.DurationMs += miniDiag.DurationMs
+	if errHook == nil && strings.TrimSpace(fixed) != "" {
+		diag.Retried = true
+		diag.RetryCount++
+		draft.StoryHook = strings.TrimSpace(fixed)
+		clampFinalStoryDraft(draft)
+		finalNarrativeSanitize(draft, stage2, prepared)
+		reasons = validateStoryQuality(*draft, activityTotal, knownRepos, hints)
+	}
+	if len(reasons) > 0 && reasonsAreOnlyStoryHookReasons(reasons) {
+		if det := DeterministicStoryHookFromSeed(hookSeed); det != "" {
+			draft.StoryHook = det
+			clampFinalStoryDraft(draft)
+			finalNarrativeSanitize(draft, stage2, prepared)
+			reasons = validateStoryQuality(*draft, activityTotal, knownRepos, hints)
+		}
+	}
+	return reasons
+}
+
 func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName string, draft *finalStoryDraft, seed Stage3TitleSeed, stage3Diag *domain.GenerationStageDiagnostics) error {
 	t := strings.TrimSpace(draft.Title)
 	low := strings.ToLower(t)
@@ -846,6 +955,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		}
 	}
 	reasons := validateStoryQuality(parsed, activityTotal, knownRepos, hints)
+	reasons = g.tryRepairStoryHookOnly(ctx, modelName, &parsed, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons)
 	if len(reasons) > 0 {
 		refBytes, _, _, _, _ := compactStage3PayloadForBudget(prepared, stage1, stage2, min(2400, userBudget-1200))
 		prevSnip := strings.TrimSpace(raw)
@@ -858,6 +968,8 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			"\n\nRepair only the fields tied to those issues; keep all other fields semantically stable." +
 			"\n\ntitleSeed: " + titleSeed.TitleSeedJSON() +
 			"\n\nOpening seed:\n" + openingSeed +
+			"\n\nstoryHookSeed: " + hookSeed.StoryHookSeedJSON() +
+			fmt.Sprintf("\nstoryHookConstraint: first sentence of storyHook must include exact primary repository string %q and a theme from storyHookSeed.themes.", strings.TrimSpace(hookSeed.PrimaryRepo)) +
 			"\n\nDistilled context (JSON):\n" + string(refBytes) +
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
 			"\n\nRules: meet required counts; arrays of strings only; storyHook names real repo or work area; storyReflection and storyMeaning must not recap the prior beat; arrays capped at 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
@@ -902,7 +1014,9 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 				Cause:  err,
 			}
 		}
-		if reasons2 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints); len(reasons2) > 0 {
+		reasons2 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints)
+		reasons2 = g.tryRepairStoryHookOnly(ctx, modelName, &parsed2, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons2)
+		if len(reasons2) > 0 {
 			if reasonsAreOnlyNarrativeEchoReasons(reasons2) {
 				narrativeEchoFallback(&parsed2, stage2, prepared)
 				reasons3 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints)
