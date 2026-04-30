@@ -49,6 +49,9 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
     () => [...workstreams, ...entry.themes, parsedTheme].filter(Boolean) as string[],
     [workstreams, entry.themes, parsedTheme],
   );
+  const hasStoryBeats = Boolean(
+    entry.storyHook?.trim() && entry.storyReflection?.trim() && entry.storyMeaning?.trim(),
+  );
   const openingSource = entry.opening?.trim() || entry.narrative;
   const highlightedOpening = useMemo(
     () => highlightNarrative(openingSource, themeHints),
@@ -90,7 +93,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         {highlightedOpening}
       </motion.div>
 
-      {entry.narrativeSummary ? (
+      {!hasStoryBeats && entry.narrativeSummary ? (
         <motion.p
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 8 }}
@@ -101,14 +104,16 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         </motion.p>
       ) : null}
 
-      <motion.p
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 6 }}
-        transition={{ duration: 0.24 }}
-        className={`mt-6 max-w-2xl font-sans leading-relaxed text-ink-600/90 ${focusMode ? "text-base" : "text-[0.95rem]"}`}
-      >
-        {entry.summary}
-      </motion.p>
+      {!hasStoryBeats ? (
+        <motion.p
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 6 }}
+          transition={{ duration: 0.24 }}
+          className={`mt-6 max-w-2xl font-sans leading-relaxed text-ink-600/90 ${focusMode ? "text-base" : "text-[0.95rem]"}`}
+        >
+          {entry.summary}
+        </motion.p>
+      ) : null}
 
       {uniqueThemes.length > 0 ? (
         <motion.div

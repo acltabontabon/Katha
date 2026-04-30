@@ -28,15 +28,20 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
     lines.push(`Generated with Katha (${entry.generation?.modelName || "local"})`);
   }
   lines.push("");
-  lines.push(entry.summary);
-  lines.push("");
-  if (entry.narrativeSummary?.trim()) {
+  const hasStoryBeats = Boolean(
+    entry.storyHook?.trim() && entry.storyReflection?.trim() && entry.storyMeaning?.trim(),
+  );
+  if (!hasStoryBeats) {
+    lines.push(entry.summary);
+    lines.push("");
+  }
+  if (!hasStoryBeats && entry.narrativeSummary?.trim()) {
     lines.push("## Narrative");
     lines.push("");
     lines.push(entry.narrativeSummary.trim());
     lines.push("");
   }
-  lines.push("## Opening");
+  lines.push(hasStoryBeats ? "## Intro" : "## Opening");
   lines.push("");
   lines.push(entry.opening?.trim() || entry.narrative);
   lines.push("");

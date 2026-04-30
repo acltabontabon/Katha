@@ -109,6 +109,9 @@ export interface KathaEntry {
   title: string;
   summary: string;
   narrativeSummary?: string;
+  storyHook?: string;
+  storyReflection?: string;
+  storyMeaning?: string;
   opening?: string;
   openingEvidence?: string[];
   workstreams: string[];

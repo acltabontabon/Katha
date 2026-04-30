@@ -86,6 +86,10 @@ function toEntry(input: unknown): KathaEntry {
     opening: typeof source.opening === "string" ? source.opening : undefined,
     narrativeSummary:
       typeof source.narrativeSummary === "string" ? source.narrativeSummary : undefined,
+    storyHook: typeof source.storyHook === "string" ? source.storyHook : undefined,
+    storyReflection:
+      typeof source.storyReflection === "string" ? source.storyReflection : undefined,
+    storyMeaning: typeof source.storyMeaning === "string" ? source.storyMeaning : undefined,
     nextChapter: normalizeNextChapter(source.nextChapter),
     generation: {
       provider:

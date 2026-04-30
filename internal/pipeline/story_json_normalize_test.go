@@ -131,6 +131,21 @@ func TestFinalStoryDraftFromMap_AnchoredKeyMoments(t *testing.T) {
 	}
 }
 
+func TestParseModelOutput_StoryBeatsComposeOpening(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"T","subtitle":"Sub.","storyHook":"We moved hardening work through acme/api with clear focus on timeouts and retries in the gateway.","storyReflection":"What kept surprising me was how much the failure modes looked like trust problems, not just missing checks.","storyMeaning":"The takeaway is simpler tooling that still tells the truth when something breaks beats dashboards nobody opens.","topProjects":["acme/api — hardening timeouts","acme/web — validation"],"keyMoments":["Shipped the reliability fix end to end with migrations during the range.","Cut incident noise by adding structured logging around the flaky payment webhook."],"problemsSolved":["solved latency with caching layer and request coalescing in the gateway","fixed auth edge case in refresh token rotation"],"frictionPoints":["retries in CI when docker lost context at times"],"learnings":["learning about test doubles for stable providers here","keeping integration tests near adapter boundary"],"performanceReviewNotes":["delivered scoped features with traceable commits","owned reliability improvements"],"nextChapter":["plan observability follow-ups for the next window","tighten rollout checks on edge tenants"],"themes":["reliability"]}`
+	out, _, err := parseModelOutput(raw, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Opening, "acme/api") || strings.TrimSpace(out.NarrativeSummary) != "" {
+		t.Fatalf("opening=%q narrative=%q", out.Opening, out.NarrativeSummary)
+	}
+	if !strings.Contains(out.Opening, "trust problems") {
+		t.Fatalf("expected reflection in composed opening: %q", out.Opening)
+	}
+}
+
 func TestParseModelOutput_NarrativeSummaryWithoutSubtitleOrSummary(t *testing.T) {
 	t.Parallel()
 	raw := `{"title":"Grounded Title","narrativeSummary":"Long narrative about acme/api work in this range. It continues with more detail here.","opening":"First concrete sentence about the system. Second sentence names acme/api changes.","topProjects":["acme/api — hardening timeouts"],"keyMoments":["Shipped the reliability fix end to end."],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":["reliability"]}`

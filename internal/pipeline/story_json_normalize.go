@@ -393,8 +393,15 @@ func normalizeStage3FinalDraft(d *finalStoryDraft) bool {
 	if d == nil {
 		return false
 	}
-	if strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) != "" {
-		ex := excerptForSummaryFromOpening(d.Opening)
+	if storyBeatsComplete(d) {
+		composeStoryBeatsIntoOpeningField(d)
+		repaired = true
+	}
+	if strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) != "" && !storyBeatsComplete(d) {
+		ex := strings.TrimSpace(openingRemainderAfterFirstSentence(d.Opening))
+		if ex == "" {
+			ex = excerptForSummaryFromOpening(d.Opening)
+		}
 		if ex != "" {
 			d.NarrativeSummary = truncateRunes(ex, 500)
 			repaired = true
@@ -403,6 +410,8 @@ func normalizeStage3FinalDraft(d *finalStoryDraft) bool {
 	if strings.TrimSpace(d.Subtitle) == "" {
 		sub := firstNonEmpty(
 			subtitleLineFromBody(d.NarrativeSummary),
+			subtitleLineFromBody(d.StoryHook),
+			subtitleLineFromBody(d.Opening),
 			strings.TrimSpace(d.Title),
 			joinThemesSnippet(d.Themes, 120),
 		)
@@ -480,8 +489,11 @@ func validateStage3AfterNormalize(d *finalStoryDraft) error {
 	if strings.TrimSpace(d.Title) == "" {
 		return &storyIncompleteError{msg: "missing title after normalization"}
 	}
-	if strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) == "" {
+	if !storyBeatsComplete(d) && strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) == "" {
 		return &storyIncompleteError{msg: "missing narrative summary and opening after normalization"}
+	}
+	if storyBeatsComplete(d) && strings.TrimSpace(d.Opening) == "" {
+		return &storyIncompleteError{msg: "missing composed opening from story beats after normalization"}
 	}
 	if !draftHasMeaningfulStorySection(d) {
 		return &storyIncompleteError{msg: "missing meaningful story sections after normalization"}
@@ -505,11 +517,26 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	if strings.TrimSpace(narrativeSummary) == "" {
 		narrativeSummary = combinedSummary
 	}
+	hook, _ := splitAnchoredField(m["storyHook"])
+	if hook == "" {
+		hook, _ = splitAnchoredField(m["story_hook"])
+	}
+	refl, _ := splitAnchoredField(m["storyReflection"])
+	if refl == "" {
+		refl, _ = splitAnchoredField(m["story_reflection"])
+	}
+	mean, _ := splitAnchoredField(m["storyMeaning"])
+	if mean == "" {
+		mean, _ = splitAnchoredField(m["story_meaning"])
+	}
 	return finalStoryDraft{
 		Title:                  stringFromAny(m["title"]),
 		Subtitle:               subtitleText,
 		NarrativeSummary:       narrativeSummary,
 		Summary:                combinedSummary,
+		StoryHook:              hook,
+		StoryReflection:        refl,
+		StoryMeaning:           mean,
 		Opening:                openingText,
 		OpeningEvidence:        openingEv,
 		TopProjects:            normalizeTopProjects(m["topProjects"]),

@@ -6,6 +6,48 @@ import (
 	"unicode"
 )
 
+// Narrative echo validation (Stage 3); repair prompt and fallback use the same wording.
+const (
+	reasonOpeningConsecutiveDup   = "opening: consecutive near-duplicate sentences; each sentence should add new information"
+	reasonNarrativeConsecutiveDup = "narrativeSummary: consecutive near-duplicate sentences; each sentence should add new information"
+	reasonNarrativeEchoesOpening  = "narrativeSummary echoes the opening without new detail; write continuation or a distinct angle"
+	reasonStoryHookConcrete       = "storyHook must name a repository or concrete work area from evidence (or match a listed theme)"
+	reasonStoryReflectionInsight  = "storyReflection must add tension, insight, or a question—not a recap of storyHook"
+	reasonStoryMeaningTakeaway    = "storyMeaning must give direction, purpose, or takeaway—not a recap of storyReflection"
+	reasonStoryBeatOverlap        = "storyReflection or storyMeaning is too similar to an earlier beat (rewrite with a new layer of meaning)"
+)
+
+func reasonsAreOnlyNarrativeEchoReasons(reasons []string) bool {
+	if len(reasons) == 0 {
+		return false
+	}
+	for _, r := range reasons {
+		if !isNarrativeEchoReasonString(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func isNarrativeEchoReasonString(r string) bool {
+	low := strings.ToLower(r)
+	return strings.Contains(low, "near-duplicate") || strings.Contains(low, "echoes the opening") ||
+		strings.Contains(low, "too similar to an earlier beat")
+}
+
+// reasonsAreOnlyStoryHookReasons is true when every failure is the storyHook grounding check (targeted repair).
+func reasonsAreOnlyStoryHookReasons(reasons []string) bool {
+	if len(reasons) == 0 {
+		return false
+	}
+	for _, r := range reasons {
+		if r != reasonStoryHookConcrete {
+			return false
+		}
+	}
+	return true
+}
+
 var bannedPhrases = []string{
 	"growth and progress",
 	"journey of growth",
@@ -30,6 +72,16 @@ var bannedPhrases = []string{
 	"commits across",
 	"pull requests across",
 	"issues across",
+	"the period saw",
+	"efforts were focused",
+	"efforts were made",
+	"work was focused",
+	"work was done across",
+	"this period saw",
+	"significant activity",
+	"notable changes",
+	"across multiple projects",
+	"foundational structures",
 }
 
 var genericTitlePatterns = []string{
@@ -63,17 +115,48 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if activityTotal >= 8 {
 		minOpening = 3
 	}
-	if countOpeningUnits(opening) < minOpening {
-		reasons = append(reasons, fmt.Sprintf("opening must be at least %d sentences with concrete work", minOpening))
-	}
-	if strings.HasPrefix(strings.ToLower(opening), "as i reflect") {
-		reasons = append(reasons, "opening must not start with as I reflect")
-	}
-	if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
-		reasons = append(reasons, "opening should mention at least one known repository or listed theme")
-	}
-	if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
-		reasons = append(reasons, "opening should mention at least one concrete work area")
+	if storyBeatsComplete(&draft) {
+		h := strings.TrimSpace(draft.StoryHook)
+		r := strings.TrimSpace(draft.StoryReflection)
+		m := strings.TrimSpace(draft.StoryMeaning)
+		if !storyHookConcrete(h, knownRepos, hints) {
+			reasons = append(reasons, reasonStoryHookConcrete)
+		}
+		if !storyReflectionHasInsight(r) {
+			reasons = append(reasons, reasonStoryReflectionInsight)
+		}
+		if !storyMeaningHasTakeaway(m) {
+			reasons = append(reasons, reasonStoryMeaningTakeaway)
+		}
+		th := narrativeBeatOverlapThreshold
+		if narrativeBeatsTooSimilar(h, r, th) || narrativeBeatsTooSimilar(r, m, th) || narrativeBeatsTooSimilar(h, m, th) {
+			reasons = append(reasons, reasonStoryBeatOverlap)
+		}
+		if narrativeFieldHasConsecutiveNearDuplicates(h) || narrativeFieldHasConsecutiveNearDuplicates(r) || narrativeFieldHasConsecutiveNearDuplicates(m) {
+			reasons = append(reasons, reasonOpeningConsecutiveDup)
+		}
+		if countOpeningUnits(opening) < minOpening {
+			reasons = append(reasons, fmt.Sprintf("composed intro must read as at least %d sentence units with concrete work", minOpening))
+		}
+		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
+			reasons = append(reasons, "intro should mention at least one known repository or listed theme")
+		}
+		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
+			reasons = append(reasons, "intro should mention at least one concrete work area")
+		}
+	} else {
+		if countOpeningUnits(opening) < minOpening {
+			reasons = append(reasons, fmt.Sprintf("opening must be at least %d sentences with concrete work", minOpening))
+		}
+		if strings.HasPrefix(strings.ToLower(opening), "as i reflect") {
+			reasons = append(reasons, "opening must not start with as I reflect")
+		}
+		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
+			reasons = append(reasons, "opening should mention at least one known repository or listed theme")
+		}
+		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
+			reasons = append(reasons, "opening should mention at least one concrete work area")
+		}
 	}
 	corpus := joinDraftText(draft)
 	low := strings.ToLower(corpus)
@@ -83,14 +166,14 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		}
 	}
 	if len(draft.KeyMoments) > 3 {
-		reasons = append(reasons, "keyMoments must have at most 3 entries (overflow belongs in narrativeSummary)")
+		reasons = append(reasons, "keyMoments must have at most 3 entries (overflow belongs in storyReflection or storyMeaning)")
 	}
 	if activityTotal >= 8 && len(draft.KeyMoments) < 2 {
 		reasons = append(reasons, "keyMoments must have at least 2 substantive highlights for the amount of activity")
 	}
 	listTooLong := func(field string, n int) {
 		if n > 3 {
-			reasons = append(reasons, field+" must have at most 3 entries (overflow belongs in narrativeSummary)")
+			reasons = append(reasons, field+" must have at most 3 entries (overflow belongs in storyReflection or storyMeaning)")
 		}
 	}
 	listTooLong("problemsSolved", len(draft.ProblemsSolved))
@@ -125,7 +208,63 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if len(knownRepos) > 0 && len(draft.TopProjects) > 0 && !topProjectsReferenceRealRepos(draft.TopProjects, knownRepos) {
 		reasons = append(reasons, "topProjects must reference real repositories from the evidence")
 	}
+	ns := strings.TrimSpace(draft.NarrativeSummary)
+	if !storyBeatsComplete(&draft) {
+		if narrativeFieldHasConsecutiveNearDuplicates(opening) {
+			reasons = append(reasons, reasonOpeningConsecutiveDup)
+		}
+		if narrativeFieldHasConsecutiveNearDuplicates(ns) {
+			reasons = append(reasons, reasonNarrativeConsecutiveDup)
+		}
+		if narrativeCrossFieldEchoesOpening(opening, ns) {
+			reasons = append(reasons, reasonNarrativeEchoesOpening)
+		}
+	}
 	return reasons
+}
+
+func storyHookConcrete(hook string, knownRepos []string, hints StoryQualityHints) bool {
+	hook = strings.TrimSpace(hook)
+	if hook == "" {
+		return false
+	}
+	if openingConcreteRefCount(hook, knownRepos) >= 1 {
+		return true
+	}
+	if openingHasConcreteWorkSignals(hook) {
+		return true
+	}
+	return openingRelaxedOK(hook, knownRepos, hints)
+}
+
+func storyReflectionHasInsight(s string) bool {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) < 32 {
+		return false
+	}
+	low := strings.ToLower(s)
+	tokens := []string{"?", "what ", "how ", "why ", "felt", "realized", "tension", "revealed", "deeper", "instead", "actually", "turned out", "became clear", "surfaced", "friction", "lesson", "unclear", "question", "looked like", "kept exposing", "kept returning"}
+	for _, t := range tokens {
+		if strings.Contains(low, t) {
+			return true
+		}
+	}
+	return len([]rune(s)) >= 120
+}
+
+func storyMeaningHasTakeaway(s string) bool {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) < 32 {
+		return false
+	}
+	low := strings.ToLower(s)
+	tokens := []string{"matter", "direction", "promise", "toward", "forward", "bigger", "worth", "meaning", "takeaway", "carry", "push", "felt", "read", "through-line", "why ", "progress", "closer", "aim", "goal"}
+	for _, t := range tokens {
+		if strings.Contains(low, t) {
+			return true
+		}
+	}
+	return len([]rune(s)) >= 120
 }
 
 func topProjectsReferenceRealRepos(projects []finalTopProject, known []string) bool {
@@ -340,16 +479,17 @@ func patchOpeningIfThin(opening string, stage2 crossRepoSynthesis, prepared prep
 		return opening
 	}
 
-	appendSentence := func(base, sentence string) string {
-		sentence = strings.TrimSpace(sentence)
-		if sentence == "" {
-			return base
+	appendOneDistinct := func(base string, candidates ...string) string {
+		for _, c := range candidates {
+			if strings.TrimSpace(c) == "" {
+				continue
+			}
+			next := appendSentenceIfNotSimilar(base, c, narrativeDupCharSimilarityThreshold)
+			if next != base {
+				return next
+			}
 		}
-		b := strings.TrimSpace(base)
-		if !strings.HasSuffix(b, ".") && !strings.HasSuffix(b, "!") && !strings.HasSuffix(b, "?") {
-			b += "."
-		}
-		return b + " " + sentence
+		return base
 	}
 
 	topRepo := ""
@@ -357,45 +497,44 @@ func patchOpeningIfThin(opening string, stage2 crossRepoSynthesis, prepared prep
 		topRepo = strings.TrimSpace(prepared.TopRepositories[0].Repo)
 	}
 
-	second := ""
 	ps := strings.TrimSpace(stage2.PeriodSummary)
+	var secondCandidates []string
 	if len(ps) >= 40 {
-		second = firstSentenceLikeForPatch(ps)
+		if s := firstSentenceLikeForPatch(ps); s != "" {
+			secondCandidates = append(secondCandidates, s)
+		}
 	}
-	if second == "" && len(stage2.DominantThemes) > 0 {
+	if len(stage2.DominantThemes) > 0 {
 		tag := strings.TrimSpace(stage2.DominantThemes[0])
 		if len(tag) >= 3 {
 			if topRepo != "" {
-				second = "The stretch especially threaded through " + tag + " around " + topRepo + "."
+				secondCandidates = append(secondCandidates, "The stretch especially threaded through "+tag+" around "+topRepo+".")
 			} else {
-				second = "The stretch especially threaded through " + tag + " and nearby implementation work."
+				secondCandidates = append(secondCandidates, "The stretch especially threaded through "+tag+" and nearby implementation work.")
 			}
 		}
 	}
-	if second == "" && topRepo != "" {
-		second = "Most visible momentum concentrated in " + topRepo + ", where changes stacked day to day."
+	if topRepo != "" {
+		secondCandidates = append(secondCandidates, "Most visible momentum concentrated in "+topRepo+", where changes stacked day to day.")
 	}
-	if second != "" {
-		opening = appendSentence(opening, second)
-	}
+	opening = appendOneDistinct(opening, secondCandidates...)
+
 	if countOpeningUnits(opening) >= minUnits {
 		return opening
 	}
 
-	third := ""
+	var thirdCandidates []string
 	if len(stage2.DominantThemes) > 1 {
 		tag := strings.TrimSpace(stage2.DominantThemes[1])
 		if len(tag) >= 3 {
-			third = "Alongside that, " + tag + " kept appearing in reviews and small follow-on fixes."
+			thirdCandidates = append(thirdCandidates, "Alongside that, "+tag+" kept appearing in reviews and small follow-on fixes.")
 		}
 	}
-	if third == "" && topRepo != "" {
-		third = "The thread keeps returning to " + topRepo + " as where tradeoffs became concrete."
+	if topRepo != "" {
+		thirdCandidates = append(thirdCandidates, "The thread keeps returning to "+topRepo+" as where tradeoffs became concrete.")
 	}
-	if third == "" {
-		third = "Taken together, the GitHub trail reads as one coherent push rather than scattered noise."
-	}
-	opening = appendSentence(opening, third)
+	thirdCandidates = append(thirdCandidates, "Taken together, the GitHub trail reads as one coherent push rather than scattered noise.")
+	opening = appendOneDistinct(opening, thirdCandidates...)
 	return opening
 }
 
@@ -504,6 +643,9 @@ func joinDraftText(d finalStoryDraft) string {
 	write(d.Subtitle)
 	write(d.Summary)
 	write(d.NarrativeSummary)
+	write(d.StoryHook)
+	write(d.StoryReflection)
+	write(d.StoryMeaning)
 	write(d.Opening)
 	for _, p := range d.TopProjects {
 		write(p.Summary)
