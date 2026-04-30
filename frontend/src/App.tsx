@@ -773,6 +773,15 @@ function App() {
                           onGenerate={write}
                           loading={loading}
                           progress={loading ? genProgress ?? INITIAL_GENERATION_PROGRESS : null}
+                          preset={preset}
+                          onPresetChange={(v) => void applyPreset(v)}
+                          customFrom={customFrom}
+                          customTo={customTo}
+                          onCustomFromChange={setCustomFrom}
+                          onCustomToChange={setCustomTo}
+                          onOpenSetup={() => setShowSetupScreen(true)}
+                          onOpenPastChapters={() => setPastDrawerOpen(true)}
+                          showPastChaptersLink={entries.length > 0}
                         />
                       </motion.div>
                     </AnimatePresence>
@@ -805,28 +814,29 @@ function App() {
                       </AnimatePresence>
                     </ChapterRenderBoundary>
                   ) : null}
-                  <Toolbar
-                    preset={preset}
-                    onPresetChange={(v) => void applyPreset(v)}
-                    showTopPrimaryGenerate={Boolean(active)}
-                    customFrom={customFrom}
-                    customTo={customTo}
-                    onCustomFromChange={setCustomFrom}
-                    onCustomToChange={setCustomTo}
-                    loading={loading}
-                    onGenerate={write}
-                    onRegenerate={write}
-                    onCopy={copyKatha}
-                    onExportMarkdown={exportMarkdown}
-                    onToggleRaw={() => setRawOpen((o) => !o)}
-                    rawOpen={rawOpen}
-                    hasActiveChapter={!!active}
-                    focusMode={focusMode}
-                    onToggleFocusMode={() => setFocusMode((v) => !v)}
-                    onOpenSetup={() => setShowSetupScreen(true)}
-                    onOpenPastChapters={() => setPastDrawerOpen(true)}
-                    showPastChaptersInMenu={!focusMode && !isXlViewport}
-                  />
+                  {active ? (
+                    <Toolbar
+                      preset={preset}
+                      onPresetChange={(v) => void applyPreset(v)}
+                      customFrom={customFrom}
+                      customTo={customTo}
+                      onCustomFromChange={setCustomFrom}
+                      onCustomToChange={setCustomTo}
+                      loading={loading}
+                      onGenerate={write}
+                      onRegenerate={write}
+                      onCopy={copyKatha}
+                      onExportMarkdown={exportMarkdown}
+                      onToggleRaw={() => setRawOpen((o) => !o)}
+                      rawOpen={rawOpen}
+                      hasActiveChapter
+                      focusMode={focusMode}
+                      onToggleFocusMode={() => setFocusMode((v) => !v)}
+                      onOpenSetup={() => setShowSetupScreen(true)}
+                      onOpenPastChapters={() => setPastDrawerOpen(true)}
+                      showPastChaptersInMenu={!focusMode && !isXlViewport}
+                    />
+                  ) : null}
                 </div>
 
                 <aside

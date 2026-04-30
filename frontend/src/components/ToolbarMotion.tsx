@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { rangePhraseForCta } from "../lib/rangeCtaLabel";
 import type { RangePreset } from "../types";
 import { TimeRangeTabs } from "./TimeRangeTabs";
 
@@ -29,8 +30,6 @@ type Props = {
   onToggleRaw: () => void;
   rawOpen: boolean;
   hasActiveChapter: boolean;
-  /** When false, hide the primary Generate button (empty state owns the CTA). */
-  showTopPrimaryGenerate: boolean;
   focusMode: boolean;
   onToggleFocusMode: () => void;
   onOpenSetup: () => void;
@@ -55,7 +54,6 @@ export function Toolbar(props: Props) {
     onToggleRaw,
     rawOpen,
     hasActiveChapter,
-    showTopPrimaryGenerate,
     focusMode,
     onToggleFocusMode,
     onOpenSetup,
@@ -79,6 +77,13 @@ export function Toolbar(props: Props) {
 
   const closeMenu = () => setMenuOpen(false);
 
+  const customIncomplete = preset === "custom" && (!customFrom || !customTo);
+  const generateLabel = loading
+    ? "Writing…"
+    : customIncomplete
+      ? "Choose start and end dates"
+      : `Generate Katha for ${rangePhraseForCta(preset, customFrom, customTo)}`;
+
   const menuButtonClass =
     "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink-600 transition-colors hover:bg-parchment-100/90 active:opacity-80";
 
@@ -90,13 +95,7 @@ export function Toolbar(props: Props) {
       className="mt-8 border-t border-parchment-200/60 pt-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div
-          className={
-            !showTopPrimaryGenerate && !loading
-              ? "opacity-[0.88] transition-opacity"
-              : "transition-opacity"
-          }
-        >
+        <div>
           <TimeRangeTabs
             preset={preset}
             onPresetChange={onPresetChange}
@@ -106,24 +105,18 @@ export function Toolbar(props: Props) {
             onCustomToChange={onCustomToChange}
           />
         </div>
-        <div
-          className={`flex flex-wrap items-center gap-2 ${
-            !showTopPrimaryGenerate && !loading ? "opacity-90 sm:opacity-95" : ""
-          }`}
-        >
-          {showTopPrimaryGenerate ? (
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={onGenerate}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 active:opacity-90 disabled:opacity-55"
-            >
-              <Sparkles className="h-4 w-4 shrink-0" strokeWidth={2} />
-              {loading ? "Writing…" : "Generate Katha"}
-            </motion.button>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={onGenerate}
+            disabled={loading || customIncomplete}
+            className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 active:opacity-90 disabled:opacity-55"
+          >
+            <Sparkles className="h-4 w-4 shrink-0" strokeWidth={2} />
+            <span className="min-w-0 truncate sm:whitespace-normal sm:text-balance">{generateLabel}</span>
+          </motion.button>
 
           <div ref={menuWrapRef} className="relative">
             <motion.button
