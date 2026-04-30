@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"Katha/internal/domain"
 )
 
 const (
@@ -386,6 +388,7 @@ func storyBeatsComplete(d *finalStoryDraft) bool {
 		return false
 	}
 	return strings.TrimSpace(d.StoryHook) != "" &&
+		strings.TrimSpace(d.StoryExecution) != "" &&
 		strings.TrimSpace(d.StoryReflection) != "" &&
 		strings.TrimSpace(d.StoryMeaning) != ""
 }
@@ -395,9 +398,10 @@ func composeStoryBeatsIntoOpeningField(d *finalStoryDraft) {
 		return
 	}
 	h := strings.TrimSpace(d.StoryHook)
+	e := strings.TrimSpace(d.StoryExecution)
 	r := strings.TrimSpace(d.StoryReflection)
 	m := strings.TrimSpace(d.StoryMeaning)
-	d.Opening = h + "\n\n" + r + "\n\n" + m
+	d.Opening = h + "\n\n" + e + "\n\n" + r + "\n\n" + m
 	d.NarrativeSummary = ""
 }
 
@@ -431,24 +435,66 @@ func deterministicMeaningFallback(stage2 crossRepoSynthesis, prepared preparedIn
 	return ""
 }
 
+func deterministicExecutionFromDraft(d *finalStoryDraft) string {
+	if d == nil {
+		return ""
+	}
+	var parts []string
+	for _, km := range d.KeyMoments {
+		km = strings.TrimSpace(km)
+		if len([]rune(km)) < 18 {
+			continue
+		}
+		parts = append(parts, km)
+		if len(parts) >= 2 {
+			break
+		}
+	}
+	if len(parts) < 2 {
+		for _, ps := range d.ProblemsSolved {
+			ps = strings.TrimSpace(ps)
+			if len([]rune(ps)) < 18 {
+				continue
+			}
+			parts = append(parts, ps)
+			if len(parts) >= 2 {
+				break
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(strings.Join(parts, " "))
+}
+
 func postProcessStoryBeatsOverlap(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput) {
 	if !storyBeatsComplete(d) {
 		return
 	}
 	d.StoryHook = dedupeConsecutiveSentences(strings.TrimSpace(d.StoryHook))
+	d.StoryExecution = dedupeConsecutiveSentences(strings.TrimSpace(d.StoryExecution))
 	d.StoryReflection = dedupeConsecutiveSentences(strings.TrimSpace(d.StoryReflection))
 	d.StoryMeaning = dedupeConsecutiveSentences(strings.TrimSpace(d.StoryMeaning))
 	th := narrativeBeatOverlapThreshold
-	if narrativeBeatsTooSimilar(d.StoryHook, d.StoryReflection, th) {
+	if narrativeBeatsTooSimilar(d.StoryHook, d.StoryExecution, th) {
+		if repl := deterministicExecutionFromDraft(d); repl != "" && !narrativeBeatsTooSimilar(d.StoryHook, repl, th-0.05) {
+			d.StoryExecution = repl
+		}
+	}
+	if narrativeBeatsTooSimilar(d.StoryHook, d.StoryReflection, th) ||
+		narrativeBeatsTooSimilar(d.StoryExecution, d.StoryReflection, th) {
 		repl := deterministicReflectionSentence(stage2, prepared)
-		if repl != "" && !narrativeBeatsTooSimilar(d.StoryHook, repl, th-0.05) {
+		if repl != "" && !narrativeBeatsTooSimilar(d.StoryHook, repl, th-0.05) && !narrativeBeatsTooSimilar(d.StoryExecution, repl, th-0.05) {
 			d.StoryReflection = repl
 		}
 	}
 	if narrativeBeatsTooSimilar(d.StoryReflection, d.StoryMeaning, th) ||
-		narrativeBeatsTooSimilar(d.StoryHook, d.StoryMeaning, th) {
+		narrativeBeatsTooSimilar(d.StoryHook, d.StoryMeaning, th) ||
+		narrativeBeatsTooSimilar(d.StoryExecution, d.StoryMeaning, th) {
 		repl := deterministicMeaningFallback(stage2, prepared)
-		if repl != "" && !narrativeBeatsTooSimilar(d.StoryHook, repl, th-0.05) && !narrativeBeatsTooSimilar(d.StoryReflection, repl, th-0.05) {
+		if repl != "" && !narrativeBeatsTooSimilar(d.StoryHook, repl, th-0.05) && !narrativeBeatsTooSimilar(d.StoryReflection, repl, th-0.05) &&
+			!narrativeBeatsTooSimilar(d.StoryExecution, repl, th-0.05) {
 			d.StoryMeaning = repl
 		}
 	}
@@ -471,21 +517,126 @@ func deterministicReflectionSentence(stage2 crossRepoSynthesis, prepared prepare
 	return ""
 }
 
+func patchThinProblemsSolvedFromCommits(d *finalStoryDraft, prepared preparedInput, activityTotal int, hints StoryQualityHints, knownReposLen int) {
+	if d == nil || activityTotal < 8 {
+		return
+	}
+	if !problemsSolvedInsufficient(*d, activityTotal, hints, knownReposLen) {
+		return
+	}
+	seen := map[string]struct{}{}
+	for _, x := range d.ProblemsSolved {
+		seen[strings.ToLower(strings.TrimSpace(x))] = struct{}{}
+	}
+	for _, a := range prepared.Activities {
+		if len(d.ProblemsSolved) >= 3 {
+			break
+		}
+		if a.Type != string(domain.ActivityCommit) {
+			continue
+		}
+		t := strings.TrimSpace(normalizeCommitMessage(a.Title))
+		if len(t) < 14 {
+			continue
+		}
+		low := strings.ToLower(t)
+		if _, ok := seen[low]; ok {
+			continue
+		}
+		seen[low] = struct{}{}
+		repo := strings.TrimSpace(a.Repo)
+		subj := truncateRunes(strings.TrimSuffix(t, "."), 120)
+		var line string
+		if repo != "" {
+			line = "In " + repo + ", closed the loop on " + subj + " with tests and review feedback so the change stayed shippable."
+		} else {
+			line = "Closed the loop on " + subj + " with tighter validation and follow-up commits so the fix did not regress."
+		}
+		d.ProblemsSolved = append(d.ProblemsSolved, truncateRunes(line, 260))
+	}
+}
+
+// patchWeakStoryBeats replaces borderline execution/reflection/meaning text before quality gates (small local models).
+func patchWeakStoryBeats(d *finalStoryDraft, knownRepos []string, hints StoryQualityHints, stage2 crossRepoSynthesis, prepared preparedInput) {
+	if d == nil || !storyBeatsComplete(d) {
+		return
+	}
+	activityTotal := prepared.ActivitySummary.Total
+	patchThinProblemsSolvedFromCommits(d, prepared, activityTotal, hints, len(knownRepos))
+	RepairStoryBeatLongSentences(d)
+	e := strings.TrimSpace(d.StoryExecution)
+	if !storyExecutionGrounded(e, knownRepos, hints) {
+		if repl := deterministicExecutionFromDraft(d); repl != "" {
+			d.StoryExecution = truncateRunes(strings.TrimSpace(repl), 480)
+		} else if s := buildExecutionBackfillFromLists(d.KeyMoments, d.ProblemsSolved); s != "" {
+			d.StoryExecution = truncateRunes(strings.TrimSpace(s), 480)
+		} else if len(d.TopProjects) > 0 {
+			r := strings.TrimSpace(d.TopProjects[0].Repo)
+			if r != "" {
+				d.StoryExecution = truncateRunes("Shipped iteration in "+r+" tracked refactors and fixes named in key moments.", 480)
+			}
+		}
+	}
+	e = strings.TrimSpace(d.StoryExecution)
+	refl := strings.TrimSpace(d.StoryReflection)
+	if !storyReflectionHasInsight(refl) {
+		if repl := deterministicReflectionSentence(stage2, prepared); repl != "" {
+			h := strings.TrimSpace(d.StoryHook)
+			th := narrativeBeatOverlapThreshold
+			if !narrativeBeatsTooSimilar(h, repl, th-0.05) && (e == "" || !narrativeBeatsTooSimilar(e, repl, th-0.05)) {
+				d.StoryReflection = truncateRunes(strings.TrimSpace(repl), 520)
+			}
+		}
+	}
+	if !storyReflectionHasInsight(strings.TrimSpace(d.StoryReflection)) {
+		d.StoryReflection = truncateRunes("What became clear was less about volume than about where tradeoffs kept colliding when scope and reliability both felt non-negotiable.", 520)
+	}
+	if !storyMeaningHasTakeaway(strings.TrimSpace(d.StoryMeaning)) {
+		if repl := deterministicMeaningFallback(stage2, prepared); repl != "" {
+			d.StoryMeaning = truncateRunes(strings.TrimSpace(repl), 520)
+		}
+	}
+	if !storyMeaningHasTakeaway(strings.TrimSpace(d.StoryMeaning)) {
+		d.StoryMeaning = truncateRunes("Carrying this forward means tightening the same feedback loops rather than chasing new scope.", 520)
+	}
+	if !storyBeatsComplete(d) {
+		return
+	}
+	rc := effectiveRepoCount(hints, len(knownRepos))
+	scrubDraftBannedPhrases(d, rc)
+	RepairStoryBeatLongSentences(d)
+	if !storyBeatsComplete(d) {
+		return
+	}
+	th := narrativeBeatOverlapThreshold
+	r := strings.TrimSpace(d.StoryReflection)
+	m := strings.TrimSpace(d.StoryMeaning)
+	if r != "" && m != "" && narrativeBeatsTooSimilar(r, m, th) {
+		if repl := deterministicMeaningFallback(stage2, prepared); repl != "" && !narrativeBeatsTooSimilar(r, repl, th-0.05) {
+			d.StoryMeaning = truncateRunes(strings.TrimSpace(repl), 520)
+		}
+	}
+	composeStoryBeatsIntoOpeningField(d)
+}
+
 // finalNarrativeSanitize applies dedupe, cross-field trim, and narrow progression softening.
-func finalNarrativeSanitize(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput) {
+func finalNarrativeSanitize(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput, knownRepos []string, hints StoryQualityHints) {
 	if storyBeatsComplete(d) {
 		postProcessStoryBeatsOverlap(d, stage2, prepared)
+		patchWeakStoryBeats(d, knownRepos, hints, stage2, prepared)
 		return
 	}
 	dedupeNarrativeFields(d)
 	trimNarrativeOpeningCrossField(d)
 	softenGenericNarrativePairs(d, stage2, prepared)
 	dedupeNarrativeFields(d)
+	rc := effectiveRepoCount(hints, len(knownRepos))
+	scrubDraftBannedPhrases(d, rc)
 }
 
 // narrativeEchoFallback runs after a repair attempt still fails only echo checks: trim cross-field and dedupe again.
-func narrativeEchoFallback(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput) {
-	finalNarrativeSanitize(d, stage2, prepared)
+func narrativeEchoFallback(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput, knownRepos []string, hints StoryQualityHints) {
+	finalNarrativeSanitize(d, stage2, prepared, knownRepos, hints)
 	if narrativeCrossFieldEchoesOpening(d.Opening, d.NarrativeSummary) {
 		rem := strings.TrimSpace(openingRemainderAfterFirstSentence(d.Opening))
 		if len([]rune(rem)) >= 40 {

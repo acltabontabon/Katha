@@ -12,6 +12,7 @@ const (
 	reasonNarrativeConsecutiveDup = "narrativeSummary: consecutive near-duplicate sentences; each sentence should add new information"
 	reasonNarrativeEchoesOpening  = "narrativeSummary echoes the opening without new detail; write continuation or a distinct angle"
 	reasonStoryHookConcrete       = "storyHook must name a repository or concrete work area from evidence (or match a listed theme)"
+	reasonStoryExecutionConcrete  = "storyExecution must describe concrete engineering moves grounded in evidence (not a generic recap)"
 	reasonStoryReflectionInsight  = "storyReflection must add tension, insight, or a question—not a recap of storyHook"
 	reasonStoryMeaningTakeaway    = "storyMeaning must give direction, purpose, or takeaway—not a recap of storyReflection"
 	reasonStoryBeatOverlap        = "storyReflection or storyMeaning is too similar to an earlier beat (rewrite with a new layer of meaning)"
@@ -78,6 +79,7 @@ var bannedPhrases = []string{
 	"work was focused",
 	"work was done across",
 	"this period saw",
+	"significant work",
 	"significant activity",
 	"notable changes",
 	"across multiple projects",
@@ -102,10 +104,87 @@ var genericTitlePatterns = []string{
 	"the final katha",
 }
 
-// StoryQualityHints carries Stage 2 text used to relax opening checks (repo, theme, or synthesis overlap).
+// StoryQualityHints carries Stage 2 text and evidence caps for context-aware validation.
 type StoryQualityHints struct {
-	PeriodSummary string
-	Themes        []string
+	PeriodSummary   string
+	Themes          []string
+	RepoCount       int // repositories with evidence this range; 0 means use len(knownRepos) in validator
+	SelectedCommits int
+	PRCount         int
+	IssueCount      int
+}
+
+// MinTopProjectsRequired is the minimum topProjects entries for this activity level and repo count.
+func MinTopProjectsRequired(activityTotal, availableRepoCount int) int {
+	if availableRepoCount <= 0 {
+		return 0
+	}
+	desired := 1
+	if activityTotal >= 8 {
+		desired = 2
+	}
+	return min(availableRepoCount, desired)
+}
+
+func effectiveRepoCount(hints StoryQualityHints, knownReposLen int) int {
+	if hints.RepoCount > 0 {
+		return hints.RepoCount
+	}
+	return knownReposLen
+}
+
+func minKeyMomentsRequired(activityTotal int, hints StoryQualityHints, knownReposLen int) int {
+	if activityTotal < 8 {
+		return 0
+	}
+	if effectiveRepoCount(hints, knownReposLen) == 1 && hints.SelectedCommits > 0 && hints.SelectedCommits < 22 {
+		return 1
+	}
+	return 2
+}
+
+func problemsSolvedInsufficient(draft finalStoryDraft, activityTotal int, hints StoryQualityHints, knownReposLen int) bool {
+	if activityTotal < 8 {
+		return false
+	}
+	minItems := 2
+	if effectiveRepoCount(hints, knownReposLen) == 1 {
+		minItems = 1
+	}
+	if len(draft.ProblemsSolved) < minItems {
+		return true
+	}
+	if len(draft.ProblemsSolved) < 2 {
+		return false
+	}
+	return sectionTooThin(draft.ProblemsSolved, activityTotal)
+}
+
+func learningsInsufficient(draft finalStoryDraft, activityTotal int, hints StoryQualityHints, knownReposLen int) bool {
+	if activityTotal < 8 {
+		return false
+	}
+	minItems := 2
+	if effectiveRepoCount(hints, knownReposLen) == 1 && hints.SelectedCommits > 0 && hints.SelectedCommits < 22 {
+		minItems = 1
+	}
+	if len(draft.Learnings) < minItems {
+		return true
+	}
+	if len(draft.Learnings) < 2 {
+		return false
+	}
+	return sectionTooThin(draft.Learnings, activityTotal)
+}
+
+func minNextChapterRequired(activityTotal int, hints StoryQualityHints, knownReposLen int) int {
+	if activityTotal < 8 {
+		return 0
+	}
+	if effectiveRepoCount(hints, knownReposLen) == 1 {
+		return 1
+	}
+	return 2
 }
 
 func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos []string, hints StoryQualityHints) []string {
@@ -117,10 +196,14 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	}
 	if storyBeatsComplete(&draft) {
 		h := strings.TrimSpace(draft.StoryHook)
+		e := strings.TrimSpace(draft.StoryExecution)
 		r := strings.TrimSpace(draft.StoryReflection)
 		m := strings.TrimSpace(draft.StoryMeaning)
 		if !storyHookConcrete(h, knownRepos, hints) {
 			reasons = append(reasons, reasonStoryHookConcrete)
+		}
+		if !storyExecutionGrounded(e, knownRepos, hints) {
+			reasons = append(reasons, reasonStoryExecutionConcrete)
 		}
 		if !storyReflectionHasInsight(r) {
 			reasons = append(reasons, reasonStoryReflectionInsight)
@@ -129,10 +212,13 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 			reasons = append(reasons, reasonStoryMeaningTakeaway)
 		}
 		th := narrativeBeatOverlapThreshold
-		if narrativeBeatsTooSimilar(h, r, th) || narrativeBeatsTooSimilar(r, m, th) || narrativeBeatsTooSimilar(h, m, th) {
+		if narrativeBeatsTooSimilar(h, e, th) || narrativeBeatsTooSimilar(e, r, th) ||
+			narrativeBeatsTooSimilar(h, r, th) || narrativeBeatsTooSimilar(r, m, th) ||
+			narrativeBeatsTooSimilar(h, m, th) || narrativeBeatsTooSimilar(e, m, th) {
 			reasons = append(reasons, reasonStoryBeatOverlap)
 		}
-		if narrativeFieldHasConsecutiveNearDuplicates(h) || narrativeFieldHasConsecutiveNearDuplicates(r) || narrativeFieldHasConsecutiveNearDuplicates(m) {
+		if narrativeFieldHasConsecutiveNearDuplicates(h) || narrativeFieldHasConsecutiveNearDuplicates(e) ||
+			narrativeFieldHasConsecutiveNearDuplicates(r) || narrativeFieldHasConsecutiveNearDuplicates(m) {
 			reasons = append(reasons, reasonOpeningConsecutiveDup)
 		}
 		if countOpeningUnits(opening) < minOpening {
@@ -141,9 +227,13 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
 			reasons = append(reasons, "intro should mention at least one known repository or listed theme")
 		}
-		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
+		// Extra keyword heuristics only when the intro is not already grounded via repo, theme, or synthesis (openingRelaxedOK).
+		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 &&
+			!openingHasConcreteWorkArea(opening) &&
+			!openingRelaxedOK(opening, knownRepos, hints) {
 			reasons = append(reasons, "intro should mention at least one concrete work area")
 		}
+		reasons = append(reasons, validateStoryNarrativePacing(draft)...)
 	} else {
 		if countOpeningUnits(opening) < minOpening {
 			reasons = append(reasons, fmt.Sprintf("opening must be at least %d sentences with concrete work", minOpening))
@@ -154,7 +244,9 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
 			reasons = append(reasons, "opening should mention at least one known repository or listed theme")
 		}
-		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
+		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 &&
+			!openingHasConcreteWorkArea(opening) &&
+			!openingRelaxedOK(opening, knownRepos, hints) {
 			reasons = append(reasons, "opening should mention at least one concrete work area")
 		}
 	}
@@ -168,8 +260,8 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if len(draft.KeyMoments) > 3 {
 		reasons = append(reasons, "keyMoments must have at most 3 entries (overflow belongs in storyReflection or storyMeaning)")
 	}
-	if activityTotal >= 8 && len(draft.KeyMoments) < 2 {
-		reasons = append(reasons, "keyMoments must have at least 2 substantive highlights for the amount of activity")
+	if minKM := minKeyMomentsRequired(activityTotal, hints, len(knownRepos)); minKM > 0 && len(draft.KeyMoments) < minKM {
+		reasons = append(reasons, fmt.Sprintf("keyMoments must have at least %d substantive highlights for the amount of activity (see evidence scope)", minKM))
 	}
 	listTooLong := func(field string, n int) {
 		if n > 3 {
@@ -190,20 +282,25 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if sectionTooThin(draft.KeyMoments, activityTotal) {
 		reasons = append(reasons, "keyMoments are too thin or too few for the amount of activity")
 	}
-	if sectionTooThin(draft.ProblemsSolved, activityTotal) {
+	if problemsSolvedInsufficient(draft, activityTotal, hints, len(knownRepos)) {
 		reasons = append(reasons, "problemsSolved are too thin or too few")
 	}
-	if sectionTooThin(draft.Learnings, activityTotal) {
+	if learningsInsufficient(draft, activityTotal, hints, len(knownRepos)) {
 		reasons = append(reasons, "learnings are too thin or too few")
 	}
 	if oneLinerMajority(draft.KeyMoments) || oneLinerMajoritySparse(draft.ProblemsSolved) || oneLinerMajoritySparse(draft.Learnings) {
 		reasons = append(reasons, "too many one-line bullets in key sections")
 	}
-	if activityTotal >= 8 && len(draft.NextChapter) < 2 {
-		reasons = append(reasons, "need at least 2 next chapter items for the amount of activity")
+	if minN := minNextChapterRequired(activityTotal, hints, len(knownRepos)); minN > 0 && len(draft.NextChapter) < minN {
+		reasons = append(reasons, fmt.Sprintf("need at least %d next chapter item(s) for the amount of activity", minN))
 	}
-	if activityTotal >= 8 && len(draft.TopProjects) < 2 {
-		reasons = append(reasons, "topProjects must include at least two repositories for the amount of activity")
+	rc := effectiveRepoCount(hints, len(knownRepos))
+	if minTP := MinTopProjectsRequired(activityTotal, rc); activityTotal >= 8 && rc > 0 && len(draft.TopProjects) < minTP {
+		if rc == 1 {
+			reasons = append(reasons, fmt.Sprintf("topProjects must include the active repository for this range (need at least %d)", minTP))
+		} else {
+			reasons = append(reasons, fmt.Sprintf("topProjects must include at least %d of the %d active repositories for this range", minTP, rc))
+		}
 	}
 	if len(knownRepos) > 0 && len(draft.TopProjects) > 0 && !topProjectsReferenceRealRepos(draft.TopProjects, knownRepos) {
 		reasons = append(reasons, "topProjects must reference real repositories from the evidence")
@@ -237,19 +334,113 @@ func storyHookConcrete(hook string, knownRepos []string, hints StoryQualityHints
 	return openingRelaxedOK(hook, knownRepos, hints)
 }
 
+// storyExecutionGrounded is looser than storyHookConcrete: execution may focus on verbs and moves
+// without repeating the repo line from storyHook, as long as it reads as concrete engineering work.
+func storyExecutionGrounded(exec string, knownRepos []string, hints StoryQualityHints) bool {
+	exec = strings.TrimSpace(exec)
+	if exec == "" || len([]rune(exec)) < 28 {
+		return false
+	}
+	if storyHookConcrete(exec, knownRepos, hints) {
+		return true
+	}
+	if openingHasConcreteWorkSignals(exec) || openingHasConcreteWorkArea(exec) {
+		return true
+	}
+	low := strings.ToLower(exec)
+	verbs := []string{
+		"shipped", "landed", "merged", "fixed", "added", "removed", "split", "migrated",
+		"tightened", "replaced", "instrumented", "hardened", "wired", "cut", "reduced",
+		"improved", "implemented", "introduced", "extracted", "renamed", "refactored",
+		"rolled out", "debugged", "traced", "logged", "tested", "optimized", "tuned", "patched",
+		"built", "drafted", "scoped", "gated", "guarded", "validated", "typed",
+	}
+	for _, v := range verbs {
+		if strings.Contains(low, v) {
+			return true
+		}
+	}
+	return openingRelaxedOK(exec, knownRepos, hints)
+}
+
+func splitOpeningParagraphs(opening string) []string {
+	opening = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(opening, "\r\n", "\n"), "\r", "\n"))
+	if opening == "" {
+		return nil
+	}
+	chunks := strings.Split(opening, "\n\n")
+	out := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		c = strings.TrimSpace(c)
+		if c != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// validateStoryNarrativePacing enforces paragraph breaks, sentence caps, length, and adjacent-paragraph distinctness.
+func validateStoryNarrativePacing(draft finalStoryDraft) []string {
+	var reasons []string
+	if !storyBeatsComplete(&draft) {
+		return reasons
+	}
+	opening := strings.TrimSpace(draft.Opening)
+	if strings.Count(opening, "\n\n") < 3 {
+		reasons = append(reasons, "composed intro must join storyHook, storyExecution, storyReflection, and storyMeaning with blank lines between each paragraph")
+		return reasons
+	}
+	paras := splitOpeningParagraphs(opening)
+	if len(paras) != 4 {
+		reasons = append(reasons, fmt.Sprintf("composed intro must have exactly four story paragraphs separated by blank lines (found %d)", len(paras)))
+		return reasons
+	}
+	const storySentenceHardFailWords = 46
+	const maxSentencesPerStoryParagraph = 3
+	const paragraphIdeaOverlap = 0.58
+	for i, p := range paras {
+		ns := countSentences(p)
+		if ns > maxSentencesPerStoryParagraph {
+			reasons = append(reasons, fmt.Sprintf("story paragraph %d must have at most %d sentences (found %d)", i+1, maxSentencesPerStoryParagraph, ns))
+		}
+		if ns < 1 {
+			reasons = append(reasons, fmt.Sprintf("story paragraph %d is empty or not readable as sentences", i+1))
+		}
+		for _, sent := range splitSentencesForDedupe(p) {
+			if len(strings.Fields(sent)) > storySentenceHardFailWords {
+				reasons = append(reasons, fmt.Sprintf("story paragraph %d still contains a sentence over %d words after automatic repair; shorten manually", i+1, storySentenceHardFailWords))
+				break
+			}
+		}
+	}
+	for i := 0; i < len(paras)-1; i++ {
+		if narrativeBeatsTooSimilar(paras[i], paras[i+1], paragraphIdeaOverlap) {
+			reasons = append(reasons, fmt.Sprintf("story paragraphs %d and %d repeat the same idea; advance the narrative phase instead of restating", i+1, i+2))
+		}
+	}
+	return reasons
+}
+
 func storyReflectionHasInsight(s string) bool {
 	s = strings.TrimSpace(s)
-	if len([]rune(s)) < 32 {
+	if len([]rune(s)) < 28 {
 		return false
 	}
 	low := strings.ToLower(s)
-	tokens := []string{"?", "what ", "how ", "why ", "felt", "realized", "tension", "revealed", "deeper", "instead", "actually", "turned out", "became clear", "surfaced", "friction", "lesson", "unclear", "question", "looked like", "kept exposing", "kept returning"}
+	tokens := []string{
+		"?", "what ", "how ", "why ", "felt", "realized", "tension", "revealed", "deeper", "instead", "actually",
+		"turned out", "became clear", "surfaced", "surfacing", "friction", "lesson", "unclear", "question",
+		"looked like", "kept exposing", "kept returning", "stepping back", "tradeoff", "trade-off", "tradeoffs",
+		"emerged", "pattern", "signal", "noise", "surprising", "underneath", "wonder", "uncertainty", "pressure",
+		"risk ", "reframed", "shifted", "implication", "mismatch", "gap ", "cost ", "awkward", "fragile",
+		"judgment", "hesitat", "collided", "conflicted", "contradict", "paradox", "irony",
+	}
 	for _, t := range tokens {
 		if strings.Contains(low, t) {
 			return true
 		}
 	}
-	return len([]rune(s)) >= 120
+	return len([]rune(s)) >= 110
 }
 
 func storyMeaningHasTakeaway(s string) bool {
@@ -258,7 +449,13 @@ func storyMeaningHasTakeaway(s string) bool {
 		return false
 	}
 	low := strings.ToLower(s)
-	tokens := []string{"matter", "direction", "promise", "toward", "forward", "bigger", "worth", "meaning", "takeaway", "carry", "push", "felt", "read", "through-line", "why ", "progress", "closer", "aim", "goal"}
+	tokens := []string{
+		"matter", "direction", "promise", "toward", "forward", "bigger", "worth", "meaning",
+		"takeaway", "carry", "push", "felt", "read", "through-line", "why ", "progress", "closer",
+		"aim", "goal", "next", "lesson", "learned", "intent", "ongoing", "prioritize", "guide",
+		"sustain", "from here", "from now", "going forward", "hold", "remains", "stays", "plan ",
+		"invest ", "double down", "anchor", "anchors", "cultivate", "shield", "defend",
+	}
 	for _, t := range tokens {
 		if strings.Contains(low, t) {
 			return true
@@ -644,6 +841,7 @@ func joinDraftText(d finalStoryDraft) string {
 	write(d.Summary)
 	write(d.NarrativeSummary)
 	write(d.StoryHook)
+	write(d.StoryExecution)
 	write(d.StoryReflection)
 	write(d.StoryMeaning)
 	write(d.Opening)
@@ -673,6 +871,232 @@ func joinDraftText(d finalStoryDraft) string {
 		write(s)
 	}
 	return b.String()
+}
+
+const storySentenceSplitSoftWords = 35
+
+// RepairStoryBeatLongSentences splits long clauses at safe boundaries so pacing validation can stay lenient.
+func RepairStoryBeatLongSentences(d *finalStoryDraft) {
+	if d == nil || !storyBeatsComplete(d) {
+		return
+	}
+	d.StoryHook = repairTextLongSentences(d.StoryHook)
+	d.StoryExecution = repairTextLongSentences(d.StoryExecution)
+	d.StoryReflection = repairTextLongSentences(d.StoryReflection)
+	d.StoryMeaning = repairTextLongSentences(d.StoryMeaning)
+}
+
+func repairTextLongSentences(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return s
+	}
+	for iter := 0; iter < 12; iter++ {
+		sents := splitSentencesForDedupe(s)
+		changed := false
+		for i := range sents {
+			if len(strings.Fields(sents[i])) <= storySentenceSplitSoftWords {
+				continue
+			}
+			newS := splitLongClauseAtBreak(sents[i], storySentenceSplitSoftWords)
+			if newS != sents[i] {
+				sents[i] = newS
+				changed = true
+				break
+			}
+		}
+		if !changed {
+			break
+		}
+		s = strings.Join(sents, " ")
+	}
+	return strings.TrimSpace(s)
+}
+
+func splitLongClauseAtBreak(s string, targetMaxWords int) string {
+	if len(strings.Fields(s)) <= targetMaxWords {
+		return s
+	}
+	seps := []string{", ", "; ", " — ", " – "}
+	for _, sep := range seps {
+		if out := trySplitAtSeparator(s, sep, targetMaxWords); out != s {
+			return out
+		}
+	}
+	return s
+}
+
+func trySplitAtSeparator(s, sep string, targetMaxWords int) string {
+	if len(strings.Fields(s)) <= targetMaxWords {
+		return s
+	}
+	var idxs []int
+	start := 0
+	for start < len(s) {
+		j := strings.Index(s[start:], sep)
+		if j < 0 {
+			break
+		}
+		idxs = append(idxs, start+j)
+		start += j + len(sep)
+	}
+	if len(idxs) == 0 {
+		return s
+	}
+	bestPos := -1
+	bestScore := 1 << 30
+	for _, pos := range idxs {
+		left := strings.TrimSpace(s[:pos])
+		right := strings.TrimSpace(s[pos+len(sep):])
+		nL, nR := len(strings.Fields(left)), len(strings.Fields(right))
+		if nL < 5 || nR < 5 {
+			continue
+		}
+		score := max(nL, nR)
+		if score < bestScore {
+			bestScore = score
+			bestPos = pos
+		}
+	}
+	if bestPos < 0 {
+		return s
+	}
+	left := strings.TrimSpace(s[:bestPos])
+	right := strings.TrimSpace(s[bestPos+len(sep):])
+	right = capitalizeFirstRuneSentence(right)
+	rr := []rune(left)
+	if len(rr) > 0 {
+		last := rr[len(rr)-1]
+		if last != '.' && last != '?' && last != '!' {
+			left += "."
+		}
+	}
+	return left + " " + right
+}
+
+func capitalizeFirstRuneSentence(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	for i, ch := range r {
+		if unicode.IsLetter(ch) {
+			r[i] = unicode.ToUpper(ch)
+			break
+		}
+	}
+	return string(r)
+}
+
+// prependValidationFailureContext adds an evidence-aware summary before raw validator lines (Stage 3 UX).
+func prependValidationFailureContext(reasons []string, prepared preparedInput, knownRepos []string) []string {
+	if len(reasons) == 0 {
+		return reasons
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Evidence this range: %d activities (%d commits, %d PRs, %d issues), %d repositories with signals",
+		prepared.ActivitySummary.Total,
+		prepared.ActivitySummary.Commits,
+		prepared.ActivitySummary.PRs,
+		prepared.ActivitySummary.Issues,
+		len(knownRepos))
+	if len(knownRepos) > 0 {
+		b.WriteString(": ")
+		b.WriteString(strings.Join(knownRepos, ", "))
+	}
+	b.WriteString(". ")
+	if len(knownRepos) == 1 {
+		b.WriteString("Only one repository had activity in this range, so Katha focused the chapter there. ")
+	}
+	b.WriteString("Katha applied automatic repair (sentence splits where safe, problemsSolved backfill from commits, grounded-phrase scrub). Remaining validation issues below.")
+	out := []string{b.String()}
+	return append(out, reasons...)
+}
+
+// scrubBannedPhrasesFromString rewrites stock phrases small models repeat verbatim so validation
+// can stay strict without failing grounded multi-repo prose.
+func scrubBannedPhrasesFromString(s string, repoCount int) string {
+	if s == "" {
+		return s
+	}
+	low := strings.ToLower(s)
+	const needle = "across multiple projects"
+	var repl string
+	if repoCount <= 1 {
+		repl = "in the dominant repository from the evidence"
+	} else {
+		repl = "across the active repositories in this range"
+	}
+	for strings.Contains(low, needle) {
+		i := strings.Index(low, needle)
+		if i < 0 {
+			break
+		}
+		end := i + len(needle)
+		s = s[:i] + repl + s[end:]
+		low = strings.ToLower(s)
+	}
+	if repoCount <= 1 {
+		low = strings.ToLower(s)
+		for strings.Contains(low, "cross-repo") {
+			s = strings.ReplaceAll(s, "cross-repo", "in-repo")
+			s = strings.ReplaceAll(s, "Cross-repo", "In-repo")
+			s = strings.ReplaceAll(s, "Cross-Repo", "In-repo")
+			low = strings.ToLower(s)
+		}
+		const several = "several repositories"
+		for strings.Contains(low, several) {
+			s = strings.ReplaceAll(s, "several repositories", "this repository")
+			s = strings.ReplaceAll(s, "Several repositories", "This repository")
+			low = strings.ToLower(s)
+		}
+	}
+	return s
+}
+
+// scrubDraftBannedPhrases applies scrubBannedPhrasesFromString to every field scanned for banned phrases.
+func scrubDraftBannedPhrases(d *finalStoryDraft, repoCount int) {
+	if d == nil {
+		return
+	}
+	d.Title = scrubBannedPhrasesFromString(d.Title, repoCount)
+	d.Subtitle = scrubBannedPhrasesFromString(d.Subtitle, repoCount)
+	d.Summary = scrubBannedPhrasesFromString(d.Summary, repoCount)
+	d.NarrativeSummary = scrubBannedPhrasesFromString(d.NarrativeSummary, repoCount)
+	d.Opening = scrubBannedPhrasesFromString(d.Opening, repoCount)
+	d.StoryHook = scrubBannedPhrasesFromString(d.StoryHook, repoCount)
+	d.StoryExecution = scrubBannedPhrasesFromString(d.StoryExecution, repoCount)
+	d.StoryReflection = scrubBannedPhrasesFromString(d.StoryReflection, repoCount)
+	d.StoryMeaning = scrubBannedPhrasesFromString(d.StoryMeaning, repoCount)
+	for i := range d.TopProjects {
+		d.TopProjects[i].Summary = scrubBannedPhrasesFromString(d.TopProjects[i].Summary, repoCount)
+		d.TopProjects[i].WhyItMatters = scrubBannedPhrasesFromString(d.TopProjects[i].WhyItMatters, repoCount)
+		for j := range d.TopProjects[i].Themes {
+			d.TopProjects[i].Themes[j] = scrubBannedPhrasesFromString(d.TopProjects[i].Themes[j], repoCount)
+		}
+	}
+	for i := range d.KeyMoments {
+		d.KeyMoments[i] = scrubBannedPhrasesFromString(d.KeyMoments[i], repoCount)
+	}
+	for i := range d.ProblemsSolved {
+		d.ProblemsSolved[i] = scrubBannedPhrasesFromString(d.ProblemsSolved[i], repoCount)
+	}
+	for i := range d.FrictionPoints {
+		d.FrictionPoints[i] = scrubBannedPhrasesFromString(d.FrictionPoints[i], repoCount)
+	}
+	for i := range d.Learnings {
+		d.Learnings[i] = scrubBannedPhrasesFromString(d.Learnings[i], repoCount)
+	}
+	for i := range d.PerformanceReviewNotes {
+		d.PerformanceReviewNotes[i] = scrubBannedPhrasesFromString(d.PerformanceReviewNotes[i], repoCount)
+	}
+	for i := range d.NextChapter {
+		d.NextChapter[i] = scrubBannedPhrasesFromString(d.NextChapter[i], repoCount)
+	}
+	for i := range d.Themes {
+		d.Themes[i] = scrubBannedPhrasesFromString(d.Themes[i], repoCount)
+	}
 }
 
 func sectionTooThin(items []string, activityTotal int) bool {

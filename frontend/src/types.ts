@@ -110,6 +110,7 @@ export interface KathaEntry {
   summary: string;
   narrativeSummary?: string;
   storyHook?: string;
+  storyExecution?: string;
   storyReflection?: string;
   storyMeaning?: string;
   opening?: string;

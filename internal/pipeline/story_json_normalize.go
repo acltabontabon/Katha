@@ -386,12 +386,72 @@ func joinThemesSnippet(themes []string, maxRunes int) string {
 	return truncateRunes(strings.Join(parts, ", "), maxRunes)
 }
 
+// fillStoryExecutionIfMissing derives the execution beat when older models return only three narrative fields.
+func fillStoryExecutionIfMissing(d *finalStoryDraft) bool {
+	if d == nil || strings.TrimSpace(d.StoryExecution) != "" {
+		return false
+	}
+	if strings.TrimSpace(d.StoryHook) == "" || strings.TrimSpace(d.StoryReflection) == "" || strings.TrimSpace(d.StoryMeaning) == "" {
+		return false
+	}
+	s := buildExecutionBackfillFromLists(d.KeyMoments, d.ProblemsSolved)
+	if s == "" {
+		s = "Changes threaded through small refactors and UI polish named in keyMoments and problemsSolved."
+	}
+	d.StoryExecution = truncateRunes(s, 480)
+	return true
+}
+
+func buildExecutionBackfillFromLists(km, ps []string) string {
+	var a, b string
+	for _, x := range km {
+		x = strings.TrimSpace(x)
+		if len([]rune(x)) < 20 {
+			continue
+		}
+		if a == "" {
+			a = x
+			continue
+		}
+		if x != a {
+			b = x
+			break
+		}
+	}
+	if b == "" {
+		for _, x := range ps {
+			x = strings.TrimSpace(x)
+			if len([]rune(x)) < 20 {
+				continue
+			}
+			if a == "" {
+				a = x
+				continue
+			}
+			if x != a {
+				b = x
+				break
+			}
+		}
+	}
+	if a == "" {
+		return ""
+	}
+	if b != "" {
+		return strings.TrimSpace(a + " " + b)
+	}
+	return a
+}
+
 // normalizeStage3FinalDraft fills optional fields, coerces nil slices to empty slices, and pads evidence rows.
 // Returns whether any repair was applied.
 func normalizeStage3FinalDraft(d *finalStoryDraft) bool {
 	repaired := false
 	if d == nil {
 		return false
+	}
+	if fillStoryExecutionIfMissing(d) {
+		repaired = true
 	}
 	if storyBeatsComplete(d) {
 		composeStoryBeatsIntoOpeningField(d)
@@ -411,6 +471,7 @@ func normalizeStage3FinalDraft(d *finalStoryDraft) bool {
 		sub := firstNonEmpty(
 			subtitleLineFromBody(d.NarrativeSummary),
 			subtitleLineFromBody(d.StoryHook),
+			subtitleLineFromBody(d.StoryExecution),
 			subtitleLineFromBody(d.Opening),
 			strings.TrimSpace(d.Title),
 			joinThemesSnippet(d.Themes, 120),
@@ -525,6 +586,10 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	if refl == "" {
 		refl, _ = splitAnchoredField(m["story_reflection"])
 	}
+	exec, _ := splitAnchoredField(m["storyExecution"])
+	if exec == "" {
+		exec, _ = splitAnchoredField(m["story_execution"])
+	}
 	mean, _ := splitAnchoredField(m["storyMeaning"])
 	if mean == "" {
 		mean, _ = splitAnchoredField(m["story_meaning"])
@@ -535,6 +600,7 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 		NarrativeSummary:       narrativeSummary,
 		Summary:                combinedSummary,
 		StoryHook:              hook,
+		StoryExecution:         exec,
 		StoryReflection:        refl,
 		StoryMeaning:           mean,
 		Opening:                openingText,

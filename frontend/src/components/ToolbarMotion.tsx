@@ -154,7 +154,7 @@ export function Toolbar(props: Props) {
                     }}
                   >
                     <Library className="h-4 w-4 shrink-0" />
-                    Past chapters
+                    Reading history
                   </button>
                 ) : null}
                 {hasActiveChapter ? (

@@ -29,7 +29,7 @@ export function PastChaptersDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-40 bg-ink-900/20 backdrop-blur-[2px] xl:hidden"
-            aria-label="Close past chapters"
+            aria-label="Close reading history"
             onClick={onClose}
           />
           <motion.aside
@@ -40,14 +40,14 @@ export function PastChaptersDrawer({
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
             transition={{ type: "spring", stiffness: 320, damping: 34 }}
-            className="fixed inset-y-0 left-0 z-50 flex w-full max-w-sm flex-col border-r border-parchment-200 bg-parchment-50 shadow-paper xl:hidden"
+            className="fixed inset-y-0 left-0 z-50 flex w-full max-w-sm flex-col border-r border-parchment-200/40 bg-parchment-50/95 shadow-[0_1px_0_rgba(31,26,20,.04),0_12px_40px_-16px_rgba(31,26,20,.1)] backdrop-blur-[2px] xl:hidden"
           >
-            <div className="flex items-center justify-between border-b border-parchment-200 px-4 py-3">
+            <div className="flex items-center justify-between border-b border-parchment-200/50 px-4 py-3">
               <h2
                 id="past-chapters-drawer-title"
-                className="font-serif text-lg font-semibold text-ink-900"
+                className="font-serif text-base font-medium text-ink-800"
               >
-                Past chapters
+                Earlier in your story
               </h2>
               <motion.button
                 type="button"

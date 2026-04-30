@@ -131,15 +131,33 @@ func TestFinalStoryDraftFromMap_AnchoredKeyMoments(t *testing.T) {
 	}
 }
 
+func TestParseModelOutput_FillsMissingStoryExecution(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"T","storyHook":"Work in acme/api tracked reliability themes this period. The week bent toward smaller safer releases.","storyReflection":"What became clear was that trust failures masqueraded as flaky tests. That reframed where we spent time.","storyMeaning":"The real shift was treating observability as a product surface. We carry that forward before adding more features.","topProjects":["acme/api — hardening"],"keyMoments":["Shipped structured logging around payment webhooks with clearer error trails.","Tightened rollout toggles so migrations stayed reversible."],"problemsSolved":["fixed auth refresh edge case"],"frictionPoints":[],"learnings":[],"performanceReviewNotes":["note"],"nextChapter":["next"],"themes":["reliability"]}`
+	out, _, err := parseModelOutput(raw, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out.StoryExecution) == "" {
+		t.Fatal("expected backfilled storyExecution")
+	}
+	if strings.Count(out.Opening, "\n\n") != 3 {
+		t.Fatalf("expected four composed paragraphs (three blank gaps), got %q", out.Opening)
+	}
+}
+
 func TestParseModelOutput_StoryBeatsComposeOpening(t *testing.T) {
 	t.Parallel()
-	raw := `{"title":"T","subtitle":"Sub.","storyHook":"We moved hardening work through acme/api with clear focus on timeouts and retries in the gateway.","storyReflection":"What kept surprising me was how much the failure modes looked like trust problems, not just missing checks.","storyMeaning":"The takeaway is simpler tooling that still tells the truth when something breaks beats dashboards nobody opens.","topProjects":["acme/api — hardening timeouts","acme/web — validation"],"keyMoments":["Shipped the reliability fix end to end with migrations during the range.","Cut incident noise by adding structured logging around the flaky payment webhook."],"problemsSolved":["solved latency with caching layer and request coalescing in the gateway","fixed auth edge case in refresh token rotation"],"frictionPoints":["retries in CI when docker lost context at times"],"learnings":["learning about test doubles for stable providers here","keeping integration tests near adapter boundary"],"performanceReviewNotes":["delivered scoped features with traceable commits","owned reliability improvements"],"nextChapter":["plan observability follow-ups for the next window","tighten rollout checks on edge tenants"],"themes":["reliability"]}`
+	raw := `{"title":"T","subtitle":"Sub.","storyHook":"We moved hardening work through acme/api with clear focus on timeouts and retries. Reliability engineering stayed the spine of the week.","storyExecution":"Shipped migration-backed rollout toggles in acme/api. Cut incident noise with structured logging on flaky payment webhooks.","storyReflection":"What kept surprising me was how much the failure modes looked like trust problems, not just missing checks. That lens changed how we prioritized fixes.","storyMeaning":"The takeaway is simpler tooling that tells the truth when something breaks beats dashboards nobody opens. That direction will guide the next wave of work.","topProjects":["acme/api — hardening timeouts","acme/web — validation"],"keyMoments":["Shipped the reliability fix end to end with migrations during the range.","Cut incident noise by adding structured logging around the flaky payment webhook."],"problemsSolved":["solved latency with caching layer and request coalescing in the gateway","fixed auth edge case in refresh token rotation"],"frictionPoints":["retries in CI when docker lost context at times"],"learnings":["learning about test doubles for stable providers here","keeping integration tests near adapter boundary"],"performanceReviewNotes":["delivered scoped features with traceable commits","owned reliability improvements"],"nextChapter":["plan observability follow-ups for the next window","tighten rollout checks on edge tenants"],"themes":["reliability"]}`
 	out, _, err := parseModelOutput(raw, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.Opening, "acme/api") || strings.TrimSpace(out.NarrativeSummary) != "" {
 		t.Fatalf("opening=%q narrative=%q", out.Opening, out.NarrativeSummary)
+	}
+	if strings.Count(out.Opening, "\n\n") != 3 {
+		t.Fatalf("expected four paragraphs (three blank-line gaps), got %d gaps in %q", strings.Count(out.Opening, "\n\n"), out.Opening)
 	}
 	if !strings.Contains(out.Opening, "trust problems") {
 		t.Fatalf("expected reflection in composed opening: %q", out.Opening)

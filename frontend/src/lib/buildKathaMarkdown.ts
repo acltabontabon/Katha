@@ -28,8 +28,12 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
     lines.push(`Generated with Katha (${entry.generation?.modelName || "local"})`);
   }
   lines.push("");
+  const openingText = entry.opening?.trim() ?? "";
   const hasStoryBeats = Boolean(
-    entry.storyHook?.trim() && entry.storyReflection?.trim() && entry.storyMeaning?.trim(),
+    entry.storyHook?.trim() &&
+      entry.storyReflection?.trim() &&
+      entry.storyMeaning?.trim() &&
+      openingText.includes("\n\n"),
   );
   if (!hasStoryBeats) {
     lines.push(entry.summary);

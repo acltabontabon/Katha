@@ -47,25 +47,27 @@ const kathaSystemPrompt = `You are Katha, a personal engineering journal writer.
 Katha means: your work, told as a story—reflective and human, never a dashboard or commit recap.
 You are not writing a summary or a changelog. You write a reflective engineering journal from the evidence.
 Use only the provided evidence. Do not invent impact. Avoid report-style tally language.
-Three narrative beats (storyHook, storyReflection, storyMeaning)—each must do a different job:
-1) storyHook: what happened—concrete repos or work areas and direction of work.
-2) storyReflection: what it revealed—tension, clarity, a repeating problem, or a lesson (do NOT summarize storyHook).
-3) storyMeaning: why it matters—direction, purpose, or human takeaway (do NOT summarize storyReflection).
-Do not repeat the same idea across beats. Do not restate the same theme list in another beat. Do not sound like GitHub activity prose.
+Four narrative beats (storyHook, storyExecution, storyReflection, storyMeaning)—each is exactly one paragraph; the server joins them with blank lines for reading pace.
+1) storyHook (opening): what happened this period—must name a real repo and a theme; 2–3 short sentences; one idea per sentence; avoid report openers.
+2) storyExecution: concrete moves only—refactors, UI, setup, diagnostics, tests—grounded in evidence; 2–3 short sentences; do NOT recap storyHook or preview reflection.
+3) storyReflection: what the work revealed—insight, tension, tradeoff, or lesson; prefer openings like "What became clear", "This effort exposed", "The real shift was"; do NOT summarize prior paragraphs.
+4) storyMeaning (forward): direction, intent, or what to carry next—do NOT restate reflection.
+Keep each sentence roughly 25–35 words; avoid chained clauses that blow past ~45 words. Do not repeat the same idea across beats. Do not sound like GitHub activity prose.
 Return valid JSON only.`
 
 // stage3SchemaCompact keeps Stage 3 user prompts small for qwen2.5:7b reliability.
 const stage3SchemaCompact = `Return JSON only. No markdown, comments, or prose outside JSON. No newlines inside strings.
-Shape: {"title":"string","subtitle":"string (optional)","storyHook":"string (required)","storyReflection":"string (required)","storyMeaning":"string (required)","topProjects":["owner/repo — summary"],"keyMoments":["string"],"problemsSolved":["string"],"frictionPoints":["string"],"learnings":["string"],"performanceReviewNotes":["string"],"nextChapter":["string"],"themes":["string"]}
-Required: title, storyHook, storyReflection, storyMeaning, topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, nextChapter, themes (arrays may be empty). subtitle optional. Omit narrativeSummary and opening (server composes display opening from the three beats).
-storyHook: one short paragraph; first sentence MUST include the exact primaryRepo string from storyHookSeed in the user prompt and at least one theme from that seed (or distilled themes); what moved and where effort went—never a generic period recap.
-storyReflection: one short paragraph; insight, question, tension, or what became clearer—not a recap of storyHook.
-storyMeaning: one short paragraph; takeaway, direction, or why the work matters—not a recap of storyReflection.
+Shape: {"title":"string","subtitle":"string (optional)","storyHook":"string (required)","storyExecution":"string (required)","storyReflection":"string (required)","storyMeaning":"string (required)","topProjects":["owner/repo — summary"],"keyMoments":["string"],"problemsSolved":["string"],"frictionPoints":["string"],"learnings":["string"],"performanceReviewNotes":["string"],"nextChapter":["string"],"themes":["string"]}
+Required: title, storyHook, storyExecution, storyReflection, storyMeaning, topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, nextChapter, themes (arrays may be empty). subtitle optional. Omit narrativeSummary and opening (server composes display opening from the four beats with blank lines between paragraphs).
+storyHook: one paragraph only, 2–3 sentences; first sentence MUST include the exact primaryRepo string from storyHookSeed and a theme from that seed (or distilled themes); opening beat only—never a generic period recap.
+storyExecution: one paragraph only, 2–3 sentences; concrete engineering moves (refactor, UI, setup, tests, tooling)—no recap of storyHook and no forward-looking closure (save that for storyMeaning).
+storyReflection: one paragraph only, 2–3 sentences; insight, tension, or lesson—not a recap of storyHook or storyExecution.
+storyMeaning: one paragraph only, 2–3 sentences; takeaway or forward intent—not a recap of storyReflection.
 Title: theme-based on titleSeed and context; never use the date range as the title.
 Avoid: Engineering Journal, Katha Journal, Growth and Progress, Weekly Summary, April Journal, Monthly Recap, A Chapter of Growth.
 Good style: "From Mock Data to GitHub-Backed Stories", "Refining Katha's Local Writer", "Improving Local AI Generation Reliability".
-If activityCounts.total>=8: topProjects 2–3 strings each starting with a repo from topRepositories; keyMoments 2–3 full sentences; problemsSolved 2–3; learnings 2–3; performanceReviewNotes at least 1; nextChapter 2–3 (full sentences). Never more than 3 items in any list field — extra detail belongs in storyReflection or storyMeaning, not list spam.
-Banned phrases anywhere: growth and progress, journey of growth, as I reflect, final stretch, steady execution, dominant thread, code fragments, diverse contributors, during this period, commits across, this period saw, the period saw, significant activity, notable changes, efforts were focused, efforts were made, work was focused, work was done across, across multiple projects, foundational structures.`
+If activityCounts.total>=8: topProjects must include one entry per repository that actually appears in topRepositories, up to 2–3 strings (when only one repository has activity, a single topProject is enough); each string starts with a repo from topRepositories; keyMoments 2–3 full sentences when activity is broad (1 can suffice for a single-repo, commit-light week); problemsSolved and learnings scale with evidence—do not invent cross-repo breadth; performanceReviewNotes at least 1; nextChapter 2 items when multiple repositories had work, otherwise 1 is enough for a single-repo stretch. Never more than 3 items in any list field — extra detail belongs in storyReflection or storyMeaning, not list spam.
+Banned phrases anywhere: growth and progress, journey of growth, as I reflect, final stretch, steady execution, dominant thread, code fragments, diverse contributors, during this period, commits across, this period saw, the period saw, significant activity, significant work, notable changes, efforts were focused, efforts were made, work was focused, work was done across, across multiple projects, foundational structures.`
 
 type OllamaJournalGenerator struct {
 	httpClient *http.Client
@@ -86,6 +88,17 @@ func countCommitsInEvidence(evidence []repoEvidence) int {
 		n += len(e.CommitMessages)
 	}
 	return n
+}
+
+func buildStoryQualityHints(prepared preparedInput, knownRepos []string, stage2 crossRepoSynthesis) StoryQualityHints {
+	return StoryQualityHints{
+		PeriodSummary:   stage2.PeriodSummary,
+		Themes:          stage2.DominantThemes,
+		RepoCount:       len(knownRepos),
+		SelectedCommits: prepared.ActivitySummary.Commits,
+		PRCount:         prepared.ActivitySummary.PRs,
+		IssueCount:      prepared.ActivitySummary.Issues,
+	}
 }
 
 func (g OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
@@ -182,6 +195,7 @@ type finalStoryDraft struct {
 	NarrativeSummary       string            `json:"narrativeSummary"`
 	Summary                string            `json:"summary,omitempty"`
 	StoryHook              string            `json:"storyHook"`
+	StoryExecution         string            `json:"storyExecution"`
 	StoryReflection        string            `json:"storyReflection"`
 	StoryMeaning           string            `json:"storyMeaning"`
 	Opening                string            `json:"opening"`
@@ -777,14 +791,14 @@ func (g OllamaJournalGenerator) tryRepairStoryHookOnly(
 		diag.RetryCount++
 		draft.StoryHook = strings.TrimSpace(fixed)
 		clampFinalStoryDraft(draft)
-		finalNarrativeSanitize(draft, stage2, prepared)
+		finalNarrativeSanitize(draft, stage2, prepared, knownRepos, hints)
 		reasons = validateStoryQuality(*draft, activityTotal, knownRepos, hints)
 	}
 	if len(reasons) > 0 && reasonsAreOnlyStoryHookReasons(reasons) {
 		if det := DeterministicStoryHookFromSeed(hookSeed); det != "" {
 			draft.StoryHook = det
 			clampFinalStoryDraft(draft)
-			finalNarrativeSanitize(draft, stage2, prepared)
+			finalNarrativeSanitize(draft, stage2, prepared, knownRepos, hints)
 			reasons = validateStoryQuality(*draft, activityTotal, knownRepos, hints)
 		}
 	}
@@ -851,6 +865,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	openingSeed := BuildStage3OpeningSeed(stage2, prepared)
 	hookSeed := BuildStoryHookSeed(prepared, stage2)
 	hookBlock := FormatStoryHookPromptBlock(hookSeed)
+	evidenceBlock := FormatStage3EvidenceConstraints(knownRepos, prepared, stage2)
 	header := fmt.Sprintf(
 		"Date %s–%s\ntitleSeed: %s\nopeningSignals: %s\n",
 		tr.From.Format("2006-01-02"),
@@ -860,6 +875,9 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	)
 	if hookBlock != "" {
 		header += hookBlock + "\n"
+	}
+	if strings.TrimSpace(evidenceBlock) != "" {
+		header += evidenceBlock + "\n"
 	}
 	header += "context:\n"
 
@@ -936,7 +954,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	if stage3SchemaNormalized {
 		diag.SchemaRecovery = "schema_normalization_needed"
 	}
-	hints := StoryQualityHints{PeriodSummary: stage2.PeriodSummary, Themes: stage2.DominantThemes}
+	hints := buildStoryQualityHints(prepared, knownRepos, stage2)
 	parsed, _, err := parseFinalStory(raw, debug)
 	if err != nil {
 		return finalStoryDraft{}, diag, "", nil, err
@@ -945,8 +963,10 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	if !storyBeatsComplete(&parsed) {
 		parsed.Opening = patchOpeningIfThin(parsed.Opening, stage2, prepared, activityTotal)
 	}
+	patchThinProblemsSolvedFromCommits(&parsed, prepared, activityTotal, hints, len(knownRepos))
+	RepairStoryBeatLongSentences(&parsed)
 	clampFinalStoryDraft(&parsed)
-	finalNarrativeSanitize(&parsed, stage2, prepared)
+	finalNarrativeSanitize(&parsed, stage2, prepared, knownRepos, hints)
 	if err := g.ensureStage3Title(ctx, modelName, &parsed, titleSeed, &diag); err != nil {
 		return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
 			Code:   "quality_check_failed",
@@ -972,7 +992,8 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			fmt.Sprintf("\nstoryHookConstraint: first sentence of storyHook must include exact primary repository string %q and a theme from storyHookSeed.themes.", strings.TrimSpace(hookSeed.PrimaryRepo)) +
 			"\n\nDistilled context (JSON):\n" + string(refBytes) +
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
-			"\n\nRules: meet required counts; arrays of strings only; storyHook names real repo or work area; storyReflection and storyMeaning must not recap the prior beat; arrays capped at 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
+			"\n\n" + truncateRunes(strings.TrimSpace(FormatStage3EvidenceConstraints(knownRepos, prepared, stage2)), 520) +
+			"\n\nRules: meet required counts from evidenceConstraints; arrays of strings only; storyHook names real repo or work area; storyExecution is concrete work only; storyReflection and storyMeaning must not recap earlier beats; each beat is one paragraph (no embedded blank lines), 2–3 sentences, sentences roughly 25–35 words (avoid >45 word chains); arrays capped at 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
 		repairSystem := kathaSystemPrompt + "\nRepair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message)."
 		repairAllow := stage3TotalPromptMax - len(repairSystem) - reserve
 		if repairAllow < 1200 {
@@ -1005,8 +1026,10 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		if !storyBeatsComplete(&parsed2) {
 			parsed2.Opening = patchOpeningIfThin(parsed2.Opening, stage2, prepared, activityTotal)
 		}
+		patchThinProblemsSolvedFromCommits(&parsed2, prepared, activityTotal, hints, len(knownRepos))
+		RepairStoryBeatLongSentences(&parsed2)
 		clampFinalStoryDraft(&parsed2)
-		finalNarrativeSanitize(&parsed2, stage2, prepared)
+		finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 		if err := g.ensureStage3Title(ctx, modelName, &parsed2, titleSeed, &diag); err != nil {
 			return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
 				Code:   "quality_check_failed",
@@ -1018,16 +1041,16 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		reasons2 = g.tryRepairStoryHookOnly(ctx, modelName, &parsed2, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons2)
 		if len(reasons2) > 0 {
 			if reasonsAreOnlyNarrativeEchoReasons(reasons2) {
-				narrativeEchoFallback(&parsed2, stage2, prepared)
+				narrativeEchoFallback(&parsed2, stage2, prepared, knownRepos, hints)
 				reasons3 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints)
 				if len(reasons3) == 0 {
-					finalNarrativeSanitize(&parsed2, stage2, prepared)
+					finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 					diag.FinalResult = "success"
 					return parsed2, diag, "passed_after_retry_echo_fallback", nil, nil
 				}
 				if reasonsAreOnlyNarrativeEchoReasons(reasons3) {
 					parsed2.NarrativeSummary = ""
-					finalNarrativeSanitize(&parsed2, stage2, prepared)
+					finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 					reasons4 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints)
 					if len(reasons4) == 0 {
 						diag.FinalResult = "success"
@@ -1036,19 +1059,20 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 				}
 			}
 			msg := "quality checks still failing after retry: " + strings.Join(reasons2, "; ")
+			annotated := prependValidationFailureContext(reasons2, prepared, knownRepos)
 			diag.ErrorType = "quality_check_failed"
-			diag.RawError = msg
-			return finalStoryDraft{}, diag, "failed", reasons2, &GenerationError{
+			diag.RawError = annotated[0] + " " + msg
+			return finalStoryDraft{}, diag, "failed", annotated, &GenerationError{
 				Code:   "quality_check_failed",
 				Reason: "Output did not meet Katha's grounded-writing rules.",
 				Cause:  errors.New(msg),
 			}
 		}
-		finalNarrativeSanitize(&parsed2, stage2, prepared)
+		finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 		diag.FinalResult = "success"
 		return parsed2, diag, "passed_after_retry", nil, nil
 	}
-	finalNarrativeSanitize(&parsed, stage2, prepared)
+	finalNarrativeSanitize(&parsed, stage2, prepared, knownRepos, hints)
 	diag.FinalResult = "success"
 	return parsed, diag, "passed", nil, nil
 }
@@ -1104,7 +1128,7 @@ func (g OllamaJournalGenerator) executeStage(ctx context.Context, modelName stri
 			diag.RetryCount++
 			var retrySuffix string
 			if structural {
-				retrySuffix = "\n\nYour previous response was valid JSON but missing required story fields or empty sections. Return one complete JSON object: title, storyHook, storyReflection, storyMeaning, and at least one non-empty entry among topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, or nextChapter. JSON only. No markdown or prose outside the object."
+				retrySuffix = "\n\nYour previous response was valid JSON but missing required story fields or empty sections. Return one complete JSON object: title, storyHook, storyExecution, storyReflection, storyMeaning, and at least one non-empty entry among topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, or nextChapter. JSON only. No markdown or prose outside the object."
 			} else {
 				retrySuffix = "\n\nYour previous response was invalid JSON. Return the same content as valid JSON only. No comments. No markdown. No explanations. No prose before or after the JSON object."
 			}
@@ -1420,6 +1444,7 @@ func toKathaFromModel(model finalStoryDraft, rangeActivity domain.RangeActivity,
 		Summary:                summaryOut,
 		NarrativeSummary:       narrativeSummaryOut,
 		StoryHook:              strings.TrimSpace(model.StoryHook),
+		StoryExecution:         strings.TrimSpace(model.StoryExecution),
 		StoryReflection:        strings.TrimSpace(model.StoryReflection),
 		StoryMeaning:           strings.TrimSpace(model.StoryMeaning),
 		Opening:                strings.TrimSpace(model.Opening),

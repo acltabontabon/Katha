@@ -49,8 +49,12 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
     () => [...workstreams, ...entry.themes, parsedTheme].filter(Boolean) as string[],
     [workstreams, entry.themes, parsedTheme],
   );
+  const openingPreview = entry.opening?.trim() ?? "";
   const hasStoryBeats = Boolean(
-    entry.storyHook?.trim() && entry.storyReflection?.trim() && entry.storyMeaning?.trim(),
+    entry.storyHook?.trim() &&
+      entry.storyReflection?.trim() &&
+      entry.storyMeaning?.trim() &&
+      openingPreview.includes("\n\n"),
   );
   const openingSource = entry.opening?.trim() || entry.narrative;
   const highlightedOpening = useMemo(
@@ -88,7 +92,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 10 }}
         transition={{ duration: 0.28 }}
-        className={`mt-6 max-w-3xl font-sans leading-[1.75] text-ink-800 ${focusMode ? "text-xl" : "text-lg sm:text-[1.125rem]"}`}
+        className={`mt-6 max-w-3xl whitespace-pre-line font-sans leading-[1.75] text-ink-800 ${focusMode ? "text-xl" : "text-lg sm:text-[1.125rem]"}`}
       >
         {highlightedOpening}
       </motion.div>

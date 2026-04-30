@@ -137,6 +137,7 @@ type KathaDTO struct {
 	Summary                string             `json:"summary"`
 	NarrativeSummary       string             `json:"narrativeSummary,omitempty"`
 	StoryHook              string             `json:"storyHook,omitempty"`
+	StoryExecution         string             `json:"storyExecution,omitempty"`
 	StoryReflection        string             `json:"storyReflection,omitempty"`
 	StoryMeaning           string             `json:"storyMeaning,omitempty"`
 	Opening                string             `json:"opening"`
@@ -910,6 +911,7 @@ func toDTO(story domain.Katha) KathaDTO {
 		Summary:                story.Summary,
 		NarrativeSummary:       story.NarrativeSummary,
 		StoryHook:              story.StoryHook,
+		StoryExecution:         story.StoryExecution,
 		StoryReflection:        story.StoryReflection,
 		StoryMeaning:           story.StoryMeaning,
 		Opening:                story.Opening,

@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -28,6 +29,183 @@ func TestCountOpeningUnits_Semicolons(t *testing.T) {
 	s := "feat: add wizard; fix: token refresh edge case; refactor: split pipeline stages"
 	if n := countOpeningUnits(s); n < 2 {
 		t.Fatalf("expected >=2 units from semicolons, got %d", n)
+	}
+}
+
+func TestStoryExecutionGrounded_acceptsVerbHeavyExecution(t *testing.T) {
+	t.Parallel()
+	exec := "Refactored the gateway path and tightened retries on flaky webhooks. Added structured logging so failures were obvious."
+	if !storyExecutionGrounded(exec, []string{"acme/api"}, StoryQualityHints{Themes: []string{"reliability"}}) {
+		t.Fatal("expected verb-heavy execution without repeating repo to pass")
+	}
+}
+
+func TestValidateStoryQuality_concreteWorkAreaNotRequiredWhenThemedIntro(t *testing.T) {
+	t.Parallel()
+	hints := StoryQualityHints{
+		Themes:        []string{"xyzzythemeplugh engineering"},
+		PeriodSummary: "This period the team threaded concerns through several surfaces without losing narrative thread.",
+	}
+	d := finalStoryDraft{
+		StoryHook:       "Most attention stayed on xyzzythemeplugh engineering and what it asked of the surfaces we touched.",
+		StoryExecution:  "Small diffs stacked quietly while guardrails moved ahead of speculative features.",
+		StoryReflection: "What surfaced was how fragile confidence feels when signals disagree with instinct.",
+		StoryMeaning:    "Next we anchor reviews on the slow signals that predicted pain before launch.",
+		KeyMoments: []string{
+			"long moment one about reliability tuning",
+			"long moment two about telemetry",
+			"long moment three about rollout",
+		},
+		ProblemsSolved: []string{"problem one with enough words here", "problem two with enough words here"},
+		Learnings: []string{
+			"learning one with enough detail here",
+			"learning two with enough detail here",
+		},
+		FrictionPoints:         []string{"friction one with enough detail"},
+		PerformanceReviewNotes: []string{"note one with enough words here"},
+		TopProjects: []finalTopProject{
+			{Repo: "acme/a", Summary: "s", WhyItMatters: "m"},
+			{Repo: "acme/b", Summary: "s2", WhyItMatters: "m2"},
+		},
+		NextChapter: []string{"next one with enough words here", "next two with enough words here"},
+	}
+	composeStoryBeatsIntoOpeningField(&d)
+	reasons := validateStoryQuality(d, 10, []string{"acme/a", "acme/b"}, hints)
+	for _, r := range reasons {
+		if strings.Contains(r, "concrete work area") {
+			t.Fatalf("unexpected reason: %s among %#v", r, reasons)
+		}
+	}
+}
+
+func TestScrubBannedPhrasesFromString_acrossMultipleProjects(t *testing.T) {
+	t.Parallel()
+	in := "Work landed ACROSS MULTIPLE PROJECTS with care."
+	got := scrubBannedPhrasesFromString(in, 2)
+	if strings.Contains(strings.ToLower(got), "across multiple projects") {
+		t.Fatalf("expected phrase removed, got %q", got)
+	}
+	if !strings.Contains(strings.ToLower(got), "active repositories") {
+		t.Fatalf("expected multi-repo replacement, got %q", got)
+	}
+}
+
+func TestScrubBannedPhrasesFromString_singleRepo(t *testing.T) {
+	t.Parallel()
+	in := "Work landed across multiple projects with care."
+	got := scrubBannedPhrasesFromString(in, 1)
+	if strings.Contains(strings.ToLower(got), "across multiple projects") {
+		t.Fatalf("expected phrase removed, got %q", got)
+	}
+	if !strings.Contains(strings.ToLower(got), "dominant repository") {
+		t.Fatalf("expected single-repo replacement, got %q", got)
+	}
+}
+
+func TestMinTopProjectsRequired_singleRepoHighActivity(t *testing.T) {
+	t.Parallel()
+	if n := MinTopProjectsRequired(30, 1); n != 1 {
+		t.Fatalf("expected 1, got %d", n)
+	}
+	if n := MinTopProjectsRequired(30, 2); n != 2 {
+		t.Fatalf("expected 2, got %d", n)
+	}
+	if n := MinTopProjectsRequired(30, 5); n != 2 {
+		t.Fatalf("expected 2, got %d", n)
+	}
+}
+
+func TestRepairTextLongSentences_splitsCommaHeavyBeat(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	for i := 0; i < 40; i++ {
+		if i > 0 {
+			b.WriteString(" ")
+		}
+		fmt.Fprintf(&b, "w%d", i)
+	}
+	s := b.String() + ", and then a shorter tail that rounds out the thought with clarity here."
+	out := repairTextLongSentences(s)
+	worst := 0
+	for _, sent := range splitSentencesForDedupe(out) {
+		if n := len(strings.Fields(sent)); n > worst {
+			worst = n
+		}
+	}
+	if worst > 46 {
+		t.Fatalf("expected repair to cap extreme sentence length, worst=%d out=%q", worst, out)
+	}
+}
+
+func TestStoryReflectionHasInsight_moderateModelPhrasings(t *testing.T) {
+	t.Parallel()
+	samples := []string{
+		"The surprising pattern was how often reliability work looked like a scope negotiation in disguise.",
+		"Stepping back, the real tension lived between speed and the kind of correctness you only notice when it breaks.",
+		"Underneath the diffs, tradeoffs kept surfacing about what we were willing to defer.",
+	}
+	for _, s := range samples {
+		if !storyReflectionHasInsight(s) {
+			t.Fatalf("expected insight ok for %q", s)
+		}
+	}
+}
+
+func TestStoryMeaningHasTakeaway_commonModelPhrasings(t *testing.T) {
+	t.Parallel()
+	samples := []string{
+		"The lesson from this stretch is to invest in observability before new features. That intent will anchor the next sprint.",
+		"From here the plan is to keep tightening feedback loops rather than expanding surface area.",
+	}
+	for _, s := range samples {
+		if !storyMeaningHasTakeaway(s) {
+			t.Fatalf("expected takeaway ok for %q", s)
+		}
+	}
+}
+
+func TestValidateStoryNarrativePacing_pass(t *testing.T) {
+	t.Parallel()
+	d := finalStoryDraft{
+		Title:           "T",
+		StoryHook:       "acme/api carried most commits this period. Reliability themes kept showing up in diffs.",
+		StoryExecution:  "feat: structured logging reduced noisy payment alerts. fix: auth refresh edge case in gateway.",
+		StoryReflection: "What became clear was how often failures read as trust problems not missing checks. That changed triage order.",
+		StoryMeaning:    "We keep pushing observability as a product surface. That is the forward thread.",
+		KeyMoments: []string{
+			"shipped structured logging around payment webhooks with clearer error trails",
+			"tightened rollout toggles so migrations stayed reversible",
+		},
+		ProblemsSolved:         []string{"solved latency with caching in the gateway", "fixed auth edge case in refresh rotation"},
+		FrictionPoints:         []string{"retries in CI when docker lost context"},
+		Learnings:              []string{"kept integration tests near adapter boundary", "used test doubles for stable providers"},
+		PerformanceReviewNotes: []string{"delivered scoped features with traceable commits"},
+		TopProjects: []finalTopProject{
+			{Repo: "acme/api", Summary: "s", WhyItMatters: "m"},
+		},
+		NextChapter: []string{"plan observability follow-ups", "tighten rollout checks on edge tenants"},
+	}
+	composeStoryBeatsIntoOpeningField(&d)
+	if reasons := validateStoryNarrativePacing(d); len(reasons) != 0 {
+		t.Fatalf("expected pass, got %#v", reasons)
+	}
+	hints := StoryQualityHints{Themes: []string{"reliability"}}
+	if reasons := validateStoryQuality(d, 5, []string{"acme/api"}, hints); len(reasons) != 0 {
+		t.Fatalf("expected full validate pass, got %#v", reasons)
+	}
+}
+
+func TestValidateStoryNarrativePacing_tooManySentences(t *testing.T) {
+	t.Parallel()
+	d := finalStoryDraft{
+		StoryHook:       "One sentence here. Two follows with enough length. Three keeps the beat moving forward.",
+		StoryExecution:  "First execution line is long enough here. Second line adds more concrete moves. Third line still fits pacing rules.",
+		StoryReflection: "Alpha insight is long enough for the gate here. Beta adds a second layer of tension. Gamma should fail the cap now. Delta is one too many.",
+		StoryMeaning:    "Forward one is long enough to pass the gate here. Forward two names direction without recap.",
+	}
+	composeStoryBeatsIntoOpeningField(&d)
+	if reasons := validateStoryNarrativePacing(d); len(reasons) == 0 {
+		t.Fatal("expected failure for paragraph with four sentences")
 	}
 }
 

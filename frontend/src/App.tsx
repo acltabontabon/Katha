@@ -87,6 +87,8 @@ function toEntry(input: unknown): KathaEntry {
     narrativeSummary:
       typeof source.narrativeSummary === "string" ? source.narrativeSummary : undefined,
     storyHook: typeof source.storyHook === "string" ? source.storyHook : undefined,
+    storyExecution:
+      typeof source.storyExecution === "string" ? source.storyExecution : undefined,
     storyReflection:
       typeof source.storyReflection === "string" ? source.storyReflection : undefined,
     storyMeaning: typeof source.storyMeaning === "string" ? source.storyMeaning : undefined,
@@ -751,7 +753,7 @@ function App() {
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
               <div
-                className={`grid items-start gap-x-8 gap-y-8 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_250px]"}`}
+                className={`grid items-start gap-x-10 gap-y-8 xl:gap-x-12 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_min(200px,18vw)]"}`}
               >
                 <div
                   className={`min-w-0 self-start ${focusMode ? "mx-auto w-full max-w-4xl" : "mx-auto w-full max-w-4xl"}`}
@@ -828,9 +830,9 @@ function App() {
                 </div>
 
                 <aside
-                  className={`min-w-0 self-start ${focusMode ? "hidden" : "hidden xl:block"}`}
+                  className={`min-w-0 self-start pt-1 ${focusMode ? "hidden" : "hidden xl:block"}`}
                 >
-                  <div className="rounded-2xl border border-parchment-200/50 bg-parchment-50/70 p-3 shadow-[0_1px_0_rgba(31,26,20,.03),0_4px_16px_-8px_rgba(31,26,20,.08)] xl:sticky xl:top-8">
+                  <div className="xl:sticky xl:top-8">
                     <PastChapters
                       entries={entries}
                       active={active}

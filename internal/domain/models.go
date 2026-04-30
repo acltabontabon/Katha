@@ -88,6 +88,7 @@ type Katha struct {
 	Summary                string         `json:"summary"`
 	NarrativeSummary       string         `json:"narrativeSummary,omitempty"`
 	StoryHook              string         `json:"storyHook,omitempty"`
+	StoryExecution         string         `json:"storyExecution,omitempty"`
 	StoryReflection        string         `json:"storyReflection,omitempty"`
 	StoryMeaning           string         `json:"storyMeaning,omitempty"`
 	Opening                string         `json:"opening"`

@@ -1,7 +1,12 @@
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { format, isValid, parseISO } from "date-fns";
+import { useMemo } from "react";
 import type { KathaEntry } from "../types";
-import { themeFromTitle } from "../lib/chapterUtils";
+
+const MAX_VISIBLE = 5;
+
+/** Dot top within the timeline column; h-2 (8px) → vertical center at 12px (`top-3`). */
+const DOT_TOP = "top-2";
 
 type Props = {
   entries: KathaEntry[];
@@ -18,60 +23,131 @@ function rangeLabel(entry: KathaEntry): string {
   return `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`;
 }
 
+/** Newest-first slice; if active is outside the top slice, keep it plus the newest others (still max MAX_VISIBLE). */
+function visibleChapterEntries(entries: KathaEntry[], active: KathaEntry | null): KathaEntry[] {
+  const head = entries.slice(0, MAX_VISIBLE);
+  if (!active || head.some((e) => e.id === active.id)) {
+    return head;
+  }
+  const others = entries.filter((e) => e.id !== active.id).slice(0, MAX_VISIBLE - 1);
+  const merged = [active, ...others];
+  return merged.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
+function inactiveTitleClass(rank: number, total: number): string {
+  const t = Math.max(total - 1, 1);
+  const fade = rank / t;
+  if (fade <= 0.25) return "text-ink-700";
+  if (fade <= 0.55) return "text-ink-500";
+  return "text-ink-400/90";
+}
+
+const listVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.05, delayChildren: 0.04 },
+  },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, x: 4 },
+  visible: {
+    opacity: 1,
+    x: 0,
+    transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+  },
+};
+
 export function PastChapters({
   entries,
   active,
   onSelect,
   embedded = false,
 }: Props) {
-  const compact = entries.length <= 1;
+  const reduceMotion = useReducedMotion();
+  const visibleEntries = useMemo(
+    () => visibleChapterEntries(entries, active),
+    [entries, active],
+  );
+  const compact = visibleEntries.length <= 1;
+  const n = visibleEntries.length;
+
   return (
-    <nav aria-label="Past chapters" className={compact ? "space-y-2" : "space-y-3"}>
+    <nav aria-label="Your recent chapters" className={compact ? "space-y-3" : "space-y-4"}>
       {!embedded && (
-        <>
-          <h2 className="font-serif text-lg font-semibold text-ink-900">
-            Past chapters
-          </h2>
-          <p className="text-xs leading-relaxed text-ink-500">
-            Quiet reading history of previous chapters.
+        <header className="space-y-1">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">
+            Earlier in your story
           </p>
-        </>
+          <h2 className="font-serif text-base font-medium text-ink-800">Your recent chapters</h2>
+        </header>
       )}
-      <ul className={compact ? "space-y-1.5" : "space-y-2"}>
-        {entries.map((entry, index) => {
+      <motion.ul
+        className="flex flex-col"
+        initial={reduceMotion ? false : "hidden"}
+        animate={reduceMotion ? undefined : "visible"}
+        variants={reduceMotion ? undefined : listVariants}
+      >
+        {visibleEntries.map((entry, index) => {
           const selected = active?.id === entry.id;
-          const chip = themeFromTitle(entry.title);
+          const rank = index;
+          const titleMuted = inactiveTitleClass(rank, visibleEntries.length);
+          const isFirst = index === 0;
+          const isLast = index === n - 1;
+
           return (
-            <li key={entry.id}>
-              <motion.button
-                type="button"
-                initial={{ opacity: 0, x: 6 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.04 }}
-                whileHover={{ x: 2 }}
-                onClick={() => onSelect(entry)}
-                className={`w-full rounded-2xl border px-3.5 text-left transition-shadow ${compact ? "py-2.5" : "py-3"} ${
-                  selected
-                    ? "border-accent-200/80 bg-parchment-200/50 shadow-paper ring-2 ring-accent-200/40"
-                    : "border-parchment-200/80 bg-parchment-50/80 hover:border-parchment-300 hover:bg-parchment-100/80 hover:shadow-sm"
-                }`}
+            <motion.li
+              key={entry.id}
+              variants={reduceMotion ? undefined : itemVariants}
+              className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 py-3"
+            >
+              <div
+                className="relative min-h-[2.5rem] w-full max-w-[32px] justify-self-center self-stretch"
+                aria-hidden
               >
-                <p className="font-serif text-sm font-semibold leading-snug text-ink-900 line-clamp-2">
+                {/* Rail: bridges previous row pb + this row pt (py-3 each) into dot center */}
+                {!isFirst ? (
+                  <span className="absolute -top-6 left-1/2 z-0 h-9 w-px -translate-x-1/2 bg-parchment-200/55" />
+                ) : null}
+                {/* Rail: from dot center through this row pb + next row pt */}
+                {!isLast ? (
+                  <span className="absolute left-1/2 top-3 -bottom-6 z-0 w-px -translate-x-1/2 bg-parchment-200/55" />
+                ) : null}
+                <span
+                  className={`absolute left-1/2 z-[1] box-border h-2 w-2 -translate-x-1/2 rounded-full ${DOT_TOP} ${
+                    selected ? "bg-accent-500" : "bg-parchment-200/90"
+                  }`}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelect(entry)}
+                className="group min-w-0 cursor-pointer rounded-md py-0 text-left focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600/35"
+              >
+                <p
+                  className={`font-serif text-sm font-medium leading-snug transition-colors duration-200 line-clamp-2 ${
+                    selected
+                      ? "text-accent-600"
+                      : `${titleMuted} group-hover:text-ink-700 group-hover:underline group-hover:decoration-parchment-300 group-hover:underline-offset-2`
+                  }`}
+                >
                   {entry.title}
                 </p>
-                <p className="mt-1 font-sans text-xs text-ink-500">
+                <p
+                  className={`mt-1 font-sans text-[11px] leading-relaxed transition-colors duration-200 ${
+                    selected ? "text-ink-500" : "text-ink-400/85 group-hover:text-ink-500"
+                  }`}
+                >
                   {rangeLabel(entry)}
                 </p>
-                {chip && (
-                  <span className="mt-2 inline-block rounded-full bg-accent-200/30 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-600">
-                    {chip}
-                  </span>
-                )}
-              </motion.button>
-            </li>
+              </button>
+            </motion.li>
           );
         })}
-      </ul>
+      </motion.ul>
     </nav>
   );
 }
