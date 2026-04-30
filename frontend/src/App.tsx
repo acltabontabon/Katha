@@ -261,6 +261,16 @@ function App() {
   const [githubVerification, setGitHubVerification] =
     useState<GitHubVerificationResult | null>(null);
   const [githubVerifying, setGitHubVerifying] = useState(false);
+  const [isXlViewport, setIsXlViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const sync = () => setIsXlViewport(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
   useEffect(() => {
     if (!loading) {
       return;
@@ -554,41 +564,8 @@ function App() {
     setShowSetupScreen(false);
   }, []);
 
-  return (
-    <AppShell>
-      {!showSetupScreen && !setupGateLoading && (
-        <>
-          <div className="mx-auto w-full max-w-4xl">
-            <KathaHeader
-              onOpenPastChapters={() => setPastDrawerOpen(true)}
-              onOpenSetup={() => setShowSetupScreen(true)}
-              hidePastChaptersButton={focusMode}
-            />
-            <Toolbar
-              preset={preset}
-              onPresetChange={(v) => void applyPreset(v)}
-              showTopPrimaryGenerate={Boolean(active)}
-              customFrom={customFrom}
-              customTo={customTo}
-              onCustomFromChange={setCustomFrom}
-              onCustomToChange={setCustomTo}
-              loading={loading}
-              onGenerate={write}
-              onRegenerate={write}
-              onCopy={copyKatha}
-              onExportMarkdown={exportMarkdown}
-              onToggleRaw={() => setRawOpen((o) => !o)}
-              rawOpen={rawOpen}
-              hasActiveChapter={!!active}
-              focusMode={focusMode}
-              onToggleFocusMode={() => setFocusMode((v) => !v)}
-              onOpenSetup={() => setShowSetupScreen(true)}
-              localAIReady={Boolean(setupStatus?.localAIReady)}
-            />
-          </div>
-        </>
-      )}
-
+  const storyAlerts = (
+    <>
       {error && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
@@ -606,7 +583,7 @@ function App() {
           className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
           <p className="font-semibold">{emptyActivityMessage}</p>
-          <p className="mt-1">
+          <p className="mt-2">
             Try a wider range, check token repository access, and confirm selected
             repositories have recent commits, pull requests, or issues.
           </p>
@@ -617,7 +594,7 @@ function App() {
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           role="alert"
-          className="mb-4 rounded-xl border border-rose-200/70 bg-rose-50/60 px-4 py-3 text-sm text-rose-900"
+          className="mb-6 rounded-xl border border-rose-200/70 bg-rose-50/60 px-4 py-3 text-sm text-rose-900"
         >
           <p className="text-sm font-semibold leading-snug">{generationFailure.title}</p>
           <p className="mt-1 text-xs leading-relaxed text-rose-900/90">
@@ -712,7 +689,11 @@ function App() {
           ) : null}
         </motion.div>
       )}
+    </>
+  );
 
+  return (
+    <AppShell>
       {setupGateLoading ? (
         <motion.div
           initial={{ opacity: 0, y: 6 }}
@@ -769,8 +750,10 @@ function App() {
                 className={`grid items-start gap-x-8 gap-y-8 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_250px]"}`}
               >
                 <div
-                  className={`min-w-0 self-start ${focusMode ? "mx-auto max-w-4xl w-full" : "mx-auto w-full max-w-4xl"}`}
+                  className={`min-w-0 self-start ${focusMode ? "mx-auto w-full max-w-4xl" : "mx-auto w-full max-w-4xl"}`}
                 >
+                  <KathaHeader />
+                  {storyAlerts}
                   {loading && active ? (
                     <GenerationLoadingCard
                       progress={genProgress ?? INITIAL_GENERATION_PROGRESS}
@@ -816,6 +799,28 @@ function App() {
                       </AnimatePresence>
                     </ChapterRenderBoundary>
                   ) : null}
+                  <Toolbar
+                    preset={preset}
+                    onPresetChange={(v) => void applyPreset(v)}
+                    showTopPrimaryGenerate={Boolean(active)}
+                    customFrom={customFrom}
+                    customTo={customTo}
+                    onCustomFromChange={setCustomFrom}
+                    onCustomToChange={setCustomTo}
+                    loading={loading}
+                    onGenerate={write}
+                    onRegenerate={write}
+                    onCopy={copyKatha}
+                    onExportMarkdown={exportMarkdown}
+                    onToggleRaw={() => setRawOpen((o) => !o)}
+                    rawOpen={rawOpen}
+                    hasActiveChapter={!!active}
+                    focusMode={focusMode}
+                    onToggleFocusMode={() => setFocusMode((v) => !v)}
+                    onOpenSetup={() => setShowSetupScreen(true)}
+                    onOpenPastChapters={() => setPastDrawerOpen(true)}
+                    showPastChaptersInMenu={!focusMode && !isXlViewport}
+                  />
                 </div>
 
                 <aside

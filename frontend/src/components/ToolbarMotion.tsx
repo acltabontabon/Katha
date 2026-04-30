@@ -232,7 +232,7 @@ export function Toolbar(props: Props) {
                   }}
                 >
                   <Settings className="h-4 w-4 shrink-0" />
-                  Settings &amp; setup
+                  Settings & setup
                 </button>
               </div>
             ) : null}

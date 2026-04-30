@@ -43,24 +43,25 @@ const (
 	filterVersion        = "v3"
 )
 
-const kathaSystemPrompt = `You are Katha, a local engineering journal writer.
-Katha means: your work, told as a story.
-You transform GitHub activity into a grounded engineering journal.
+const kathaSystemPrompt = `You are Katha, a personal engineering journal writer.
+Katha means: your work, told as a story — reflective and human, never a dashboard recap.
+You transform GitHub activity into a grounded journal entry readers want to finish.
 Use only the provided evidence.
 Do not invent impact.
-Do not use corporate filler.
+Do not use corporate filler or report-style tally language (no "during this period", no "X commits across Y repos").
+Prefer intent, direction, and impact in plain language.
 Return valid JSON only.`
 
 // stage3SchemaCompact keeps Stage 3 user prompts small for qwen2.5:7b reliability.
 const stage3SchemaCompact = `Return JSON only. No markdown, comments, or prose outside JSON. No newlines inside strings.
 Shape: {"title":"string","subtitle":"string (optional)","narrativeSummary":"string (required)","opening":"string","topProjects":["owner/repo — summary"],"keyMoments":["string"],"problemsSolved":["string"],"frictionPoints":["string"],"learnings":["string"],"performanceReviewNotes":["string"],"nextChapter":["string"],"themes":["string"]}
-Required: title, narrativeSummary, opening, topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, nextChapter, themes (arrays may be empty). narrativeSummary is the canonical period summary; subtitle is optional.
+Required: title, narrativeSummary, opening, topProjects, keyMoments, problemsSolved, frictionPoints, learnings, performanceReviewNotes, nextChapter, themes (arrays may be empty). narrativeSummary is the flowing overview with short bridges between ideas; subtitle is optional.
 Title: theme-based on titleSeed and context; include a concrete work theme or project area; never use the date range as the title.
 Avoid: Engineering Journal, Katha Journal, Growth and Progress, Weekly Summary, April Journal, Monthly Recap, A Chapter of Growth.
 Good style: "From Mock Data to GitHub-Backed Stories", "Refining Katha’s Local Writer", "Improving Local AI Generation Reliability".
-Opening: 2+ sentences; ground in repo/themes from context; commit-driven is fine to mention.
-If activityCounts.total>=8: topProjects 2–3 strings each starting with a repo from topRepositories; keyMoments>=3; problemsSolved>=2; learnings>=2; performanceReviewNotes>=2; nextChapter>=2 (full sentences).
-Banned phrases anywhere: growth and progress, journey of growth, as I reflect, final stretch, steady execution, dominant thread, code fragments, diverse contributors.`
+Opening: if activityCounts.total>=8 use 3+ sentences naming at least one real repo or theme and describing what kind of stretch this was; otherwise 2+ sentences; sound like a journal, not a status report.
+If activityCounts.total>=8: topProjects 2–3 strings each starting with a repo from topRepositories; keyMoments 2–3 full sentences; problemsSolved 2–3; learnings 2–3; performanceReviewNotes at least 1; nextChapter 2–3 (full sentences). Never more than 3 items in any list field — put overflow detail into narrativeSummary.
+Banned phrases anywhere: growth and progress, journey of growth, as I reflect, final stretch, steady execution, dominant thread, code fragments, diverse contributors, during this period, commits across.`
 
 type OllamaJournalGenerator struct {
 	httpClient *http.Client
@@ -580,38 +581,38 @@ func clampFinalStoryDraft(d *finalStoryDraft) {
 			d.TopProjects[i].EvidenceCommits = d.TopProjects[i].EvidenceCommits[:4]
 		}
 	}
-	if len(d.KeyMoments) > 5 {
-		d.KeyMoments = d.KeyMoments[:5]
+	if len(d.KeyMoments) > 3 {
+		d.KeyMoments = d.KeyMoments[:3]
 	}
-	if len(d.KeyMomentsEvidence) > 5 {
-		d.KeyMomentsEvidence = d.KeyMomentsEvidence[:5]
+	if len(d.KeyMomentsEvidence) > 3 {
+		d.KeyMomentsEvidence = d.KeyMomentsEvidence[:3]
 	}
-	if len(d.ProblemsSolved) > 5 {
-		d.ProblemsSolved = d.ProblemsSolved[:5]
+	if len(d.ProblemsSolved) > 3 {
+		d.ProblemsSolved = d.ProblemsSolved[:3]
 	}
-	if len(d.ProblemsSolvedEvidence) > 5 {
-		d.ProblemsSolvedEvidence = d.ProblemsSolvedEvidence[:5]
+	if len(d.ProblemsSolvedEvidence) > 3 {
+		d.ProblemsSolvedEvidence = d.ProblemsSolvedEvidence[:3]
 	}
-	if len(d.FrictionPoints) > 5 {
-		d.FrictionPoints = d.FrictionPoints[:5]
+	if len(d.FrictionPoints) > 3 {
+		d.FrictionPoints = d.FrictionPoints[:3]
 	}
-	if len(d.FrictionEvidence) > 5 {
-		d.FrictionEvidence = d.FrictionEvidence[:5]
+	if len(d.FrictionEvidence) > 3 {
+		d.FrictionEvidence = d.FrictionEvidence[:3]
 	}
-	if len(d.Learnings) > 5 {
-		d.Learnings = d.Learnings[:5]
+	if len(d.Learnings) > 3 {
+		d.Learnings = d.Learnings[:3]
 	}
-	if len(d.LearningsEvidence) > 5 {
-		d.LearningsEvidence = d.LearningsEvidence[:5]
+	if len(d.LearningsEvidence) > 3 {
+		d.LearningsEvidence = d.LearningsEvidence[:3]
 	}
-	if len(d.PerformanceReviewNotes) > 5 {
-		d.PerformanceReviewNotes = d.PerformanceReviewNotes[:5]
+	if len(d.PerformanceReviewNotes) > 3 {
+		d.PerformanceReviewNotes = d.PerformanceReviewNotes[:3]
 	}
-	if len(d.PerformanceEvidence) > 5 {
-		d.PerformanceEvidence = d.PerformanceEvidence[:5]
+	if len(d.PerformanceEvidence) > 3 {
+		d.PerformanceEvidence = d.PerformanceEvidence[:3]
 	}
-	if len(d.NextChapter) > 5 {
-		d.NextChapter = d.NextChapter[:5]
+	if len(d.NextChapter) > 3 {
+		d.NextChapter = d.NextChapter[:3]
 	}
 }
 
@@ -808,7 +809,8 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	if err != nil {
 		return finalStoryDraft{}, diag, "", nil, err
 	}
-	parsed.Opening = patchOpeningIfThin(parsed.Opening, stage2, prepared)
+	activityTotal := prepared.ActivitySummary.Total
+	parsed.Opening = patchOpeningIfThin(parsed.Opening, stage2, prepared, activityTotal)
 	clampFinalStoryDraft(&parsed)
 	if err := g.ensureStage3Title(ctx, modelName, &parsed, titleSeed, &diag); err != nil {
 		return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
@@ -817,7 +819,6 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			Cause:  err,
 		}
 	}
-	activityTotal := prepared.ActivitySummary.Total
 	reasons := validateStoryQuality(parsed, activityTotal, knownRepos, hints)
 	if len(reasons) > 0 {
 		refBytes, _, _, _, _ := compactStage3PayloadForBudget(prepared, stage1, stage2, min(2400, userBudget-1200))
@@ -833,7 +834,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			"\n\nOpening seed:\n" + openingSeed +
 			"\n\nDistilled context (JSON):\n" + string(refBytes) +
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
-			"\n\nRules: meet required counts; arrays of strings only; opening at least 2 sentences grounded in the distilled JSON; no trailing commas; no text after the closing brace."
+			"\n\nRules: meet required counts; arrays of strings only; opening length per schema (3+ sentences when activity is heavy); arrays capped at 3 items — overflow belongs in narrativeSummary; no trailing commas; no text after the closing brace."
 		repairSystem := kathaSystemPrompt + "\nRepair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message)."
 		repairAllow := stage3TotalPromptMax - len(repairSystem) - reserve
 		if repairAllow < 1200 {
@@ -863,7 +864,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		if normRepair {
 			diag.SchemaRecovery = "schema_normalization_needed"
 		}
-		parsed2.Opening = patchOpeningIfThin(parsed2.Opening, stage2, prepared)
+		parsed2.Opening = patchOpeningIfThin(parsed2.Opening, stage2, prepared, activityTotal)
 		clampFinalStoryDraft(&parsed2)
 		if err := g.ensureStage3Title(ctx, modelName, &parsed2, titleSeed, &diag); err != nil {
 			return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{

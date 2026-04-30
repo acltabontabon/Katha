@@ -319,7 +319,7 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 		Stage:    "fetching_github",
 		Label:    generationProgressLabel("fetching_github"),
 		Progress: 4,
-		Detail:   "Requesting activity from GitHub",
+		Detail:   "Connecting to GitHub for this date range",
 	})
 	provider := a.activeProvider()
 	raw, err := provider.Fetch(a.ctx, tr, domain.FetchOptions{})
@@ -366,7 +366,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Stage:    "curating_evidence",
 		Label:    generationProgressLabel("curating_evidence"),
 		Progress: 18,
-		Detail:   "Normalizing activity",
+		Detail:   "Organizing commits and changes into a clear timeline",
 	})
 	normalized, err := a.normalizer.Normalize(a.ctx, raw)
 	if err != nil {
@@ -377,7 +377,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Stage:    "curating_evidence",
 		Label:    generationProgressLabel("curating_evidence"),
 		Progress: 22,
-		Detail:   "Building your activity timeline",
+		Detail:   "Building a timeline you can trust",
 	})
 	rangeActivity, weekly, err := a.aggregator.Aggregate(a.ctx, tr, normalized)
 	if err != nil {
@@ -388,7 +388,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Stage:    "curating_evidence",
 		Label:    generationProgressLabel("curating_evidence"),
 		Progress: 24,
-		Detail:   "Ready for storytelling",
+		Detail:   "Ready for the writer",
 	})
 
 	req := domain.GenerationRequest{
@@ -446,7 +446,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Stage:    "saving",
 		Label:    generationProgressLabel("saving"),
 		Progress: 92,
-		Detail:   "Writing to your journal",
+		Detail:   "Saving your chapter",
 	})
 	if err := a.journalStore.Save(a.ctx, katha); err != nil {
 		a.unloadOllamaJournalModel(modelName)
@@ -700,17 +700,17 @@ const generationProgressEvent = "katha:generation-progress"
 func generationProgressLabel(stage string) string {
 	switch stage {
 	case "fetching_github":
-		return "Reading your GitHub trail..."
+		return "Gathering your recent work..."
 	case "curating_evidence":
-		return "Choosing the strongest evidence..."
+		return "Choosing what belongs in the story..."
 	case "repo_summary":
 		return "Understanding each project..."
 	case "synthesis":
-		return "Finding the shape of the story..."
+		return "Finding the thread of the narrative..."
 	case "final_story":
-		return "Writing your Katha..."
+		return "Writing the narrative..."
 	case "saving":
-		return "Saving this chapter..."
+		return "Placing this chapter in your journal..."
 	case "unloading":
 		return "Releasing the local model..."
 	case "complete":

@@ -7,8 +7,8 @@ export const transitionDurations = {
 };
 
 export const stagger = {
-  cards: 0.08,
-  sections: 0.1,
+  cards: 0.1,
+  sections: 0.12,
 };
 
 export const sceneTransition = {

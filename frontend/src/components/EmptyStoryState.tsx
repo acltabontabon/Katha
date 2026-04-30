@@ -51,7 +51,7 @@ export function EmptyStoryState({
           strokeWidth={2}
           aria-hidden
         />
-        {loading ? "Writing…" : "Start your first chapter"}
+        {loading ? "Writing…" : "Generate Katha"}
       </motion.button>
       <p className="mt-4 max-w-sm font-sans text-xs leading-relaxed text-ink-400">
         {loading

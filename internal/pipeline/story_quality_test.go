@@ -34,7 +34,7 @@ func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 		Title:    "Concrete work in api",
 		Subtitle: "Subtitle line.",
 		Summary:  "We shipped fixes.",
-		Opening:  "Shipped auth refresh in acme/api with pipeline hardening. Follow-up work tightened rollout toggles in acme/web so both surfaces stayed aligned.",
+		Opening:  "Shipped auth refresh in acme/api with pipeline hardening. Follow-up work tightened rollout toggles in acme/web so both surfaces stayed aligned. The week felt like threading reliability through real integration points rather than polishing in isolation.",
 		KeyMoments: []string{
 			"shipped the auth refresh path end-to-end including migration and rollout toggles",
 			"cut incident noise by adding structured logging around the flaky payment webhook",
@@ -50,7 +50,7 @@ func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 			"keeping integration tests close to the adapter boundary reduced flake",
 		},
 		PerformanceReviewNotes: []string{
-			"delivered scoped features with traceable commits across two repos",
+			"delivered scoped features with traceable commits spanning two repositories",
 			"owned reliability improvements with measurable incident reduction",
 		},
 		TopProjects: []finalTopProject{
@@ -75,7 +75,7 @@ func TestValidateStoryQuality_AsIReflectOpening(t *testing.T) {
 	d := finalStoryDraft{
 		Title:                  "T",
 		Subtitle:               "S",
-		Opening:                "As I reflect on the week, we shipped fixes. Second sentence with feat: detail.",
+		Opening:                "As I reflect on the week, we shipped fixes. Second sentence with feat: detail. Third sentence adds r/a context so gates stay satisfied.",
 		KeyMoments:             []string{"long moment one about work", "long moment two about work", "long moment three about work"},
 		ProblemsSolved:         []string{"one problem solved with detail", "two problems solved"},
 		Learnings:              []string{"learning one", "learning two"},
@@ -104,7 +104,7 @@ func TestValidateStoryQuality_PerfNotesThin(t *testing.T) {
 		},
 		ProblemsSolved:         []string{"first problem solved sentence with enough words to pass quality heuristics", "second problem solved sentence with enough words to pass quality heuristics"},
 		Learnings:              []string{"first learning sentence with enough words to pass quality heuristics here", "second learning sentence with enough words to pass quality heuristics here"},
-		PerformanceReviewNotes: []string{"only one performance note sentence with enough words to matter here"},
+		PerformanceReviewNotes: []string{},
 		TopProjects: []finalTopProject{
 			{Repo: "x/y", Summary: "s", WhyItMatters: "m"},
 			{Repo: "x/z", Summary: "s2", WhyItMatters: "m2"},
@@ -112,6 +112,6 @@ func TestValidateStoryQuality_PerfNotesThin(t *testing.T) {
 		NextChapter: []string{"next step one sentence with enough words", "next step two sentence with enough words"},
 	}
 	if reasons := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{}); len(reasons) == 0 {
-		t.Fatal("expected perf notes failure for activity >= 8")
+		t.Fatal("expected perf notes failure when notes-for-later empty for activity >= 8")
 	}
 }

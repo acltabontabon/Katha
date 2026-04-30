@@ -18,6 +18,18 @@ type Props = {
   focusMode?: boolean;
 };
 
+function dedupeLines(lines: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t || seen.has(t)) continue;
+    seen.add(t);
+    out.push(t);
+  }
+  return out;
+}
+
 export function StorySections({ entry, revealStage = 4, focusMode = false }: Props) {
   const showSections = revealStage >= 4;
   const topProjectItems = entry.topProjects.map((project) => {
@@ -26,72 +38,80 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
     if (narrative) {
       lines.push(narrative);
     }
-    if (project.activityCount > 0) {
-      lines.push(`Evidence: ${project.activityCount} commits`);
-    } else if (project.evidenceCommits?.length) {
-      lines.push(`Evidence: ${project.evidenceCommits.slice(0, 2).join(" · ")}`);
-    }
     return lines.join("\n");
   });
+
+  const highlightItems = dedupeLines(entry.keyMoments);
 
   return (
     <motion.div
       variants={cardContainerVariants}
       initial="hidden"
       animate={showSections ? "visible" : "hidden"}
-      className={`grid gap-5 ${focusMode ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}
+      className={`grid gap-6 ${focusMode ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}
     >
       <StorySectionCard
-        title="Top projects"
+        title="Where most of the work happened"
         items={topProjectItems}
         icon={FolderKanban}
         accentClass="text-indigo-600"
-        iconWrapClass="bg-indigo-100/90 ring-1 ring-indigo-200/60"
-        visibleCount={6}
+        iconWrapClass="bg-indigo-100/80 ring-1 ring-indigo-200/50"
+        visibleCount={3}
+        variant="journal"
       />
       <StorySectionCard
-        title="Key moments"
-        items={entry.keyMoments}
+        title="Highlights"
+        items={highlightItems}
         icon={Sparkles}
         accentClass="text-amber-600"
-        iconWrapClass="bg-amber-100/90 ring-1 ring-amber-200/60"
-        visibleCount={8}
+        iconWrapClass="bg-amber-100/80 ring-1 ring-amber-200/50"
+        visibleCount={3}
+        variant="journal"
       />
       <StorySectionCard
-        title="Problems solved"
+        title="What got unblocked"
         items={entry.problemsSolved}
         icon={CheckCircle2}
         accentClass="text-emerald-600"
-        iconWrapClass="bg-emerald-100/90 ring-1 ring-emerald-200/60"
+        iconWrapClass="bg-emerald-100/80 ring-1 ring-emerald-200/50"
+        visibleCount={3}
+        variant="journal"
       />
       <StorySectionCard
-        title="Friction points"
+        title="What slowed things down"
         items={entry.frictionPoints}
         icon={AlertTriangle}
         accentClass="text-rose-600"
-        iconWrapClass="bg-rose-100/90 ring-1 ring-rose-200/60"
+        iconWrapClass="bg-rose-100/80 ring-1 ring-rose-200/50"
+        visibleCount={3}
+        variant="journal"
       />
       <StorySectionCard
-        title="Learnings"
+        title="What changed how you think"
         items={entry.learnings}
         icon={Lightbulb}
         accentClass="text-sky-600"
-        iconWrapClass="bg-sky-100/90 ring-1 ring-sky-200/60"
+        iconWrapClass="bg-sky-100/80 ring-1 ring-sky-200/50"
+        visibleCount={3}
+        variant="journal"
       />
       <StorySectionCard
-        title="Performance review notes"
+        title="Notes for later"
         items={entry.performanceReviewNotes}
         icon={BadgeCheck}
         accentClass="text-violet-600"
-        iconWrapClass="bg-violet-100/90 ring-1 ring-violet-200/60"
+        iconWrapClass="bg-violet-100/80 ring-1 ring-violet-200/50"
+        visibleCount={3}
+        variant="journal"
       />
       <StorySectionCard
-        title="Next chapter"
+        title="What might come next"
         items={entry.nextChapter ?? []}
         icon={Compass}
         accentClass="text-accent-600"
-        iconWrapClass="bg-accent-200/50 ring-1 ring-accent-200/80"
-        visibleCount={8}
+        iconWrapClass="bg-accent-200/45 ring-1 ring-accent-200/70"
+        visibleCount={3}
+        variant="journal"
       />
     </motion.div>
   );

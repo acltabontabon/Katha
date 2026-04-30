@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 )
@@ -22,6 +23,13 @@ var bannedPhrases = []string{
 	" as a journey",
 	"reflect on the past",
 	"looking back on this period",
+	"during this period",
+	"during this time",
+	"over this period",
+	"in this period",
+	"commits across",
+	"pull requests across",
+	"issues across",
 }
 
 var genericTitlePatterns = []string{
@@ -51,16 +59,20 @@ type StoryQualityHints struct {
 func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos []string, hints StoryQualityHints) []string {
 	var reasons []string
 	opening := strings.TrimSpace(draft.Opening)
-	if countOpeningUnits(opening) < 2 {
-		reasons = append(reasons, "opening must be at least 2 sentences with concrete work")
+	minOpening := 2
+	if activityTotal >= 8 {
+		minOpening = 3
+	}
+	if countOpeningUnits(opening) < minOpening {
+		reasons = append(reasons, fmt.Sprintf("opening must be at least %d sentences with concrete work", minOpening))
 	}
 	if strings.HasPrefix(strings.ToLower(opening), "as i reflect") {
 		reasons = append(reasons, "opening must not start with as I reflect")
 	}
-	if countOpeningUnits(opening) >= 2 && !openingRelaxedOK(opening, knownRepos, hints) {
+	if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
 		reasons = append(reasons, "opening should mention at least one known repository or listed theme")
 	}
-	if countOpeningUnits(opening) >= 2 && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
+	if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 && !openingHasConcreteWorkArea(opening) {
 		reasons = append(reasons, "opening should mention at least one concrete work area")
 	}
 	corpus := joinDraftText(draft)
@@ -70,11 +82,27 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 			reasons = append(reasons, "contains banned phrase: "+phrase)
 		}
 	}
-	if activityTotal >= 8 && len(draft.KeyMoments) < 3 {
-		reasons = append(reasons, "need at least 3 key moments for the amount of activity")
+	if len(draft.KeyMoments) > 3 {
+		reasons = append(reasons, "keyMoments must have at most 3 entries (overflow belongs in narrativeSummary)")
 	}
-	if len(draft.PerformanceReviewNotes) < 2 && activityTotal >= 8 {
-		reasons = append(reasons, "need at least 2 performance review notes for the amount of activity")
+	if activityTotal >= 8 && len(draft.KeyMoments) < 2 {
+		reasons = append(reasons, "keyMoments must have at least 2 substantive highlights for the amount of activity")
+	}
+	listTooLong := func(field string, n int) {
+		if n > 3 {
+			reasons = append(reasons, field+" must have at most 3 entries (overflow belongs in narrativeSummary)")
+		}
+	}
+	listTooLong("problemsSolved", len(draft.ProblemsSolved))
+	listTooLong("frictionPoints", len(draft.FrictionPoints))
+	listTooLong("learnings", len(draft.Learnings))
+	listTooLong("performanceReviewNotes", len(draft.PerformanceReviewNotes))
+	listTooLong("nextChapter", len(draft.NextChapter))
+	if len(draft.TopProjects) > 3 {
+		reasons = append(reasons, "topProjects must have at most 3 entries")
+	}
+	if activityTotal >= 8 && len(draft.PerformanceReviewNotes) < 1 {
+		reasons = append(reasons, "need at least one note-for-later line for the amount of activity")
 	}
 	if sectionTooThin(draft.KeyMoments, activityTotal) {
 		reasons = append(reasons, "keyMoments are too thin or too few for the amount of activity")
@@ -298,19 +326,37 @@ func synthesisPhrasesForMatch(periodSummary string) []string {
 	return out
 }
 
-// patchOpeningIfThin appends a second sentence when the model returned only one opening unit but Stage 2 synthesis gives enough to expand safely.
-func patchOpeningIfThin(opening string, stage2 crossRepoSynthesis, prepared preparedInput) string {
-	if countOpeningUnits(opening) >= 2 {
-		return opening
+// patchOpeningIfThin appends sentences when the model returned too few opening units for quality gates.
+func patchOpeningIfThin(opening string, stage2 crossRepoSynthesis, prepared preparedInput, activityTotal int) string {
+	minUnits := 2
+	if activityTotal >= 8 {
+		minUnits = 3
 	}
 	opening = strings.TrimSpace(opening)
 	if opening == "" {
 		return opening
 	}
+	if countOpeningUnits(opening) >= minUnits {
+		return opening
+	}
+
+	appendSentence := func(base, sentence string) string {
+		sentence = strings.TrimSpace(sentence)
+		if sentence == "" {
+			return base
+		}
+		b := strings.TrimSpace(base)
+		if !strings.HasSuffix(b, ".") && !strings.HasSuffix(b, "!") && !strings.HasSuffix(b, "?") {
+			b += "."
+		}
+		return b + " " + sentence
+	}
+
 	topRepo := ""
 	if len(prepared.TopRepositories) > 0 {
 		topRepo = strings.TrimSpace(prepared.TopRepositories[0].Repo)
 	}
+
 	second := ""
 	ps := strings.TrimSpace(stage2.PeriodSummary)
 	if len(ps) >= 40 {
@@ -320,22 +366,37 @@ func patchOpeningIfThin(opening string, stage2 crossRepoSynthesis, prepared prep
 		tag := strings.TrimSpace(stage2.DominantThemes[0])
 		if len(tag) >= 3 {
 			if topRepo != "" {
-				second = "The work in this window especially threaded through " + tag + " in and around " + topRepo + "."
+				second = "The stretch especially threaded through " + tag + " around " + topRepo + "."
 			} else {
-				second = "The work in this window especially threaded through " + tag + " and related implementation changes."
+				second = "The stretch especially threaded through " + tag + " and nearby implementation work."
 			}
 		}
 	}
 	if second == "" && topRepo != "" {
-		second = "Commits across " + topRepo + " carried most of the implementation momentum visible in this period."
+		second = "Most visible momentum concentrated in " + topRepo + ", where changes stacked day to day."
 	}
-	if second == "" {
+	if second != "" {
+		opening = appendSentence(opening, second)
+	}
+	if countOpeningUnits(opening) >= minUnits {
 		return opening
 	}
-	if !strings.HasSuffix(opening, ".") && !strings.HasSuffix(opening, "!") && !strings.HasSuffix(opening, "?") {
-		opening += "."
+
+	third := ""
+	if len(stage2.DominantThemes) > 1 {
+		tag := strings.TrimSpace(stage2.DominantThemes[1])
+		if len(tag) >= 3 {
+			third = "Alongside that, " + tag + " kept appearing in reviews and small follow-on fixes."
+		}
 	}
-	return opening + " " + second
+	if third == "" && topRepo != "" {
+		third = "The thread keeps returning to " + topRepo + " as where tradeoffs became concrete."
+	}
+	if third == "" {
+		third = "Taken together, the GitHub trail reads as one coherent push rather than scattered noise."
+	}
+	opening = appendSentence(opening, third)
+	return opening
 }
 
 func firstSentenceLikeForPatch(s string) string {

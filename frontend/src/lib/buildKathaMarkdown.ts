@@ -8,6 +8,14 @@ function formatRange(fromIso: string, toIso: string): string {
   return `${format(from, "MMM d, yyyy")} – ${format(to, "MMM d, yyyy")}`;
 }
 
+function formatTopProject(project: KathaEntry["topProjects"][0]): string {
+  const narrative = project.summary || project.whatHappened || project.whyItMattered;
+  if (narrative) {
+    return `${project.repo} — ${narrative}`;
+  }
+  return project.repo;
+}
+
 export function buildKathaMarkdown(entry: KathaEntry): string {
   const lines: string[] = [];
   lines.push(`# ${entry.title}`);
@@ -23,7 +31,7 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   lines.push(entry.summary);
   lines.push("");
   if (entry.narrativeSummary?.trim()) {
-    lines.push("## Narrative summary");
+    lines.push("## Narrative");
     lines.push("");
     lines.push(entry.narrativeSummary.trim());
     lines.push("");
@@ -32,13 +40,24 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   lines.push("");
   lines.push(entry.opening?.trim() || entry.narrative);
   lines.push("");
+
+  const topProjects = entry.topProjects.map(formatTopProject).filter(Boolean);
+  if (topProjects.length) {
+    lines.push("## Where most of the work happened");
+    lines.push("");
+    for (const item of topProjects) {
+      lines.push(`- ${item}`);
+    }
+    lines.push("");
+  }
+
   const sections: [string, string[]][] = [
-    ["Key moments", entry.keyMoments],
-    ["Problems solved", entry.problemsSolved],
-    ["Friction points", entry.frictionPoints],
-    ["Learnings", entry.learnings],
-    ["Performance review notes", entry.performanceReviewNotes],
-    ["Next chapter", entry.nextChapter?.length ? entry.nextChapter : []],
+    ["Highlights", entry.keyMoments],
+    ["What got unblocked", entry.problemsSolved],
+    ["What slowed things down", entry.frictionPoints],
+    ["What changed how you think", entry.learnings],
+    ["Notes for later", entry.performanceReviewNotes],
+    ["What might come next", entry.nextChapter?.length ? entry.nextChapter : []],
   ];
   for (const [h, items] of sections) {
     if (!items.length) continue;

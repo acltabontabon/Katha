@@ -46,7 +46,7 @@ export function TimeRangeTabs({
   }, [popoverOpen]);
 
   return (
-    <div ref={wrapRef} className="relative flex flex-col gap-3">
+    <div ref={wrapRef} className="relative flex flex-col gap-4">
       <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-parchment-200/60 bg-parchment-100/50 p-0.5">
         {options.map((opt) => (
           <motion.button

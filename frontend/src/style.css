@@ -44,7 +44,7 @@
   body {
     font-family: Inter, ui-sans-serif, system-ui, sans-serif;
     color: theme("colors.ink.700");
-    line-height: 1.65;
+    line-height: 1.7;
     -webkit-font-smoothing: antialiased;
     background-color: #faf5ec;
     background-image:
