@@ -288,6 +288,7 @@ function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
+              className="mx-auto w-full pt-2"
             >
               <SetupScreen
                 status={setupStatus}

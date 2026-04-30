@@ -1,90 +1,71 @@
-import { motion, useReducedMotion } from "framer-motion";
-import { SetupStep, type SetupStepState } from "./SetupStep";
-
-export const setupStepLabels = [
-  "Checking local AI",
-  "Installing Ollama if needed",
-  "Starting Ollama",
-  "Downloading lightweight model",
-  "Testing story generation",
-  "Ready to write your Katha",
-] as const;
+import { motion } from "framer-motion";
+import { Check, Circle, X } from "lucide-react";
+import {
+  journeyStageLabels,
+  journeyStages,
+  type JourneyStage,
+  type JourneyStepState,
+} from "./setupJourney";
 
 type Props = {
-  activeIndex: number;
-  failedIndex: number | null;
-  complete: boolean;
-  activeMessage?: string;
+  activeStage: JourneyStage;
+  failedStage: JourneyStage | null;
 };
 
-export function SetupProgress({
-  activeIndex,
-  failedIndex,
-  complete,
-  activeMessage,
-}: Props) {
-  const prefersReducedMotion = useReducedMotion();
+export function SetupProgress({ activeStage, failedStage }: Props) {
+  const activeIndex = journeyStages.indexOf(activeStage);
+  const failedIndex = failedStage ? journeyStages.indexOf(failedStage) : -1;
 
   return (
-    <motion.ol
-      className="space-y-2.5"
-      initial="hidden"
-      animate="visible"
-      variants={
-        prefersReducedMotion
-          ? {
-              hidden: { opacity: 0 },
-              visible: { opacity: 1, transition: { duration: 0.16 } },
-            }
-          : {
-              hidden: {},
-              visible: {
-                transition: { staggerChildren: 0.06, delayChildren: 0.04 },
-              },
-            }
-      }
-    >
-      {setupStepLabels.map((label, index) => {
-        let state: SetupStepState = "pending";
-        if (complete || index < activeIndex) {
-          state = "success";
-        } else if (failedIndex === index) {
-          state = "failed";
-        } else if (index === activeIndex) {
-          state = "in_progress";
-        }
+    <ol className="space-y-2">
+      {journeyStages.map((stage, index) => {
+        const state: JourneyStepState =
+          failedIndex === index
+            ? "failed"
+            : index < activeIndex
+              ? "complete"
+              : index === activeIndex
+                ? "active"
+                : "pending";
         return (
-          <SetupStep
-            key={label}
-            label={label}
-            detail={
-              index === activeIndex && activeMessage
-                ? activeMessage
-                : friendlyDetail(label)
-            }
-            stepIndex={index}
-            state={state}
-          />
+          <motion.li
+            key={stage}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.22, delay: index * 0.04 }}
+            className="flex items-center gap-2 rounded-xl border border-parchment-200/80 bg-parchment-50/80 px-3 py-2"
+          >
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-parchment-100">
+              <Marker state={state} />
+            </span>
+            <span className="text-xs font-medium text-ink-600">
+              {journeyStageLabels[stage]}
+            </span>
+          </motion.li>
         );
       })}
-    </motion.ol>
+    </ol>
   );
 }
 
-function friendlyDetail(label: string): string {
-  switch (label) {
-    case "Checking local AI":
-      return "Looking for Ollama…";
-    case "Installing Ollama if needed":
-      return "We'll set this up after you click the button.";
-    case "Starting Ollama":
-      return "Starting your local writer…";
-    case "Downloading lightweight model":
-      return "Downloading the storytelling model…";
-    case "Testing story generation":
-      return "Testing a short Katha…";
-    default:
-      return "Ready. Your work can now be told as a story.";
+function Marker({ state }: { state: JourneyStepState }) {
+  if (state === "complete") {
+    return <Check className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2.6} />;
   }
+  if (state === "failed") {
+    return <X className="h-3.5 w-3.5 text-rose-600" strokeWidth={2.6} />;
+  }
+  if (state === "active") {
+    return (
+      <motion.span
+        initial={{ scale: 0.9, opacity: 0.6 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 0.3 }}
+      >
+        <Circle className="h-3.5 w-3.5 text-accent-600 fill-accent-600/20" strokeWidth={2.6} />
+      </motion.span>
+    );
+  }
+  return <Circle className="h-3.5 w-3.5 text-ink-300" strokeWidth={2.2} />;
 }
 
