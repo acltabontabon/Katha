@@ -15,7 +15,7 @@ type ActivityAggregator interface {
 }
 
 type JournalGenerator interface {
-	Generate(ctx context.Context, rangeActivity RangeActivity, weekly WeeklyActivity) (Katha, error)
+	Generate(ctx context.Context, rangeActivity RangeActivity, weekly WeeklyActivity, rawActivities []RawActivity, req GenerationRequest) (Katha, error)
 }
 
 type ModelProvider interface {

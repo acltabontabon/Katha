@@ -13,7 +13,7 @@ import (
 
 type TemplateJournalGenerator struct{}
 
-func (t TemplateJournalGenerator) Generate(_ context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity) (domain.Katha, error) {
+func (t TemplateJournalGenerator) Generate(_ context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, _ []domain.RawActivity, _ domain.GenerationRequest) (domain.Katha, error) {
 	workstreams := topKeys(rangeActivity.WorkstreamStats)
 	themes := nonEmptyOr(weekly.Themes, []string{"delivery"})
 	title := fmt.Sprintf(
@@ -44,9 +44,16 @@ func (t TemplateJournalGenerator) Generate(_ context.Context, rangeActivity doma
 	trimmedActs := pickTimelineActivities(rangeActivity.Activities, 14)
 
 	raw := make([]string, 0, len(trimmedActs))
+	evidence := make([]domain.EvidenceItem, 0, len(trimmedActs))
 	timeline := make([]domain.Timeline, 0, len(trimmedActs))
 	for _, act := range trimmedActs {
 		raw = append(raw, fmt.Sprintf("[%s] %s", act.Kind, act.Summary))
+		evidence = append(evidence, domain.EvidenceItem{
+			Label: act.Summary,
+			Repo:  act.Repo,
+			Type:  string(act.Kind),
+			URL:   "",
+		})
 		timeline = append(timeline, domain.Timeline{
 			Label: act.Summary,
 			At:    act.OccurredAt,
@@ -63,6 +70,7 @@ func (t TemplateJournalGenerator) Generate(_ context.Context, rangeActivity doma
 	frictions := frictionPointsFromMix(rangeActivity.Activities, themes)
 	learnings := learningsFromWorkstream(workstreams, themes)
 	next := nextChapterFromThemes(themes)
+	topProjects := buildTopProjects(rangeActivity.WorkstreamStats, themes)
 
 	return domain.Katha{
 		ID:        fmt.Sprintf("katha-%d", time.Now().UnixNano()),
@@ -70,19 +78,26 @@ func (t TemplateJournalGenerator) Generate(_ context.Context, rangeActivity doma
 		Range:     rangeActivity.Range,
 		Title:     title,
 		Summary:   summary,
+		Opening:   narrative,
 		Workstreams: nonEmptyOr(workstreams, []string{
 			"katha-app",
 		}),
+		TopProjects:            topProjects,
 		KeyMoments:             keyMoments,
 		ProblemsSolved:         nonEmptyOr(problemsSolved, []string{"Kept progress steady by resolving blockers before they cascaded."}),
 		FrictionPoints:         frictions,
 		Learnings:              learnings,
-		Evidence:               raw,
+		Evidence:               evidence,
 		PerformanceReviewNotes: []string{"Demonstrated ownership from planning through delivery with visible impact across repositories."},
 		NextChapter:            next,
+		Themes:                 themes,
 		Narrative:              narrative,
 		Raw:                    raw,
 		Timeline:               timeline,
+		Generation: domain.GenerationInfo{
+			Provider:  "template",
+			ModelName: "",
+		},
 	}, nil
 }
 
@@ -205,6 +220,35 @@ func nonEmptyOr[T any](items []T, fallback []T) []T {
 		return fallback
 	}
 	return items
+}
+
+func buildTopProjects(workstreamStats map[string]int, themes []string) []domain.TopProject {
+	repos := topKeys(workstreamStats)
+	if len(repos) == 0 {
+		return nil
+	}
+	limit := 3
+	if len(repos) < limit {
+		limit = len(repos)
+	}
+	topProjects := make([]domain.TopProject, 0, limit)
+	for i := 0; i < limit; i++ {
+		repo := repos[i]
+		topProjects = append(topProjects, domain.TopProject{
+			Repo:          repo,
+			Summary:       fmt.Sprintf("%s had %d tracked activities in this chapter.", repo, workstreamStats[repo]),
+			ActivityCount: workstreamStats[repo],
+			Themes:        themes[:minInt(len(themes), 2)],
+		})
+	}
+	return topProjects
+}
+
+func minInt(a int, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 // pickTimelineActivities keeps the drawer readable: highest impact first, then chronological.

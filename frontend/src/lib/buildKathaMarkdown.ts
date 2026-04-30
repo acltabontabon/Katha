@@ -14,6 +14,12 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   lines.push("");
   lines.push(`*${formatRange(entry.range.from, entry.range.to)}*`);
   lines.push("");
+  if (entry.generation?.provider === "ollama") {
+    lines.push(`Generated with Ollama (${entry.generation.modelName || "unknown model"})`);
+  } else {
+    lines.push("Generated with template fallback");
+  }
+  lines.push("");
   lines.push(entry.summary);
   lines.push("");
   lines.push("## Opening");

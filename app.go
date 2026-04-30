@@ -58,23 +58,49 @@ type TimelineDTO struct {
 	Kind  string `json:"kind"`
 }
 
+type TopProjectDTO struct {
+	Repo          string   `json:"repo"`
+	Summary       string   `json:"summary"`
+	ActivityCount int      `json:"activityCount"`
+	Themes        []string `json:"themes"`
+}
+
+type EvidenceDTO struct {
+	Label string `json:"label"`
+	Repo  string `json:"repo"`
+	Type  string `json:"type"`
+	URL   string `json:"url"`
+}
+
+type GenerationDTO struct {
+	Provider       string `json:"provider"`
+	ModelName      string `json:"modelName"`
+	FallbackUsed   bool   `json:"fallbackUsed"`
+	FallbackReason string `json:"fallbackReason"`
+	Note           string `json:"note"`
+}
+
 type KathaDTO struct {
 	ID                     string             `json:"id"`
 	CreatedAt              string             `json:"createdAt"`
 	Range                  TimeRangeDTO       `json:"range"`
 	Title                  string             `json:"title"`
 	Summary                string             `json:"summary"`
+	Opening                string             `json:"opening"`
 	Workstreams            []string           `json:"workstreams"`
+	TopProjects            []TopProjectDTO    `json:"topProjects"`
 	KeyMoments             []string           `json:"keyMoments"`
 	ProblemsSolved         []string           `json:"problemsSolved"`
 	FrictionPoints         []string           `json:"frictionPoints"`
 	Learnings              []string           `json:"learnings"`
-	Evidence               []string           `json:"evidence"`
+	Evidence               []EvidenceDTO      `json:"evidence"`
 	PerformanceReviewNotes []string           `json:"performanceReviewNotes"`
 	NextChapter            string             `json:"nextChapter"`
+	Themes                 []string           `json:"themes"`
 	Narrative              string             `json:"narrative"`
 	Raw                    []string           `json:"raw"`
 	Timeline               []TimelineDTO      `json:"timeline"`
+	Generation             GenerationDTO      `json:"generation"`
 	ActivitySummary        ActivitySummaryDTO `json:"activitySummary"`
 }
 
@@ -135,12 +161,15 @@ func NewApp() *App {
 	mockProvider := pipeline.MockActivityProvider{}
 	githubProvider := activitygithub.NewProvider(githubClient, credentialStore)
 	return &App{
-		provider:         mockProvider,
-		mockProvider:     mockProvider,
-		githubProvider:   githubProvider,
-		normalizer:       pipeline.SimpleNormalizer{},
-		aggregator:       pipeline.SimpleAggregator{},
-		generator:        pipeline.TemplateJournalGenerator{},
+		provider:       mockProvider,
+		mockProvider:   mockProvider,
+		githubProvider: githubProvider,
+		normalizer:     pipeline.SimpleNormalizer{},
+		aggregator:     pipeline.SimpleAggregator{},
+		generator: pipeline.FallbackJournalGenerator{
+			Primary:  pipeline.NewOllamaJournalGenerator(),
+			Fallback: pipeline.TemplateJournalGenerator{},
+		},
 		journalStore:     store.NewMemoryJournalStore(),
 		bootstrapper:     bootstrap.NewOllamaBootstrapper(),
 		settingsStore:    store.NewFileSettingsStore(settingsPath),
@@ -251,10 +280,16 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 	if err != nil {
 		return KathaDTO{}, err
 	}
-	katha, err := a.generator.Generate(a.ctx, rangeActivity, weekly)
+	req := domain.GenerationRequest{
+		PreferOllama: a.settings.LocalAIReady && a.settings.GitHubConnected && len(raw) > 0,
+		ModelName:    resolveModelName("", a.defaultModelName),
+		Debug:        generationDebugEnabled(),
+	}
+	katha, err := a.generator.Generate(a.ctx, rangeActivity, weekly, raw, req)
 	if err != nil {
 		return KathaDTO{}, err
 	}
+	a.logGeneration(katha, tr, len(raw))
 	if err := a.journalStore.Save(a.ctx, katha); err != nil {
 		return KathaDTO{}, err
 	}
@@ -594,6 +629,25 @@ func toDTO(story domain.Katha) KathaDTO {
 		})
 	}
 
+	evidence := make([]EvidenceDTO, 0, len(story.Evidence))
+	for _, item := range story.Evidence {
+		evidence = append(evidence, EvidenceDTO{
+			Label: item.Label,
+			Repo:  item.Repo,
+			Type:  item.Type,
+			URL:   item.URL,
+		})
+	}
+	topProjects := make([]TopProjectDTO, 0, len(story.TopProjects))
+	for _, item := range story.TopProjects {
+		topProjects = append(topProjects, TopProjectDTO{
+			Repo:          item.Repo,
+			Summary:       item.Summary,
+			ActivityCount: item.ActivityCount,
+			Themes:        item.Themes,
+		})
+	}
+
 	return KathaDTO{
 		ID:        story.ID,
 		CreatedAt: story.CreatedAt.Format(time.RFC3339),
@@ -604,16 +658,54 @@ func toDTO(story domain.Katha) KathaDTO {
 		},
 		Title:                  story.Title,
 		Summary:                story.Summary,
+		Opening:                story.Opening,
 		Workstreams:            story.Workstreams,
+		TopProjects:            topProjects,
 		KeyMoments:             story.KeyMoments,
 		ProblemsSolved:         story.ProblemsSolved,
 		FrictionPoints:         story.FrictionPoints,
 		Learnings:              story.Learnings,
-		Evidence:               story.Evidence,
+		Evidence:               evidence,
 		PerformanceReviewNotes: story.PerformanceReviewNotes,
 		NextChapter:            story.NextChapter,
+		Themes:                 story.Themes,
 		Narrative:              story.Narrative,
 		Raw:                    story.Raw,
 		Timeline:               timeline,
+		Generation: GenerationDTO{
+			Provider:       story.Generation.Provider,
+			ModelName:      story.Generation.ModelName,
+			FallbackUsed:   story.Generation.FallbackUsed,
+			FallbackReason: story.Generation.FallbackReason,
+			Note:           story.Generation.Note,
+		},
 	}
+}
+
+func (a *App) logGeneration(story domain.Katha, tr domain.TimeRange, activityCount int) {
+	if !generationDebugEnabled() && !devMocksEnabled() {
+		return
+	}
+	reposCount := len(story.Workstreams)
+	logFields := fmt.Sprintf(
+		"generationProvider=%s modelName=%s activityCount=%d reposCount=%d dateRange=%s..%s",
+		story.Generation.Provider,
+		story.Generation.ModelName,
+		activityCount,
+		reposCount,
+		tr.From.Format("2006-01-02"),
+		tr.To.Format("2006-01-02"),
+	)
+	if strings.TrimSpace(story.Generation.FallbackReason) != "" {
+		logFields += fmt.Sprintf(" fallbackReason=%s", story.Generation.FallbackReason)
+	}
+	wailsruntime.LogInfo(a.ctx, logFields)
+	if generationDebugEnabled() {
+		wailsruntime.LogInfof(a.ctx, "generationRawCount=%d timelineCount=%d", len(story.Raw), len(story.Timeline))
+	}
+}
+
+func generationDebugEnabled() bool {
+	value := strings.TrimSpace(strings.ToLower(os.Getenv("KATHA_DEBUG_GENERATION")))
+	return value == "1" || value == "true" || value == "yes"
 }

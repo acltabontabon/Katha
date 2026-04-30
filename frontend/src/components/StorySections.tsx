@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   CheckCircle2,
   Compass,
+  FolderKanban,
   Lightbulb,
   Sparkles,
 } from "lucide-react";
@@ -19,6 +20,10 @@ type Props = {
 
 export function StorySections({ entry, revealStage = 4, focusMode = false }: Props) {
   const showSections = revealStage >= 4;
+  const topProjectItems = entry.topProjects.map((project) => {
+    const themes = project.themes.length ? ` Themes: ${project.themes.join(", ")}.` : "";
+    return `${project.repo} (${project.activityCount} activities): ${project.summary}${themes}`;
+  });
 
   return (
     <motion.div
@@ -27,6 +32,13 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
       animate={showSections ? "visible" : "hidden"}
       className={`grid gap-5 ${focusMode ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}
     >
+      <StorySectionCard
+        title="Top projects"
+        items={topProjectItems}
+        icon={FolderKanban}
+        accentClass="text-indigo-600"
+        iconWrapClass="bg-indigo-100/90 ring-1 ring-indigo-200/60"
+      />
       <StorySectionCard
         title="Key moments"
         items={entry.keyMoments}

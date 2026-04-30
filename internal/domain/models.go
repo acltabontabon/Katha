@@ -81,26 +81,58 @@ type RangeActivity struct {
 }
 
 type Katha struct {
-	ID                     string     `json:"id"`
-	CreatedAt              time.Time  `json:"createdAt"`
-	Range                  TimeRange  `json:"range"`
-	Title                  string     `json:"title"`
-	Summary                string     `json:"summary"`
-	Workstreams            []string   `json:"workstreams"`
-	KeyMoments             []string   `json:"keyMoments"`
-	ProblemsSolved         []string   `json:"problemsSolved"`
-	FrictionPoints         []string   `json:"frictionPoints"`
-	Learnings              []string   `json:"learnings"`
-	Evidence               []string   `json:"evidence"`
-	PerformanceReviewNotes []string   `json:"performanceReviewNotes"`
-	NextChapter            string     `json:"nextChapter"`
-	Narrative              string     `json:"narrative"`
-	Raw                    []string   `json:"raw"`
-	Timeline               []Timeline `json:"timeline"`
+	ID                     string         `json:"id"`
+	CreatedAt              time.Time      `json:"createdAt"`
+	Range                  TimeRange      `json:"range"`
+	Title                  string         `json:"title"`
+	Summary                string         `json:"summary"`
+	Opening                string         `json:"opening"`
+	Workstreams            []string       `json:"workstreams"`
+	TopProjects            []TopProject   `json:"topProjects"`
+	KeyMoments             []string       `json:"keyMoments"`
+	ProblemsSolved         []string       `json:"problemsSolved"`
+	FrictionPoints         []string       `json:"frictionPoints"`
+	Learnings              []string       `json:"learnings"`
+	Evidence               []EvidenceItem `json:"evidence"`
+	PerformanceReviewNotes []string       `json:"performanceReviewNotes"`
+	NextChapter            string         `json:"nextChapter"`
+	Themes                 []string       `json:"themes"`
+	Narrative              string         `json:"narrative"`
+	Raw                    []string       `json:"raw"`
+	Timeline               []Timeline     `json:"timeline"`
+	Generation             GenerationInfo `json:"generation"`
 }
 
 type Timeline struct {
 	Label string    `json:"label"`
 	At    time.Time `json:"at"`
 	Kind  string    `json:"kind"`
+}
+
+type TopProject struct {
+	Repo          string   `json:"repo"`
+	Summary       string   `json:"summary"`
+	ActivityCount int      `json:"activityCount"`
+	Themes        []string `json:"themes"`
+}
+
+type EvidenceItem struct {
+	Label string `json:"label"`
+	Repo  string `json:"repo"`
+	Type  string `json:"type"`
+	URL   string `json:"url"`
+}
+
+type GenerationInfo struct {
+	Provider       string `json:"provider"`
+	ModelName      string `json:"modelName"`
+	FallbackUsed   bool   `json:"fallbackUsed"`
+	FallbackReason string `json:"fallbackReason"`
+	Note           string `json:"note"`
+}
+
+type GenerationRequest struct {
+	PreferOllama bool
+	ModelName    string
+	Debug        bool
 }

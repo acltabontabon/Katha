@@ -42,9 +42,13 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
     [entry.workstreams, parsedTheme],
   );
   const highlightedNarrative = useMemo(
-    () => highlightNarrative(entry.narrative, themeHints),
-    [entry.narrative, themeHints],
+    () => highlightNarrative(entry.opening || entry.narrative, themeHints),
+    [entry.opening, entry.narrative, themeHints],
   );
+  const generationLabel =
+    entry.generation.provider === "ollama"
+      ? `Generated with Ollama: ${entry.generation.modelName || "unknown model"}`
+      : "Generated with template fallback";
 
   return (
     <motion.header
@@ -110,6 +114,9 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
             {t}
           </motion.span>
         ))}
+        <span className="inline-flex items-center rounded-full border border-parchment-300/70 bg-parchment-100 px-3 py-1 text-xs font-medium text-ink-600">
+          {generationLabel}
+        </span>
       </motion.div>
 
       <motion.div

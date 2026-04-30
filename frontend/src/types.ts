@@ -18,6 +18,28 @@ export interface TimelineItem {
   kind: string;
 }
 
+export interface EvidenceItem {
+  label: string;
+  repo: string;
+  type: "commit" | "pull_request" | "issue" | string;
+  url: string;
+}
+
+export interface TopProject {
+  repo: string;
+  summary: string;
+  activityCount: number;
+  themes: string[];
+}
+
+export interface GenerationInfo {
+  provider: "ollama" | "template" | string;
+  modelName: string;
+  fallbackUsed: boolean;
+  fallbackReason: string;
+  note: string;
+}
+
 export interface TimeRange {
   preset: RangePreset;
   from: string;
@@ -30,17 +52,21 @@ export interface KathaEntry {
   range: TimeRange;
   title: string;
   summary: string;
+  opening?: string;
   workstreams: string[];
+  topProjects: TopProject[];
   keyMoments: string[];
   problemsSolved: string[];
   frictionPoints: string[];
   learnings: string[];
-  evidence: string[];
+  evidence: EvidenceItem[];
   performanceReviewNotes: string[];
   nextChapter: string;
+  themes: string[];
   narrative: string;
   raw: string[];
   timeline: TimelineItem[];
+  generation: GenerationInfo;
   activitySummary?: ActivitySummary;
 }
 

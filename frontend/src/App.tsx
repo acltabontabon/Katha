@@ -37,6 +37,36 @@ import type {
 
 const DEFAULT_SETUP_MODEL = "llama3.2:3b";
 
+function toEntry(input: unknown): KathaEntry {
+  const source = (input ?? {}) as Record<string, unknown>;
+  const generationSource = (source.generation ?? {}) as Record<string, unknown>;
+  const topProjects = Array.isArray(source.topProjects) ? source.topProjects : [];
+  const evidence = Array.isArray(source.evidence) ? source.evidence : [];
+  return {
+    ...(source as unknown as KathaEntry),
+    topProjects: topProjects as KathaEntry["topProjects"],
+    themes: (Array.isArray(source.themes) ? source.themes : []) as string[],
+    evidence: evidence as KathaEntry["evidence"],
+    opening: typeof source.opening === "string" ? source.opening : undefined,
+    generation: {
+      provider:
+        typeof generationSource.provider === "string"
+          ? generationSource.provider
+          : "template",
+      modelName:
+        typeof generationSource.modelName === "string"
+          ? generationSource.modelName
+          : "",
+      fallbackUsed: generationSource.fallbackUsed === true,
+      fallbackReason:
+        typeof generationSource.fallbackReason === "string"
+          ? generationSource.fallbackReason
+          : "",
+      note: typeof generationSource.note === "string" ? generationSource.note : "",
+    },
+  };
+}
+
 function App() {
   const [preset, setPreset] = useState<RangePreset>("weekly");
   const [customFrom, setCustomFrom] = useState("");
@@ -69,9 +99,10 @@ function App() {
 
   const reloadHistory = useCallback(async () => {
     const result = await History();
-    setEntries(result as KathaEntry[]);
+    const normalized = (result as unknown[]).map(toEntry);
+    setEntries(normalized);
     if (result.length > 0) {
-      setActive((prev) => prev ?? (result[0] as KathaEntry));
+      setActive((prev) => prev ?? normalized[0]);
     }
   }, []);
 
@@ -135,7 +166,7 @@ function App() {
     try {
       const fromISO = customFrom ? new Date(customFrom).toISOString() : "";
       const toISO = customTo ? new Date(customTo).toISOString() : "";
-      const result = (await WriteKatha(preset, fromISO, toISO, "")) as KathaEntry;
+      const result = toEntry(await WriteKatha(preset, fromISO, toISO, ""));
       setRevealStage(1);
       setRevealToken((n) => n + 1);
       setActive(result);
@@ -369,6 +400,11 @@ function App() {
             requests, {activitySummary.issueCount} issues across{" "}
             {activitySummary.repositoryCount} repositories.
           </p>
+          {activitySummary.pullRequestCount === 0 && activitySummary.issueCount === 0 ? (
+            <p className="mt-1 text-emerald-800/90">
+              This Katha is mostly based on commit activity.
+            </p>
+          ) : null}
           {activitySummary.skippedRepoCount > 0 && (
             <div className="mt-2">
               <p>{activitySummary.skippedRepoCount} repositories skipped.</p>
@@ -401,6 +437,15 @@ function App() {
             Try a wider range, check token repository access, and confirm selected
             repositories have recent commits, pull requests, or issues.
           </p>
+        </motion.div>
+      )}
+      {!loading && active?.generation?.note && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+        >
+          <p>{active.generation.note}</p>
         </motion.div>
       )}
 
