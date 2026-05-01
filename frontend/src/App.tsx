@@ -711,6 +711,10 @@ function App() {
     </>
   );
 
+  /** Identity + post-generation reveal only — never draft scope (preset / custom dates). */
+  const activeChapterPresentationKey =
+    active && !loading ? `${active.id}-${revealToken}` : "";
+
   return (
     <AppShell>
       {setupGateLoading ? (
@@ -802,13 +806,13 @@ function App() {
                   {active && !loading ? (
                     <>
                       <ChapterRenderBoundary
-                        resetKey={`${active.id}-${revealToken}`}
+                        resetKey={activeChapterPresentationKey}
                         onRetry={() => void write()}
                       >
                         <div ref={chapterTopRef}>
                           <AnimatePresence initial={false}>
                             <motion.div
-                              key={`${active.id}-${preset}-${revealToken}`}
+                              key={activeChapterPresentationKey}
                               initial={{ opacity: 0, y: 12 }}
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0, y: -8 }}
