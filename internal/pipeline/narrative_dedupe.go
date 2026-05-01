@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -553,6 +554,24 @@ func deterministicReflectionSentence(stage2 crossRepoSynthesis, prepared prepare
 	return ""
 }
 
+func commitTitleSuggestsUnblock(title string) bool {
+	l := strings.ToLower(strings.TrimSpace(title))
+	if l == "" {
+		return false
+	}
+	keywords := []string{
+		"fix", "cleanup", "clean up", "refactor", "remove", "error", "handle",
+		"repair", "unblock", "resolve", "patch", "guard", "validat", "normaliz",
+		"parser", "recover", "dedupe", "harden", "tighten",
+	}
+	for _, k := range keywords {
+		if strings.Contains(l, k) {
+			return true
+		}
+	}
+	return false
+}
+
 func patchThinProblemsSolvedFromCommits(d *finalStoryDraft, prepared preparedInput, activityTotal int, hints StoryQualityHints, knownReposLen int) {
 	if d == nil || activityTotal < 8 {
 		return
@@ -560,19 +579,29 @@ func patchThinProblemsSolvedFromCommits(d *finalStoryDraft, prepared preparedInp
 	if !problemsSolvedInsufficient(*d, activityTotal, hints, knownReposLen) {
 		return
 	}
+	minNeed := 2
+	if effectiveRepoCount(hints, knownReposLen) == 1 {
+		minNeed = 1
+	}
+	if len(d.ProblemsSolved) >= minNeed {
+		return
+	}
+	room := min(2, minNeed-len(d.ProblemsSolved))
+	if room <= 0 {
+		return
+	}
+
 	seen := map[string]struct{}{}
 	for _, x := range d.ProblemsSolved {
 		seen[strings.ToLower(strings.TrimSpace(x))] = struct{}{}
 	}
+	byRepo := map[string][]string{}
 	for _, a := range prepared.Activities {
-		if len(d.ProblemsSolved) >= 3 {
-			break
-		}
 		if a.Type != string(domain.ActivityCommit) {
 			continue
 		}
 		t := strings.TrimSpace(normalizeCommitMessage(a.Title))
-		if len(t) < 14 {
+		if len(t) < 12 || !commitTitleSuggestsUnblock(t) {
 			continue
 		}
 		low := strings.ToLower(t)
@@ -581,15 +610,147 @@ func patchThinProblemsSolvedFromCommits(d *finalStoryDraft, prepared preparedInp
 		}
 		seen[low] = struct{}{}
 		repo := strings.TrimSpace(a.Repo)
-		subj := truncateRunes(strings.TrimSuffix(t, "."), 120)
-		var line string
-		if repo != "" {
-			line = "In " + repo + ", closed the loop on " + subj + " with tests and review feedback so the change stayed shippable."
-		} else {
-			line = "Closed the loop on " + subj + " with tighter validation and follow-up commits so the fix did not regress."
+		if repo == "" {
+			continue
+		}
+		byRepo[repo] = append(byRepo[repo], t)
+	}
+
+	eff := effectiveRepoCount(hints, knownReposLen)
+	additions := problemsSolvedThemedBullets(byRepo, eff, room)
+	for _, line := range additions {
+		if line == "" {
+			continue
+		}
+		low := strings.ToLower(line)
+		dup := false
+		for _, x := range d.ProblemsSolved {
+			if strings.ToLower(strings.TrimSpace(x)) == low {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
 		}
 		d.ProblemsSolved = append(d.ProblemsSolved, truncateRunes(line, 260))
+		if len(d.ProblemsSolved) >= minNeed {
+			break
+		}
 	}
+}
+
+// problemsSolvedThemedBullets builds at most maxOut short journal-style lines from grouped commits.
+func problemsSolvedThemedBullets(byRepo map[string][]string, effectiveRepoCount int, maxOut int) []string {
+	if maxOut <= 0 || len(byRepo) == 0 {
+		return nil
+	}
+	type repoCount struct {
+		repo string
+		n    int
+	}
+	var ranks []repoCount
+	for r, msgs := range byRepo {
+		ranks = append(ranks, repoCount{r, len(msgs)})
+	}
+	sort.Slice(ranks, func(i, j int) bool {
+		if ranks[i].n != ranks[j].n {
+			return ranks[i].n > ranks[j].n
+		}
+		return ranks[i].repo < ranks[j].repo
+	})
+	if len(ranks) == 0 {
+		return nil
+	}
+
+	multi := effectiveRepoCount > 1 || len(ranks) > 1
+	if !multi || len(ranks) == 1 {
+		repo := ranks[0].repo
+		theme := shortenCommitThemePhrase(byRepo[repo])
+		line := "In " + repo + ": cleared " + theme + " so the next changes land without reopening the same gaps."
+		return []string{truncateRunes(line, 260)}
+	}
+
+	if maxOut >= 2 && len(ranks) >= 2 {
+		var out []string
+		for i := 0; i < 2 && i < len(ranks); i++ {
+			repo := ranks[i].repo
+			theme := shortenCommitThemePhrase(byRepo[repo])
+			line := "In " + repo + ": lifted blockers around " + theme + " so iteration stayed shippable."
+			out = append(out, truncateRunes(line, 260))
+		}
+		return out[:min(len(out), maxOut)]
+	}
+
+	r0, r1 := ranks[0].repo, ranks[1].repo
+	t0 := shortenCommitThemePhrase(byRepo[r0])
+	t1 := shortenCommitThemePhrase(byRepo[r1])
+	line := "Across " + r0 + " and " + r1 + ": tied up " + t0 + " and " + t1 + " without leaving regressions behind."
+	return []string{truncateRunes(line, 260)}
+}
+
+func stripConventionalCommitSubjectLine(m string) string {
+	m = strings.TrimSpace(strings.TrimSuffix(m, "."))
+	if m == "" {
+		return m
+	}
+	if idx := strings.IndexByte(m, ':'); idx > 0 && idx < 36 {
+		head := strings.ToLower(strings.TrimSpace(m[:idx]))
+		if strings.Contains(head, "feat") || strings.Contains(head, "fix") || strings.Contains(head, "chore") ||
+			strings.Contains(head, "refactor") || strings.Contains(head, "test") || strings.Contains(head, "perf") ||
+			strings.Contains(head, "docs") || strings.Contains(head, "build") {
+			tail := strings.TrimSpace(m[idx+1:])
+			if len(tail) > 2 {
+				return tail
+			}
+		}
+	}
+	return m
+}
+
+func shortenCommitThemePhrase(msgs []string) string {
+	if len(msgs) == 0 {
+		return "fixes and cleanup"
+	}
+	toks := map[string]int{}
+	for _, m := range msgs {
+		m = stripConventionalCommitSubjectLine(m)
+		for _, w := range strings.Fields(strings.ToLower(m)) {
+			if len(w) < 4 {
+				continue
+			}
+			if _, ok := narrativeStopwords[w]; ok {
+				continue
+			}
+			toks[w]++
+		}
+	}
+	type wc struct {
+		w string
+		c int
+	}
+	var scored []wc
+	for w, c := range toks {
+		scored = append(scored, wc{w, c})
+	}
+	sort.Slice(scored, func(i, j int) bool {
+		if scored[i].c != scored[j].c {
+			return scored[i].c > scored[j].c
+		}
+		return scored[i].w < scored[j].w
+	})
+	var pick []string
+	for i := 0; i < len(scored) && len(pick) < 4; i++ {
+		pick = append(pick, scored[i].w)
+	}
+	if len(pick) == 0 {
+		s := strings.TrimSpace(msgs[0])
+		if len(s) > 48 {
+			s = truncateRunes(s, 48)
+		}
+		return s
+	}
+	return strings.Join(pick, ", ")
 }
 
 // patchWeakStoryBeats replaces borderline execution/reflection/meaning text before quality gates (small local models).

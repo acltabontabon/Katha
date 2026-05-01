@@ -228,6 +228,25 @@ func stringFieldFromMap(m map[string]interface{}, keys ...string) string {
 	return ""
 }
 
+func mergeWhatChangedHowYouThinkIntoLearnings(m map[string]interface{}, diag *domain.NormalizationDiagnostics) {
+	w, ok := m["whatChangedHowYouThink"]
+	if !ok || w == nil {
+		return
+	}
+	wsl := normalizeStringSlice(w)
+	if len(wsl) == 0 {
+		return
+	}
+	cur := normalizeStringSlice(m["learnings"])
+	if len(cur) == 0 {
+		m["learnings"] = wsl
+	} else {
+		m["learnings"] = append(append([]string(nil), cur...), wsl...)
+	}
+	delete(m, "whatChangedHowYouThink")
+	markFieldChanged(diag, "learnings")
+}
+
 func buildStoryCorpusFromMap(m map[string]interface{}) string {
 	var spLines []string
 	if sp, ok := m["storyParagraphs"]; ok && sp != nil {
@@ -337,6 +356,7 @@ func NormalizeKathaPayload(m map[string]interface{}) domain.NormalizationDiagnos
 		}
 	}
 	corpus := buildStoryCorpusFromMap(m)
+	mergeWhatChangedHowYouThinkIntoLearnings(m, &diag)
 	listKeys := []string{
 		"highlights", "learnings", "problemsSolved", "notesForLater",
 		"nextChapter", "nextFocus", "keyMoments", "frictionPoints",

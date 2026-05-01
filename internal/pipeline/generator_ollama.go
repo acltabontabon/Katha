@@ -1526,11 +1526,11 @@ func clampFinalStoryDraft(d *finalStoryDraft) {
 	if len(d.KeyMomentsEvidence) > 3 {
 		d.KeyMomentsEvidence = d.KeyMomentsEvidence[:3]
 	}
-	if len(d.ProblemsSolved) > 3 {
-		d.ProblemsSolved = d.ProblemsSolved[:3]
+	if len(d.ProblemsSolved) > 2 {
+		d.ProblemsSolved = d.ProblemsSolved[:2]
 	}
-	if len(d.ProblemsSolvedEvidence) > 3 {
-		d.ProblemsSolvedEvidence = d.ProblemsSolvedEvidence[:3]
+	if len(d.ProblemsSolvedEvidence) > 2 {
+		d.ProblemsSolvedEvidence = d.ProblemsSolvedEvidence[:2]
 	}
 	if len(d.FrictionPoints) > 3 {
 		d.FrictionPoints = d.FrictionPoints[:3]
@@ -1538,11 +1538,11 @@ func clampFinalStoryDraft(d *finalStoryDraft) {
 	if len(d.FrictionEvidence) > 3 {
 		d.FrictionEvidence = d.FrictionEvidence[:3]
 	}
-	if len(d.Learnings) > 3 {
-		d.Learnings = d.Learnings[:3]
+	if len(d.Learnings) > 2 {
+		d.Learnings = d.Learnings[:2]
 	}
-	if len(d.LearningsEvidence) > 3 {
-		d.LearningsEvidence = d.LearningsEvidence[:3]
+	if len(d.LearningsEvidence) > 2 {
+		d.LearningsEvidence = d.LearningsEvidence[:2]
 	}
 	if len(d.PerformanceReviewNotes) > 3 {
 		d.PerformanceReviewNotes = d.PerformanceReviewNotes[:3]
@@ -2231,7 +2231,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
 			"\n\n" + truncateRunes(strings.TrimSpace(FormatStage3EvidenceConstraints(knownRepos, prepared, stage2)), 520) +
 			"\n\n" + KathaFinalWritingToneInstruction +
-			"\n\nRules: meet required counts from evidenceConstraints; topProjects may have up to 5 string entries when multiple repositories had activity; arrays of strings only; storyHook names real repo or work area; storyExecution is concrete work only; storyReflection and storyMeaning must not recap earlier beats; each beat is one paragraph (no embedded blank lines), 2–3 sentences, sentences roughly 25–35 words (avoid >45 word chains); list fields except topProjects capped at 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
+			"\n\nRules: meet required counts from evidenceConstraints; topProjects may have up to 5 string entries when multiple repositories had activity; arrays of strings only; storyHook names real repo or work area; storyExecution is concrete work only; storyReflection and storyMeaning must not recap earlier beats; each beat is one paragraph (no embedded blank lines), 2–3 sentences, sentences roughly 25–35 words (avoid >45 word chains); keyMoments at most 3 items; problemsSolved at most 2 items; learnings at most 2 items; other string list fields at most 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
 		repairSystem := narrativeSystemPrompt(kathaSystemPrompt, "Repair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message).")
 		repairAllow := stage3TotalPromptMax - len(repairSystem) - reserve
 		if repairAllow < 1200 {
@@ -2317,10 +2317,14 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		actionable2, vr2 = stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
 		actionable2 = g.tryRepairReflectionAndMeaningOnly(ctx, modelName, &parsed2, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, actionable2)
 		actionable2, vr2 = stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
+		FinalizeSupportingCards(&parsed2, stage2, repoInventory, prepared, hints)
+		clampFinalStoryDraft(&parsed2)
 		_, nonTitle2 := splitTitleRepairReasons(actionable2)
 		if len(nonTitle2) > 0 {
 			if reasonsAreOnlyNarrativeEchoReasons(actionable2) {
 				narrativeEchoFallback(&parsed2, stage2, prepared, knownRepos, hints)
+				FinalizeSupportingCards(&parsed2, stage2, repoInventory, prepared, hints)
+				clampFinalStoryDraft(&parsed2)
 				actionable3, vr3 := stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
 				_, nonTitle3 := splitTitleRepairReasons(actionable3)
 				if !vr3.HasFatal() && len(nonTitle3) == 0 {
@@ -2332,6 +2336,8 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 				}
 				if reasonsAreOnlyNarrativeEchoReasons(actionable3) {
 					parsed2.NarrativeSummary = ""
+					FinalizeSupportingCards(&parsed2, stage2, repoInventory, prepared, hints)
+					clampFinalStoryDraft(&parsed2)
 					finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 					actionable4, vr4 := stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
 					_, nonTitle4 := splitTitleRepairReasons(actionable4)
@@ -2361,6 +2367,8 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		narrTrace := BuildStage3NarrativeTraceBytes(repoInventory, detStoryType, stage2, parsed2, req.RecentTitles, missBefore, coverageRepairApplied, scanStylePhraseWarnings(parsed2), titleSimilarityWarning(parsed2.Title, req.RecentTitles))
 		return parsed2, diag, "passed_after_retry", nil, narrTrace, nil
 	}
+	FinalizeSupportingCards(&parsed, stage2, repoInventory, prepared, hints)
+	clampFinalStoryDraft(&parsed)
 	finalNarrativeSanitize(&parsed, stage2, prepared, knownRepos, hints)
 	diag.FinalResult = "success"
 	applyStage3ValidationDiagnostics(&diag, vr, parsed, optionalBackfillApplied, true)

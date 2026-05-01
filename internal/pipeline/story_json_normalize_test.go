@@ -340,3 +340,22 @@ func TestFinalStoryDraftFromMap_JSONRoundTrip(t *testing.T) {
 		t.Fatalf("got subtitle %#v", out.Subtitle)
 	}
 }
+
+func TestFinalStoryDraftFromMap_whatChangedHowYouThinkMergesIntoLearnings(t *testing.T) {
+	t.Parallel()
+	m := map[string]interface{}{
+		"title": "T", "opening": "First sentence about work. Second sentence with r/a detail.",
+		"learnings":              []interface{}{"Existing reflection grounded in the work."},
+		"whatChangedHowYouThink": []interface{}{"Second angle that should append when learnings already exist."},
+		"keyMoments":             []interface{}{},
+		"problemsSolved":         []interface{}{},
+		"frictionPoints":         []interface{}{},
+		"performanceReviewNotes": []interface{}{},
+		"nextChapter":            []interface{}{},
+		"topProjects":            []interface{}{},
+	}
+	out := finalStoryDraftFromMap(m)
+	if len(out.Learnings) != 2 {
+		t.Fatalf("expected merged learnings, got %#v", out.Learnings)
+	}
+}

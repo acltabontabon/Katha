@@ -90,7 +90,15 @@ function toEntry(input: unknown): KathaEntry {
     keyMoments: normalizeStringArray(source.keyMoments),
     problemsSolved: normalizeStringArray(source.problemsSolved),
     frictionPoints: normalizeStringArray(source.frictionPoints),
-    learnings: normalizeStringArray(source.learnings),
+    learnings: (() => {
+      const base = normalizeStringArray(source.learnings);
+      const wch = normalizeStringArray(
+        (source as Record<string, unknown>).whatChangedHowYouThink,
+      );
+      if (wch.length === 0) return base;
+      if (base.length === 0) return wch;
+      return [...base, ...wch];
+    })(),
     performanceReviewNotes: normalizeStringArray(source.performanceReviewNotes),
     evidence: evidence as KathaEntry["evidence"],
     timeline: timeline as KathaEntry["timeline"],

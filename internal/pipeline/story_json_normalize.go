@@ -576,6 +576,14 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	ps, pse := normalizeAnchoredStrings(m["problemsSolved"])
 	fp, fe := normalizeAnchoredStrings(m["frictionPoints"])
 	lr, le := normalizeAnchoredStrings(m["learnings"])
+	if wlr, wle := normalizeAnchoredStrings(m["whatChangedHowYouThink"]); len(wlr) > 0 {
+		if len(lr) == 0 {
+			lr, le = wlr, wle
+		} else {
+			lr = append(lr, wlr...)
+			le = append(le, wle...)
+		}
+	}
 	pr, pe := normalizeAnchoredStrings(m["performanceReviewNotes"])
 	nsPrimary, _ := splitAnchoredField(m["narrativeSummary"])
 	nsSnake, _ := splitAnchoredField(m["narrative_summary"])
@@ -738,6 +746,14 @@ func crossRepoSynthesisFromMap(m map[string]interface{}) crossRepoSynthesis {
 	if paraPlan == "" {
 		paraPlan = strings.Join(normalizeStringSlice(m["paragraphPlan"]), "; ")
 	}
+	lrn := normalizeStringSlice(m["learnings"])
+	if w := normalizeStringSlice(m["whatChangedHowYouThink"]); len(w) > 0 {
+		if len(lrn) == 0 {
+			lrn = w
+		} else {
+			lrn = append(lrn, w...)
+		}
+	}
 	out := crossRepoSynthesis{
 		PeriodSummary:         period,
 		DominantThemes:        themes,
@@ -745,7 +761,7 @@ func crossRepoSynthesisFromMap(m map[string]interface{}) crossRepoSynthesis {
 		KeyMoments:            normalizeStringSlice(m["keyMoments"]),
 		ProblemsSolved:        normalizeStringSlice(m["problemsSolved"]),
 		FrictionPoints:        normalizeStringSlice(m["frictionPoints"]),
-		Learnings:             normalizeStringSlice(m["learnings"]),
+		Learnings:             lrn,
 		NextFocus:             normalizeStringSlice(m["nextFocus"]),
 		StoryType:             stringFromAny(m["storyType"]),
 		MainThread:            stringFromAny(m["mainThread"]),

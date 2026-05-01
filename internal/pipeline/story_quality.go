@@ -388,6 +388,9 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		if ListHasStringNearDuplicates(draft.ProblemsSolved) {
 			res.RepairableIssues = append(res.RepairableIssues, "problemsSolved contains duplicate or near-duplicate items")
 		}
+		if ListHasStringNearDuplicates(draft.Learnings) {
+			res.RepairableIssues = append(res.RepairableIssues, "learnings contains duplicate or near-duplicate items")
+		}
 	}
 
 	return res

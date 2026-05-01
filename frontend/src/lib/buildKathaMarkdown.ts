@@ -49,8 +49,8 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   const sections: [string, string[]][] = [
     ["Highlights", entry.keyMoments],
     ["What got unblocked", entry.problemsSolved],
-    ["What slowed things down", entry.frictionPoints],
     ["What changed how you think", entry.learnings],
+    ["What slowed things down", entry.frictionPoints],
     ["Notes for later", entry.performanceReviewNotes],
     ["What might come next", entry.nextChapter?.length ? entry.nextChapter : []],
   ];

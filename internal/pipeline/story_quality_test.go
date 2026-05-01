@@ -500,8 +500,8 @@ func TestValidateStoryQuality_BothOptionalMissingStillNoActionableWhenOtherwiseV
 			"Reduced noisy UI regressions in x/z by gating risky refactors behind a small feature flag.",
 		},
 		Learnings: []string{
-			"first learning sentence with enough words to pass quality heuristics here",
-			"second learning sentence with enough words to pass quality heuristics here",
+			"Keeping integration tests near the adapter boundary made failures easier to interpret without mocking the whole stack.",
+			"Observability changes mattered most when they surfaced the real failure mode instead of another generic timeout.",
 		},
 		PerformanceReviewNotes: []string{},
 		TopProjects: []finalTopProject{
