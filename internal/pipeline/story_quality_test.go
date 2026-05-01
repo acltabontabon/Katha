@@ -70,7 +70,7 @@ func TestValidateStoryQuality_concreteWorkAreaNotRequiredWhenThemedIntro(t *test
 		NextChapter: []string{"next one with enough words here", "next two with enough words here"},
 	}
 	composeStoryBeatsIntoOpeningField(&d)
-	reasons := validateStoryQuality(d, 10, []string{"acme/a", "acme/b"}, hints)
+	reasons := validateStoryQuality(d, 10, []string{"acme/a", "acme/b"}, hints).All()
 	for _, r := range reasons {
 		if strings.Contains(r, "concrete work area") {
 			t.Fatalf("unexpected reason: %s among %#v", r, reasons)
@@ -110,8 +110,8 @@ func TestMinTopProjectsRequired_singleRepoHighActivity(t *testing.T) {
 	if n := MinTopProjectsRequired(30, 2); n != 2 {
 		t.Fatalf("expected 2, got %d", n)
 	}
-	if n := MinTopProjectsRequired(30, 5); n != 2 {
-		t.Fatalf("expected 2, got %d", n)
+	if n := MinTopProjectsRequired(30, 5); n != 5 {
+		t.Fatalf("expected 5, got %d", n)
 	}
 }
 
@@ -186,12 +186,13 @@ func TestValidateStoryNarrativePacing_pass(t *testing.T) {
 		NextChapter: []string{"plan observability follow-ups", "tighten rollout checks on edge tenants"},
 	}
 	composeStoryBeatsIntoOpeningField(&d)
+	d.StoryParagraphs = trimParagraphList(splitParagraphBlocks(d.Opening))
 	if reasons := validateStoryNarrativePacing(d); len(reasons) != 0 {
 		t.Fatalf("expected pass, got %#v", reasons)
 	}
 	hints := StoryQualityHints{Themes: []string{"reliability"}}
-	if reasons := validateStoryQuality(d, 5, []string{"acme/api"}, hints); len(reasons) != 0 {
-		t.Fatalf("expected full validate pass, got %#v", reasons)
+	if res := validateStoryQuality(d, 5, []string{"acme/api"}, hints); len(res.All()) != 0 {
+		t.Fatalf("expected full validate pass, got %#v", res.All())
 	}
 }
 
@@ -229,6 +230,9 @@ func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 		Subtitle: "Subtitle line.",
 		Summary:  "We shipped fixes.",
 		Opening:  "Shipped auth refresh in acme/api with pipeline hardening. Follow-up work tightened rollout toggles in acme/web so both surfaces stayed aligned. The week felt like threading reliability through real integration points rather than polishing in isolation.",
+		StoryParagraphs: []string{
+			"Shipped auth refresh in acme/api with pipeline hardening. Follow-up work tightened rollout toggles in acme/web so both surfaces stayed aligned. The week felt like threading reliability through real integration points rather than polishing in isolation.",
+		},
 		KeyMoments: []string{
 			"shipped the auth refresh path end-to-end including migration and rollout toggles",
 			"cut incident noise by adding structured logging around the flaky payment webhook",
@@ -254,13 +258,16 @@ func TestValidateStoryQuality_BannedPhrase(t *testing.T) {
 		NextChapter: []string{"next", "steps"},
 	}
 	known := []string{"acme/api", "acme/web"}
-	if reasons := validateStoryQuality(d, 20, known, StoryQualityHints{}); len(reasons) != 0 {
-		t.Fatalf("expected pass, got %#v", reasons)
+	if res := validateStoryQuality(d, 20, known, StoryQualityHints{}); res.HasFatal() {
+		t.Fatalf("expected no fatal errors, got %#v", res.FatalErrors)
 	}
 	d2 := d
-	d2.Opening = "Growth and progress defined this period. Another sentence here for padding length."
-	if reasons := validateStoryQuality(d2, 20, known, StoryQualityHints{}); len(reasons) == 0 {
-		t.Fatal("expected banned phrase failure")
+	d2.Opening = "Growth and progress defined this period. Another sentence here for padding length. Third sentence ties work to acme/api with concrete rollout detail."
+	if res := validateStoryQuality(d2, 20, known, StoryQualityHints{}); res.HasFatal() {
+		t.Fatalf("banned phrase should not fail validation; got %#v", res.FatalErrors)
+	}
+	if len(scanStylePhraseWarnings(d2)) == 0 {
+		t.Fatal("expected style warning for banned phrase in opening")
 	}
 }
 
@@ -299,18 +306,20 @@ func TestValidateStoryQuality_GenericRecapBannedPhrase(t *testing.T) {
 	d2 := d
 	d2.Opening = "Shipped auth in acme/api. The period saw significant refactoring across services. Third sentence adds r/a context so opening gates stay satisfied."
 	reasons := validateStoryQuality(d2, 20, known, StoryQualityHints{})
-	if len(reasons) == 0 {
-		t.Fatal("expected banned generic recap phrase failure")
+	for _, r := range reasons.All() {
+		if strings.Contains(r, "contains banned phrase") {
+			t.Fatalf("banned phrases should be style warnings only, not validation failures; got %q among %#v", r, reasons.All())
+		}
 	}
 	found := false
-	for _, r := range reasons {
-		if strings.Contains(r, "contains banned phrase") && strings.Contains(r, "the period saw") {
+	for _, w := range scanStylePhraseWarnings(d2) {
+		if strings.Contains(w, "the period saw") {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("expected banned phrase reason, got %#v", reasons)
+		t.Fatalf("expected style warning for phrase, warnings=%v validate=%v", scanStylePhraseWarnings(d2), reasons)
 	}
 }
 
@@ -329,7 +338,7 @@ func TestValidateStoryQuality_AsIReflectOpening(t *testing.T) {
 			{Repo: "r/b", Summary: "s2", WhyItMatters: "m2"},
 		},
 	}
-	if reasons := validateStoryQuality(d, 20, []string{"r/a", "r/b"}, StoryQualityHints{}); len(reasons) == 0 {
+	if res := validateStoryQuality(d, 20, []string{"r/a", "r/b"}, StoryQualityHints{}); len(res.All()) == 0 {
 		t.Fatal("expected as I reflect failure")
 	}
 }
@@ -355,7 +364,7 @@ func TestValidateStoryQuality_PerfNotesThin(t *testing.T) {
 		},
 		NextChapter: []string{"next step one sentence with enough words", "next step two sentence with enough words"},
 	}
-	if reasons := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{}); len(reasons) == 0 {
+	if res := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{}); len(res.All()) == 0 {
 		t.Fatal("expected perf notes failure when notes-for-later empty for activity >= 8")
 	}
 }
@@ -393,5 +402,156 @@ func TestReasonsAreOnlyReflectionOrMeaningFailures(t *testing.T) {
 	}
 	if reasonsAreOnlyReflectionOrMeaningFailures([]string{reasonStoryReflectionInsight, reasonStoryHookConcrete}) {
 		t.Fatal("expected false when hook mixed in")
+	}
+}
+
+func TestValidateStoryQuality_MissingNotesForLaterIsWarningNotActionable(t *testing.T) {
+	t.Parallel()
+	long := "This is a long enough key moment sentence about concrete engineering work that should pass the one-liner heuristic without issue here."
+	d := finalStoryDraft{
+		Title:    "T",
+		Subtitle: "S",
+		Opening:  "First sentence about x/y service area with real engineering detail and length. Second sentence continues x/z timeline with similar concrete depth here.",
+		KeyMoments: []string{
+			long + " one",
+			long + " two",
+			long + " three",
+		},
+		ProblemsSolved:         []string{"first problem solved sentence with enough words to pass quality heuristics", "second problem solved sentence with enough words to pass quality heuristics"},
+		Learnings:              []string{"first learning sentence with enough words to pass quality heuristics here", "second learning sentence with enough words to pass quality heuristics here"},
+		PerformanceReviewNotes: []string{},
+		TopProjects: []finalTopProject{
+			{Repo: "x/y", Summary: "s", WhyItMatters: "m"},
+			{Repo: "x/z", Summary: "s2", WhyItMatters: "m2"},
+		},
+		NextChapter: []string{"next step one sentence with enough words", "next step two sentence with enough words"},
+	}
+	res := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{})
+	found := false
+	for _, w := range res.Warnings {
+		if w == "missing notesForLater" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected missing notesForLater warning, got %#v", res.Warnings)
+	}
+	for _, a := range res.ActionableReasons() {
+		if strings.Contains(a, "notesForLater") {
+			t.Fatalf("notesForLater must not be actionable: %q", a)
+		}
+	}
+}
+
+func TestValidateStoryQuality_HighlightsIsWarningNotActionable(t *testing.T) {
+	t.Parallel()
+	d := finalStoryDraft{
+		Title:      "T",
+		Subtitle:   "S",
+		Opening:    "First sentence about x/y service area with real engineering detail and length. Second sentence continues x/z timeline with similar concrete depth here.",
+		KeyMoments: nil,
+		ProblemsSolved: []string{
+			"first problem solved sentence with enough words to pass quality heuristics",
+			"second problem solved sentence with enough words to pass quality heuristics",
+		},
+		Learnings: []string{
+			"first learning sentence with enough words to pass quality heuristics here",
+			"second learning sentence with enough words to pass quality heuristics here",
+		},
+		NotesForLater: []string{"watch the rollout"},
+		TopProjects: []finalTopProject{
+			{Repo: "x/y", Summary: "s", WhyItMatters: "m"},
+			{Repo: "x/z", Summary: "s2", WhyItMatters: "m2"},
+		},
+		NextChapter: []string{"next step one sentence with enough words", "next step two sentence with enough words"},
+	}
+	res := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{})
+	found := false
+	for _, w := range res.Warnings {
+		if w == "missing highlights" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected missing highlights warning, got %#v", res.Warnings)
+	}
+	for _, a := range res.ActionableReasons() {
+		if strings.Contains(strings.ToLower(a), "highlight") {
+			t.Fatalf("highlights must not be actionable: %q", a)
+		}
+	}
+}
+
+func TestValidateStoryQuality_BothOptionalMissingStillNoActionableWhenOtherwiseValid(t *testing.T) {
+	t.Parallel()
+	d := finalStoryDraft{
+		Title:    "T",
+		Subtitle: "S",
+		StoryParagraphs: []string{
+			"First paragraph about x/y and x/z work with enough concrete detail.",
+			"Second paragraph continues the narrative with more engineering context here.",
+		},
+		Opening:    "First sentence about x/y service area with real engineering detail and length. Second sentence continues x/z timeline with similar concrete depth here. Third sentence ties tradeoffs to reviews and follow-on fixes in both repositories.",
+		KeyMoments: nil,
+		ProblemsSolved: []string{
+			"Stabilized flaky webhook retries in x/y by tightening backoff and surfacing failures in structured logs.",
+			"Reduced noisy UI regressions in x/z by gating risky refactors behind a small feature flag.",
+		},
+		Learnings: []string{
+			"first learning sentence with enough words to pass quality heuristics here",
+			"second learning sentence with enough words to pass quality heuristics here",
+		},
+		PerformanceReviewNotes: []string{},
+		TopProjects: []finalTopProject{
+			{Repo: "x/y", Summary: "s", WhyItMatters: "m"},
+			{Repo: "x/z", Summary: "s2", WhyItMatters: "m2"},
+		},
+		NextChapter: []string{"next step one sentence with enough words", "next step two sentence with enough words"},
+	}
+	res := validateStoryQuality(d, 10, []string{"x/y", "x/z"}, StoryQualityHints{})
+	if res.HasFatal() {
+		t.Fatalf("unexpected fatals: %#v", res.FatalErrors)
+	}
+	if len(res.ActionableReasons()) != 0 {
+		t.Fatalf("expected no actionable issues when only optional cards are empty, got %#v", res.ActionableReasons())
+	}
+}
+
+func TestValidateStoryQuality_EmptyParagraphsStillFatal(t *testing.T) {
+	t.Parallel()
+	res := validateStoryQuality(finalStoryDraft{
+		Title:           "T",
+		StoryParagraphs: nil,
+	}, 10, []string{"a/b"}, StoryQualityHints{})
+	if !res.HasFatal() {
+		t.Fatal("expected fatal for empty storyParagraphs")
+	}
+}
+
+func TestValidateStoryQuality_MissingTitleStillFatal(t *testing.T) {
+	t.Parallel()
+	res := validateStoryQuality(finalStoryDraft{
+		Title:           "",
+		StoryParagraphs: []string{"one paragraph with enough text here."},
+	}, 10, []string{"a/b"}, StoryQualityHints{})
+	if !res.HasFatal() {
+		t.Fatal("expected fatal for missing title")
+	}
+}
+
+func TestValidateStoryQuality_InventedRepoStillFatal(t *testing.T) {
+	t.Parallel()
+	res := validateStoryQuality(finalStoryDraft{
+		Title:           "Work in acme/a",
+		Opening:         "First about acme/a. Second sentence here. Third sentence continues the thread.",
+		StoryParagraphs: []string{"p1", "p2", "p3"},
+		TopProjects: []finalTopProject{
+			{Repo: "evil/unknown", Summary: "s", WhyItMatters: "m"},
+		},
+	}, 10, []string{"acme/a"}, StoryQualityHints{})
+	if !res.HasFatal() {
+		t.Fatalf("expected fatal for invented topProjects repo, got %#v", res)
 	}
 }

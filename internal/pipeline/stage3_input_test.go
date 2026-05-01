@@ -52,8 +52,8 @@ func TestCompactStage3PayloadForBudget(t *testing.T) {
 	if len(raw) > jsonBudget {
 		t.Fatalf("payload len=%d want <= %d", len(raw), jsonBudget)
 	}
-	if topN > 3 {
-		t.Fatalf("topN=%d want <=3", topN)
+	if topN > 5 {
+		t.Fatalf("topN=%d want <=5", topN)
 	}
 	if ev > 6 {
 		t.Fatalf("evidence lines=%d want <=6", ev)
@@ -80,7 +80,7 @@ func TestBuildStoryHookSeed_ReposByActivityAndSignals(t *testing.T) {
 	}
 	var stage2 crossRepoSynthesis
 	stage2.DominantThemes = []string{"UI improvements", "initial setup"}
-	seed := BuildStoryHookSeed(prep, stage2)
+	seed := BuildStoryHookSeed(prep, stage2, nil)
 	if seed.PrimaryRepo != "high/activity" {
 		t.Fatalf("primaryRepo=%q want high/activity", seed.PrimaryRepo)
 	}

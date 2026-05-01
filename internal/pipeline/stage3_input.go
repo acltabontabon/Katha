@@ -13,7 +13,7 @@ import (
 const (
 	stage3PeriodSummaryMaxRunes = 500
 	stage3MaxThemes             = 8
-	stage3MaxTopRepos           = 3
+	stage3MaxTopRepos           = 5
 	stage3MaxEvidencePerRepo    = 2
 	stage3EvidenceLineMaxRunes  = 160
 	// storyHookSeedMaxJSONChars caps storyHook seed JSON in the Stage 3 user prompt (~1k budget for seed + constraint).
@@ -30,8 +30,38 @@ type StoryHookSeed struct {
 }
 
 // BuildStoryHookSeed ranks repositories by activity count and collects themes plus representative commit lines.
-func BuildStoryHookSeed(prepared preparedInput, stage2 crossRepoSynthesis) StoryHookSeed {
+func BuildStoryHookSeed(prepared preparedInput, stage2 crossRepoSynthesis, inv []RepoInventoryEntry) StoryHookSeed {
 	var out StoryHookSeed
+	if len(inv) > 0 {
+		out.PrimaryRepo = strings.TrimSpace(inv[0].RepoName)
+		if len(inv) > 1 {
+			out.SecondaryRepo = strings.TrimSpace(inv[1].RepoName)
+		}
+		out.Themes = capStrings(stage2.DominantThemes, 3, 48)
+		seen := map[string]struct{}{}
+		for _, a := range prepared.Activities {
+			if len(out.Signals) >= 3 {
+				break
+			}
+			if a.Type != string(domain.ActivityCommit) {
+				continue
+			}
+			if out.PrimaryRepo != "" && strings.TrimSpace(a.Repo) != out.PrimaryRepo {
+				continue
+			}
+			clean := strings.TrimSpace(normalizeCommitMessage(a.Title))
+			if len([]rune(clean)) < 12 {
+				continue
+			}
+			key := strings.ToLower(clean)
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			out.Signals = append(out.Signals, truncateRunes(clean, 72))
+		}
+		return out
+	}
 	top := prepared.TopRepositories
 	n := len(top)
 	if n == 0 {

@@ -18,6 +18,15 @@ const (
 	reasonStoryBeatOverlap        = "storyReflection or storyMeaning is too similar to an earlier beat (rewrite with a new layer of meaning)"
 )
 
+// shortNoteBodyText returns the single short_note paragraph (storyParagraphs[0] or legacy storyHook).
+func shortNoteBodyText(d finalStoryDraft) string {
+	sp := trimParagraphList(d.StoryParagraphs)
+	if len(sp) > 0 {
+		return sp[0]
+	}
+	return strings.TrimSpace(d.StoryHook)
+}
+
 func reasonsAreOnlyNarrativeEchoReasons(reasons []string) bool {
 	if len(reasons) == 0 {
 		return false
@@ -127,6 +136,7 @@ var bannedPhrases = []string{
 
 var genericTitlePatterns = []string{
 	"engineering journal",
+	"engineering chapter",
 	"katha journal",
 	"weekly summary",
 	"monthly recap",
@@ -157,14 +167,7 @@ type StoryQualityHints struct {
 
 // MinTopProjectsRequired is the minimum topProjects entries for this activity level and repo count.
 func MinTopProjectsRequired(activityTotal, availableRepoCount int) int {
-	if availableRepoCount <= 0 {
-		return 0
-	}
-	desired := 1
-	if activityTotal >= 8 {
-		desired = 2
-	}
-	return min(availableRepoCount, desired)
+	return MinTopProjectsRequiredV2(activityTotal, availableRepoCount, false)
 }
 
 func effectiveRepoCount(hints StoryQualityHints, knownReposLen int) int {
@@ -247,9 +250,44 @@ func minNextChapterRequired(activityTotal int, hints StoryQualityHints, knownRep
 	return 2
 }
 
-func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos []string, hints StoryQualityHints) []string {
-	var reasons []string
+type StoryValidationResult struct {
+	FatalErrors      []string
+	RepairableIssues []string
+	Warnings         []string
+}
+
+func (r StoryValidationResult) HasFatal() bool {
+	return len(r.FatalErrors) > 0
+}
+
+func (r StoryValidationResult) All() []string {
+	return append(append(append([]string(nil), r.FatalErrors...), r.RepairableIssues...), r.Warnings...)
+}
+
+// ActionableReasons returns fatal + repairable issues only.
+// Warnings must not trigger Stage 3 retry or quality_check_failed.
+func (r StoryValidationResult) ActionableReasons() []string {
+	out := make([]string, 0, len(r.FatalErrors)+len(r.RepairableIssues))
+	out = append(out, r.FatalErrors...)
+	out = append(out, r.RepairableIssues...)
+	return out
+}
+
+func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos []string, hints StoryQualityHints) StoryValidationResult {
+	var res StoryValidationResult
+	// Fatal: empty story body (canonical field only)
+	if len(trimParagraphList(draft.StoryParagraphs)) == 0 {
+		res.FatalErrors = append(res.FatalErrors, "empty storyParagraphs")
+	}
+	// Fatal: missing title
+	if strings.TrimSpace(draft.Title) == "" {
+		res.FatalErrors = append(res.FatalErrors, "missing title")
+	}
+
 	opening := strings.TrimSpace(draft.Opening)
+	if opening == "" {
+		opening = joinParagraphBlocks(trimParagraphList(draft.StoryParagraphs))
+	}
 	minOpening := 2
 	if activityTotal >= 8 {
 		minOpening = 3
@@ -257,19 +295,25 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if tinyActivityWindow(activityTotal, hints) || hints.ShortNote {
 		minOpening = 1
 	}
+
 	if hints.ShortNote && storyBeatsCompleteShortNote(&draft) {
-		h := strings.TrimSpace(draft.StoryHook)
+		body := shortNoteBodyText(draft)
+		h := body
 		if !storyHookConcrete(h, knownRepos, hints) {
-			reasons = append(reasons, reasonStoryHookConcrete)
+			res.RepairableIssues = append(res.RepairableIssues, reasonStoryHookConcrete)
 		}
 		if narrativeFieldHasConsecutiveNearDuplicates(h) {
-			reasons = append(reasons, reasonOpeningConsecutiveDup)
+			res.RepairableIssues = append(res.RepairableIssues, reasonOpeningConsecutiveDup)
 		}
-		if countOpeningUnits(opening) < minOpening {
-			reasons = append(reasons, fmt.Sprintf("short_note body must read as at least %d sentence unit(s) with concrete work", minOpening))
+		openingCheck := opening
+		if strings.TrimSpace(openingCheck) == "" {
+			openingCheck = body
 		}
-		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
-			reasons = append(reasons, "intro should mention at least one known repository or listed theme")
+		if countOpeningUnits(openingCheck) < minOpening {
+			res.RepairableIssues = append(res.RepairableIssues, fmt.Sprintf("short_note body must read as at least %d sentence unit(s) with concrete work", minOpening))
+		}
+		if countOpeningUnits(openingCheck) >= minOpening && !openingRelaxedOK(openingCheck, knownRepos, hints) {
+			res.RepairableIssues = append(res.RepairableIssues, "intro should mention at least one known repository or listed theme")
 		}
 	} else if storyBeatsCompleteFull(&draft) {
 		h := strings.TrimSpace(draft.StoryHook)
@@ -277,138 +321,76 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		r := strings.TrimSpace(draft.StoryReflection)
 		m := strings.TrimSpace(draft.StoryMeaning)
 		if !storyHookConcrete(h, knownRepos, hints) {
-			reasons = append(reasons, reasonStoryHookConcrete)
+			res.RepairableIssues = append(res.RepairableIssues, reasonStoryHookConcrete)
 		}
 		if !storyExecutionGrounded(e, knownRepos, hints) {
-			reasons = append(reasons, reasonStoryExecutionConcrete)
+			res.RepairableIssues = append(res.RepairableIssues, reasonStoryExecutionConcrete)
 		}
 		if !storyReflectionHasInsight(r) {
-			reasons = append(reasons, reasonStoryReflectionInsight)
+			res.RepairableIssues = append(res.RepairableIssues, reasonStoryReflectionInsight)
 		}
 		if !storyMeaningHasTakeaway(m) {
-			reasons = append(reasons, reasonStoryMeaningTakeaway)
+			res.RepairableIssues = append(res.RepairableIssues, reasonStoryMeaningTakeaway)
 		}
 		th := narrativeBeatOverlapThreshold
 		if narrativeBeatsTooSimilar(h, e, th) || narrativeBeatsTooSimilar(e, r, th) ||
 			narrativeBeatsTooSimilar(h, r, th) || narrativeBeatsTooSimilar(r, m, th) ||
 			narrativeBeatsTooSimilar(h, m, th) || narrativeBeatsTooSimilar(e, m, th) {
-			reasons = append(reasons, reasonStoryBeatOverlap)
+			res.RepairableIssues = append(res.RepairableIssues, reasonStoryBeatOverlap)
 		}
 		if narrativeFieldHasConsecutiveNearDuplicates(h) || narrativeFieldHasConsecutiveNearDuplicates(e) ||
 			narrativeFieldHasConsecutiveNearDuplicates(r) || narrativeFieldHasConsecutiveNearDuplicates(m) {
-			reasons = append(reasons, reasonOpeningConsecutiveDup)
+			res.RepairableIssues = append(res.RepairableIssues, reasonOpeningConsecutiveDup)
 		}
 		if countOpeningUnits(opening) < minOpening {
-			reasons = append(reasons, fmt.Sprintf("composed intro must read as at least %d sentence units with concrete work", minOpening))
+			res.RepairableIssues = append(res.RepairableIssues, fmt.Sprintf("composed intro must read as at least %d sentence units with concrete work", minOpening))
 		}
 		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
-			reasons = append(reasons, "intro should mention at least one known repository or listed theme")
+			res.RepairableIssues = append(res.RepairableIssues, "intro should mention at least one known repository or listed theme")
 		}
-		// Extra keyword heuristics only when the intro is not already grounded via repo, theme, or synthesis (openingRelaxedOK).
 		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 &&
 			!openingHasConcreteWorkArea(opening) &&
 			!openingRelaxedOK(opening, knownRepos, hints) {
-			reasons = append(reasons, "intro should mention at least one concrete work area")
+			res.RepairableIssues = append(res.RepairableIssues, "intro should mention at least one concrete work area")
 		}
-		reasons = append(reasons, validateStoryNarrativePacing(draft)...)
 	} else {
 		if countOpeningUnits(opening) < minOpening {
-			reasons = append(reasons, fmt.Sprintf("opening must be at least %d sentences with concrete work", minOpening))
+			res.RepairableIssues = append(res.RepairableIssues, fmt.Sprintf("opening must be at least %d sentences with concrete work", minOpening))
 		}
 		if strings.HasPrefix(strings.ToLower(opening), "as i reflect") {
-			reasons = append(reasons, "opening must not start with as I reflect")
+			res.RepairableIssues = append(res.RepairableIssues, "opening must not start with as I reflect")
 		}
 		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
-			reasons = append(reasons, "opening should mention at least one known repository or listed theme")
-		}
-		if countOpeningUnits(opening) >= minOpening && activityTotal >= 8 &&
-			!openingHasConcreteWorkArea(opening) &&
-			!openingRelaxedOK(opening, knownRepos, hints) {
-			reasons = append(reasons, "opening should mention at least one concrete work area")
+			res.RepairableIssues = append(res.RepairableIssues, "opening should mention at least one known repository or listed theme")
 		}
 	}
-	corpus := joinDraftText(draft)
-	low := strings.ToLower(corpus)
-	for _, phrase := range bannedPhrases {
-		if strings.Contains(low, phrase) {
-			reasons = append(reasons, "contains banned phrase: "+phrase)
-		}
+
+	// Warnings
+	if !tinyActivityWindow(activityTotal, hints) && !hints.ShortNote && activityTotal >= 8 && len(draft.NotesForLater) < 1 {
+		res.Warnings = append(res.Warnings, "missing notesForLater")
 	}
-	if len(draft.KeyMoments) > 3 {
-		reasons = append(reasons, "keyMoments must have at most 3 entries (overflow belongs in storyReflection or storyMeaning)")
+	if len(draft.KeyMoments) == 0 {
+		res.Warnings = append(res.Warnings, "missing highlights")
 	}
-	if minKM := minKeyMomentsRequired(activityTotal, hints, len(knownRepos)); !tinyActivityWindow(activityTotal, hints) && !hints.ShortNote && minKM > 0 && len(draft.KeyMoments) < minKM {
-		reasons = append(reasons, fmt.Sprintf("keyMoments must have at least %d substantive highlights for the amount of activity (see evidence scope)", minKM))
+
+	if len(draft.TopProjects) > 5 {
+		res.RepairableIssues = append(res.RepairableIssues, "topProjects must have at most 5 entries")
 	}
-	listTooLong := func(field string, n int) {
-		if n > 3 {
-			reasons = append(reasons, field+" must have at most 3 entries (overflow belongs in storyReflection or storyMeaning)")
-		}
+
+	if bad := unknownTopProjectRepos(draft.TopProjects, knownRepos); len(bad) > 0 {
+		res.FatalErrors = append(res.FatalErrors, fmt.Sprintf("fatal: invented or unknown repository in topProjects: %v", bad))
 	}
-	listTooLong("problemsSolved", len(draft.ProblemsSolved))
-	listTooLong("frictionPoints", len(draft.FrictionPoints))
-	listTooLong("learnings", len(draft.Learnings))
-	listTooLong("performanceReviewNotes", len(draft.PerformanceReviewNotes))
-	listTooLong("nextChapter", len(draft.NextChapter))
-	if len(draft.TopProjects) > 3 {
-		reasons = append(reasons, "topProjects must have at most 3 entries")
-	}
-	if !tinyActivityWindow(activityTotal, hints) && !hints.ShortNote && activityTotal >= 8 && len(draft.PerformanceReviewNotes) < 1 {
-		reasons = append(reasons, "need at least one note-for-later line for the amount of activity")
-	}
-	if !hints.ShortNote && sectionTooThin(draft.KeyMoments, activityTotal) {
-		reasons = append(reasons, "keyMoments are too thin or too few for the amount of activity")
-	}
-	if !hints.ShortNote && problemsSolvedInsufficient(draft, activityTotal, hints, len(knownRepos)) {
-		reasons = append(reasons, "problemsSolved are too thin or too few")
-	}
-	if !hints.ShortNote && learningsInsufficient(draft, activityTotal, hints, len(knownRepos)) {
-		reasons = append(reasons, "learnings are too thin or too few")
-	}
-	if !hints.ShortNote && (oneLinerMajority(draft.KeyMoments) || oneLinerMajoritySparse(draft.ProblemsSolved) || oneLinerMajoritySparse(draft.Learnings)) {
-		reasons = append(reasons, "too many one-line bullets in key sections")
-	}
-	if minN := minNextChapterRequired(activityTotal, hints, len(knownRepos)); !hints.ShortNote && minN > 0 && len(draft.NextChapter) < minN {
-		reasons = append(reasons, fmt.Sprintf("need at least %d next chapter item(s) for the amount of activity", minN))
-	}
-	rc := effectiveRepoCount(hints, len(knownRepos))
-	if minTP := MinTopProjectsRequired(activityTotal, rc); !hints.ShortNote && activityTotal >= 8 && rc > 0 && len(draft.TopProjects) < minTP {
-		if rc == 1 {
-			reasons = append(reasons, fmt.Sprintf("topProjects must include the active repository for this range (need at least %d)", minTP))
-		} else {
-			reasons = append(reasons, fmt.Sprintf("topProjects must include at least %d of the %d active repositories for this range", minTP, rc))
-		}
-	}
-	if len(knownRepos) > 0 && len(draft.TopProjects) > 0 && !topProjectsReferenceRealRepos(draft.TopProjects, knownRepos) {
-		reasons = append(reasons, "topProjects must reference real repositories from the evidence")
-	}
-	ns := strings.TrimSpace(draft.NarrativeSummary)
-	if !storyBeatsCompleteFull(&draft) && !storyBeatsCompleteShortNote(&draft) {
-		if narrativeFieldHasConsecutiveNearDuplicates(opening) {
-			reasons = append(reasons, reasonOpeningConsecutiveDup)
-		}
-		if narrativeFieldHasConsecutiveNearDuplicates(ns) {
-			reasons = append(reasons, reasonNarrativeConsecutiveDup)
-		}
-		if narrativeCrossFieldEchoesOpening(opening, ns) {
-			reasons = append(reasons, reasonNarrativeEchoesOpening)
-		}
-	}
+
 	if !tinyActivityWindow(activityTotal, hints) && activityTotal >= 8 {
 		if ListHasStringNearDuplicates(draft.KeyMoments) {
-			reasons = append(reasons, "keyMoments contains duplicate or near-duplicate items")
+			res.RepairableIssues = append(res.RepairableIssues, "keyMoments contains duplicate or near-duplicate items")
 		}
 		if ListHasStringNearDuplicates(draft.ProblemsSolved) {
-			reasons = append(reasons, "problemsSolved contains duplicate or near-duplicate items")
-		}
-		if ListHasStringNearDuplicates(draft.Learnings) {
-			reasons = append(reasons, "learnings contains duplicate or near-duplicate items")
-		}
-		if ListHasStringNearDuplicates(draft.NextChapter) {
-			reasons = append(reasons, "nextChapter contains duplicate or near-duplicate items")
+			res.RepairableIssues = append(res.RepairableIssues, "problemsSolved contains duplicate or near-duplicate items")
 		}
 	}
-	return reasons
+
+	return res
 }
 
 func storyHookConcrete(hook string, knownRepos []string, hints StoryQualityHints) bool {
@@ -553,6 +535,27 @@ func storyMeaningHasTakeaway(s string) bool {
 		}
 	}
 	return len([]rune(s)) >= 120
+}
+
+func unknownTopProjectRepos(projects []finalTopProject, known []string) []string {
+	set := make(map[string]struct{}, len(known))
+	for _, k := range known {
+		k = strings.TrimSpace(k)
+		if k != "" {
+			set[k] = struct{}{}
+		}
+	}
+	var bad []string
+	for _, p := range projects {
+		r := strings.TrimSpace(p.Repo)
+		if r == "" {
+			continue
+		}
+		if _, ok := set[r]; !ok {
+			bad = append(bad, r)
+		}
+	}
+	return bad
 }
 
 func topProjectsReferenceRealRepos(projects []finalTopProject, known []string) bool {

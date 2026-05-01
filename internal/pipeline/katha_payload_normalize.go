@@ -229,7 +229,16 @@ func stringFieldFromMap(m map[string]interface{}, keys ...string) string {
 }
 
 func buildStoryCorpusFromMap(m map[string]interface{}) string {
+	var spLines []string
+	if sp, ok := m["storyParagraphs"]; ok && sp != nil {
+		if arr, ok2 := sp.([]interface{}); ok2 {
+			for _, el := range arr {
+				spLines = append(spLines, stringFromAny(el))
+			}
+		}
+	}
 	parts := []string{
+		strings.Join(spLines, " "),
 		stringFieldFromMap(m, "opening", "Opening"),
 		stringFieldFromMap(m, "story", "Story"),
 		stringFieldFromMap(m, "intro", "Intro"),
@@ -306,6 +315,24 @@ func NormalizeKathaPayload(m map[string]interface{}) domain.NormalizationDiagnos
 					out[i] = s
 				}
 				m["paragraphs"] = out
+			}
+		}
+	}
+	if sp, ok := m["storyParagraphs"]; ok && sp != nil {
+		if arr, ok2 := sp.([]interface{}); ok2 {
+			var lines []string
+			for _, el := range arr {
+				lines = append(lines, stringFromAny(el))
+			}
+			next := dedupeParagraphsInOrder(lines, &diag, "storyParagraphs")
+			if len(next) == 0 {
+				delete(m, "storyParagraphs")
+			} else {
+				out := make([]interface{}, len(next))
+				for i, s := range next {
+					out[i] = s
+				}
+				m["storyParagraphs"] = out
 			}
 		}
 	}

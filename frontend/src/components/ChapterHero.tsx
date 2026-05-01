@@ -5,6 +5,7 @@ import type { KathaEntry } from "../types";
 import { presetEyebrow, themeFromTitle } from "../lib/chapterUtils";
 import { chapterRevealVariants } from "../lib/motionPresets";
 import { highlightNarrative } from "../lib/narrativeHighlights";
+import { getKathaHeroParagraphs } from "../lib/kathaHeroBody";
 
 type Props = {
   entry: KathaEntry;
@@ -49,14 +50,11 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
     () => [...workstreams, ...entry.themes, parsedTheme].filter(Boolean) as string[],
     [workstreams, entry.themes, parsedTheme],
   );
-  const openingPreview = entry.opening?.trim() ?? "";
-  const hasStoryBeats = Boolean(
-    entry.storyHook?.trim() &&
-      entry.storyReflection?.trim() &&
-      entry.storyMeaning?.trim() &&
-      openingPreview.includes("\n\n"),
+  const heroParagraphs = useMemo(
+    () => getKathaHeroParagraphs(entry),
+    [entry.id, entry.opening, entry.narrative, entry.storyParagraphs],
   );
-  const openingSource = entry.opening?.trim() || entry.narrative;
+  const openingSource = heroParagraphs.join("\n\n") || entry.opening?.trim() || entry.narrative;
   const highlightedOpening = useMemo(
     () => highlightNarrative(openingSource, themeHints),
     [openingSource, themeHints],
@@ -96,28 +94,6 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
       >
         {highlightedOpening}
       </motion.div>
-
-      {!hasStoryBeats && entry.narrativeSummary ? (
-        <motion.p
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 8 }}
-          transition={{ duration: 0.28 }}
-          className={`mt-6 max-w-3xl font-sans leading-relaxed text-ink-700/95 ${focusMode ? "text-base" : "text-[0.98rem]"}`}
-        >
-          {entry.narrativeSummary}
-        </motion.p>
-      ) : null}
-
-      {!hasStoryBeats ? (
-        <motion.p
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 6 }}
-          transition={{ duration: 0.24 }}
-          className={`mt-6 max-w-2xl font-sans leading-relaxed text-ink-600/90 ${focusMode ? "text-base" : "text-[0.95rem]"}`}
-        >
-          {entry.summary}
-        </motion.p>
-      ) : null}
 
       {uniqueThemes.length > 0 ? (
         <motion.div

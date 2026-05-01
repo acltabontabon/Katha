@@ -76,6 +76,8 @@ function toEntry(input: unknown): KathaEntry {
   const timeline = Array.isArray(source.timeline) ? source.timeline : [];
   return {
     ...(source as unknown as KathaEntry),
+    storyParagraphs: normalizeStringArray(source.storyParagraphs),
+    storyType: typeof source.storyType === "string" ? source.storyType : undefined,
     workstreams: normalizeStringArray(source.workstreams),
     topProjects: (topProjects as KathaEntry["topProjects"]).map((project) => ({
       ...project,
@@ -176,7 +178,7 @@ function friendlyFailureAction(code: string): string {
     case "json_parse_failed":
       return "Try again.";
     case "story_incomplete":
-      return "Try again with the same range — the model returned JSON that was missing story sections.";
+      return "Try again — Katha received valid JSON but could not find a usable story paragraph.";
     case "empty_response":
       return "Try again.";
     case "quality_check_failed":

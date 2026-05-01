@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type RangePreset string
 
@@ -101,10 +104,14 @@ type RangeActivity struct {
 }
 
 type Katha struct {
-	ID                     string         `json:"id"`
-	CreatedAt              time.Time      `json:"createdAt"`
-	Range                  TimeRange      `json:"range"`
-	Title                  string         `json:"title"`
+	ID        string    `json:"id"`
+	CreatedAt time.Time `json:"createdAt"`
+	Range     TimeRange `json:"range"`
+	Title     string    `json:"title"`
+	// StoryParagraphs is the only canonical source for the main article body (merged, deduped server-side).
+	StoryParagraphs []string `json:"storyParagraphs,omitempty"`
+	// StoryType is the deterministic narrative shape: short_note | focused_chapter | multi_repo_chapter.
+	StoryType              string         `json:"storyType,omitempty"`
 	Summary                string         `json:"summary"`
 	NarrativeSummary       string         `json:"narrativeSummary,omitempty"`
 	StoryHook              string         `json:"storyHook,omitempty"`
@@ -117,6 +124,8 @@ type Katha struct {
 	TopProjects            []TopProject   `json:"topProjects"`
 	KeyMoments             []string       `json:"keyMoments"`
 	KeyMomentsEvidence     [][]string     `json:"keyMomentsEvidence,omitempty"`
+	Highlights             []string       `json:"highlights,omitempty"`   // New field
+	RepoMentions           []RepoMention  `json:"repoMentions,omitempty"` // New field
 	ProblemsSolved         []string       `json:"problemsSolved"`
 	ProblemsSolvedEvidence [][]string     `json:"problemsSolvedEvidence,omitempty"`
 	FrictionPoints         []string       `json:"frictionPoints"`
@@ -125,13 +134,20 @@ type Katha struct {
 	LearningsEvidence      [][]string     `json:"learningsEvidence,omitempty"`
 	Evidence               []EvidenceItem `json:"evidence"`
 	PerformanceReviewNotes []string       `json:"performanceReviewNotes"`
+	NotesForLater          []string       `json:"notesForLater,omitempty"` // New field
 	PerformanceEvidence    [][]string     `json:"performanceEvidence,omitempty"`
 	NextChapter            []string       `json:"nextChapter"`
 	Themes                 []string       `json:"themes"`
+	Tags                   []string       `json:"tags,omitempty"` // New field
 	Narrative              string         `json:"narrative"`
 	Raw                    []string       `json:"raw"`
 	Timeline               []Timeline     `json:"timeline"`
 	Generation             GenerationInfo `json:"generation"`
+}
+
+type RepoMention struct {
+	Repo    string `json:"repo"`
+	Mention string `json:"mention"`
 }
 
 type Timeline struct {
@@ -196,6 +212,8 @@ type GenerationRequest struct {
 	ModelName            string
 	Debug                bool
 	OnGenerationProgress func(GenerationProgress)
+	// RecentTitles is up to 5 prior chapter titles (newest last) to discourage repetition.
+	RecentTitles []string
 }
 
 type GenerationDiagnostics struct {
@@ -223,6 +241,61 @@ type GenerationDiagnostics struct {
 	UnloadAttempted   bool                         `json:"unloadAttempted"`
 	UnloadResult      string                       `json:"unloadResult"`
 	UnloadError       string                       `json:"unloadError,omitempty"`
+
+	// Validation severity levels
+	FatalErrors      []string `json:"fatalErrors,omitempty"`
+	RepairableIssues []string `json:"repairableIssues,omitempty"`
+	Warnings         []string `json:"warnings,omitempty"`
+
+	// Supporting sections
+	OptionalBackfillApplied bool     `json:"optionalBackfillApplied,omitempty"`
+	HiddenOptionalSections  []string `json:"hiddenOptionalSections,omitempty"`
+	FinalRenderedSections   []string `json:"finalRenderedSections,omitempty"`
+	MissingOptionalSections []string `json:"missingOptionalSections,omitempty"`
+
+	// Core vs optional outcome (Stage 3)
+	CoreStoryValid                  bool `json:"coreStoryValid,omitempty"`
+	GenerationSucceededWithWarnings bool `json:"generationSucceededWithWarnings,omitempty"`
+
+	// Repo coverage
+	ActiveRepos                  []string `json:"activeRepos,omitempty"`
+	ReposMentionedInStory        []string `json:"reposMentionedInStory,omitempty"`
+	ReposMentionedInRepoMentions []string `json:"reposMentionedInRepoMentions,omitempty"`
+	MissingReposBeforeRepair     []string `json:"missingReposBeforeRepair,omitempty"`
+	MissingReposAfterRepair      []string `json:"missingReposAfterRepair,omitempty"`
+
+	// NarrativeTrace is optional developer diagnostics (repo inventory, coverage, titles).
+	NarrativeTrace json.RawMessage `json:"narrativeTrace,omitempty"`
+	// StoryCanonical records merge/dedupe of model story fields into storyParagraphs (developer-facing).
+	StoryCanonical *StoryCanonicalDiagnostics `json:"storyCanonical,omitempty"`
+}
+
+// Stage3StoryIncompleteDiagnostics explains why Stage 3 JSON lacked a usable canonical body (developer-facing).
+type Stage3StoryIncompleteDiagnostics struct {
+	RawModelJSONKeys               []string `json:"rawModelJsonKeys,omitempty"`
+	NormalizedTitlePresent         bool     `json:"normalizedTitlePresent"`
+	NormalizedStoryType            string   `json:"normalizedStoryType,omitempty"`
+	StoryParagraphsBeforeTrimCount int      `json:"storyParagraphsBeforeTrimCount"`
+	StoryParagraphsAfterTrimCount  int      `json:"storyParagraphsAfterTrimCount"`
+	LegacyFieldsFound              []string `json:"legacyFieldsFound,omitempty"`
+	FallbackMappingUsed            string   `json:"fallbackMappingUsed,omitempty"`
+	StoryParagraphFallbackUsed     bool     `json:"storyParagraphFallbackUsed"`
+	FailureReason                  string   `json:"failureReason,omitempty"`
+}
+
+// StoryCanonicalDiagnostics explains how the canonical body was built from model fields.
+type StoryCanonicalDiagnostics struct {
+	RawStoryFieldPresent                bool   `json:"rawStoryFieldPresent"`
+	RawSummaryFieldPresent              bool   `json:"rawSummaryFieldPresent"`
+	RawStoryHookPresent                 bool   `json:"rawStoryHookPresent"`
+	RawStoryReflectionPresent           bool   `json:"rawStoryReflectionPresent"`
+	RawStoryMeaningPresent              bool   `json:"rawStoryMeaningPresent"`
+	CanonicalParagraphCountBeforeDedupe int    `json:"canonicalParagraphCountBeforeDedupe"`
+	CanonicalParagraphCountAfterDedupe  int    `json:"canonicalParagraphCountAfterDedupe"`
+	DuplicateParagraphsRemoved          int    `json:"duplicateParagraphsRemoved"`
+	DuplicateSourceFieldsRemoved        int    `json:"duplicateSourceFieldsRemoved"`
+	StoryType                           string `json:"storyType"`
+	SmallActivityModeApplied            bool   `json:"smallActivityModeApplied"`
 }
 
 type GenerationStageDiagnostics struct {
@@ -251,4 +324,39 @@ type GenerationStageDiagnostics struct {
 	DetectedMarkdownFence string                    `json:"detectedMarkdownFence,omitempty"` // "yes" or "no"
 	DetectedJSONCandidate string                    `json:"detectedJsonCandidate,omitempty"` // "yes" or "no"
 	Normalization         *NormalizationDiagnostics `json:"normalization,omitempty"`
+	// Stage 2 extended diagnostics (Ollama multi-stage journal).
+	Stage2InputChars         int  `json:"stage2InputChars,omitempty"`
+	Stage2OutputChars        int  `json:"stage2OutputChars,omitempty"`
+	Stage2TimedOut           bool `json:"stage2TimedOut,omitempty"`
+	Stage2RetryUsed          bool `json:"stage2RetryUsed,omitempty"`
+	Stage2CompactedRetryUsed bool `json:"stage2CompactedRetryUsed,omitempty"`
+	Stage2PlanFallbackUsed   bool `json:"stage2PlanFallbackUsed,omitempty"`
+	// Stage 3 specific diagnostics
+	Stage3InputChars         int   `json:"stage3InputChars,omitempty"`
+	Stage3DurationMs         int64 `json:"stage3DurationMs,omitempty"`
+	Stage3RetryUsed          bool  `json:"stage3RetryUsed,omitempty"`
+	Stage3CompactedRetryUsed bool  `json:"stage3CompactedRetryUsed,omitempty"`
+	// Title repair / polish (often recorded on the stage3 diagnostics row).
+	RawGeneratedTitle     string   `json:"rawGeneratedTitle,omitempty"`
+	FinalTitle            string   `json:"finalTitle,omitempty"`
+	TitleRepairApplied    bool     `json:"titleRepairApplied,omitempty"`
+	TitleRepairReason     string   `json:"titleRepairReason,omitempty"`
+	RecentTitlesCompared  int      `json:"recentTitlesCompared,omitempty"`
+	TitleLength           int      `json:"titleLength,omitempty"`
+	TitleWordCount        int      `json:"titleWordCount,omitempty"`
+	TitleRejectedPatterns []string `json:"titleRejectedPatterns,omitempty"`
+	// StoryIncompleteContract is set when this stage fails with story_incomplete (parse-time body contract).
+	StoryIncompleteContract *Stage3StoryIncompleteDiagnostics `json:"storyIncompleteContract,omitempty"`
+
+	// Stage 3 validation severity (warnings do not fail generation)
+	FatalErrors      []string `json:"fatalErrors,omitempty"`
+	RepairableIssues []string `json:"repairableIssues,omitempty"`
+	Warnings         []string `json:"warnings,omitempty"`
+
+	OptionalBackfillApplied         bool     `json:"optionalBackfillApplied,omitempty"`
+	HiddenOptionalSections          []string `json:"hiddenOptionalSections,omitempty"`
+	FinalRenderedSections           []string `json:"finalRenderedSections,omitempty"`
+	MissingOptionalSections         []string `json:"missingOptionalSections,omitempty"`
+	CoreStoryValid                  bool     `json:"coreStoryValid,omitempty"`
+	GenerationSucceededWithWarnings bool     `json:"generationSucceededWithWarnings,omitempty"`
 }

@@ -44,7 +44,7 @@ func TestNormalizeStage3FinalDraft_narrativeFromRemainderNotFirstSentence(t *tes
 		TopProjects:      []finalTopProject{{Repo: "acme/api", Summary: "x"}},
 		KeyMoments:       []string{"moment one is substantive enough here."},
 	}
-	normalizeStage3FinalDraft(d, false)
+	normalizeStage3FinalDraft(d, false, nil)
 	ns := strings.TrimSpace(d.NarrativeSummary)
 	if ns == "" {
 		t.Fatal("expected narrativeSummary repair")

@@ -59,6 +59,20 @@ export interface NormalizationDiagnostics {
   removedContentPreviews?: string[];
 }
 
+export interface StoryCanonicalDiagnostics {
+  rawStoryFieldPresent: boolean;
+  rawSummaryFieldPresent: boolean;
+  rawStoryHookPresent: boolean;
+  rawStoryReflectionPresent: boolean;
+  rawStoryMeaningPresent: boolean;
+  canonicalParagraphCountBeforeDedupe: number;
+  canonicalParagraphCountAfterDedupe: number;
+  duplicateParagraphsRemoved: number;
+  duplicateSourceFieldsRemoved: number;
+  storyType: string;
+  smallActivityModeApplied: boolean;
+}
+
 export interface GenerationStageDiagnostics {
   stage: string;
   startedAt: string;
@@ -83,6 +97,28 @@ export interface GenerationStageDiagnostics {
   detectedMarkdownFence?: string;
   detectedJsonCandidate?: string;
   normalization?: NormalizationDiagnostics;
+  storyIncompleteContract?: Stage3StoryIncompleteDiagnostics;
+  fatalErrors?: string[];
+  repairableIssues?: string[];
+  warnings?: string[];
+  optionalBackfillApplied?: boolean;
+  hiddenOptionalSections?: string[];
+  finalRenderedSections?: string[];
+  missingOptionalSections?: string[];
+  coreStoryValid?: boolean;
+  generationSucceededWithWarnings?: boolean;
+}
+
+export interface Stage3StoryIncompleteDiagnostics {
+  rawModelJsonKeys?: string[];
+  normalizedTitlePresent?: boolean;
+  normalizedStoryType?: string;
+  storyParagraphsBeforeTrimCount: number;
+  storyParagraphsAfterTrimCount: number;
+  legacyFieldsFound?: string[];
+  fallbackMappingUsed?: string;
+  storyParagraphFallbackUsed: boolean;
+  failureReason?: string;
 }
 
 export interface GenerationDiagnostics {
@@ -110,6 +146,17 @@ export interface GenerationDiagnostics {
   unloadAttempted: boolean;
   unloadResult: string;
   unloadError?: string;
+  narrativeTrace?: unknown;
+  storyCanonical?: StoryCanonicalDiagnostics;
+  fatalErrors?: string[];
+  repairableIssues?: string[];
+  warnings?: string[];
+  optionalBackfillApplied?: boolean;
+  hiddenOptionalSections?: string[];
+  finalRenderedSections?: string[];
+  missingOptionalSections?: string[];
+  coreStoryValid?: boolean;
+  generationSucceededWithWarnings?: boolean;
 }
 
 export interface TimeRange {
@@ -123,6 +170,8 @@ export interface KathaEntry {
   createdAt: string;
   range: TimeRange;
   title: string;
+  storyParagraphs?: string[];
+  storyType?: string;
   summary: string;
   narrativeSummary?: string;
   storyHook?: string;

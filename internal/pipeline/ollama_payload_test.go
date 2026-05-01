@@ -70,10 +70,34 @@ func TestOllamaInferenceOptions_stage1InferenceTight(t *testing.T) {
 	}
 }
 
+func TestOllamaInferenceOptions_stage2CompactPlan(t *testing.T) {
+	t.Parallel()
+	o := ollamaInferenceOptions("qwen3:8b", ollamaCallOpts{Stage2CompactPlan: true})
+	if o["temperature"] != 0.32 || o["top_p"] != 0.85 {
+		t.Fatalf("expected stage2 compact plan sampling, got %#v", o)
+	}
+	np, ok := o["num_predict"]
+	if !ok {
+		t.Fatal("expected num_predict for stage2 compact plan")
+	}
+	switch v := np.(type) {
+	case int:
+		if v != 720 {
+			t.Fatalf("num_predict want 720, got %d", v)
+		}
+	case float64:
+		if int(v) != 720 {
+			t.Fatalf("num_predict want 720, got %v", v)
+		}
+	default:
+		t.Fatalf("unexpected num_predict type %T", np)
+	}
+}
+
 func TestOllamaInferenceOptions_stage2Narrative(t *testing.T) {
 	t.Parallel()
 	o := ollamaInferenceOptions("qwen3:8b", ollamaCallOpts{Stage2Narrative: true})
-	if o["temperature"] != 0.4 || o["top_p"] != 0.85 {
+	if o["temperature"] != 0.38 || o["top_p"] != 0.85 {
 		t.Fatalf("expected stage2 narrative sampling, got %#v", o)
 	}
 }

@@ -2,7 +2,6 @@ package pipeline
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -330,23 +329,6 @@ func padEvidenceRows(texts []string, evidences [][]string) ([]string, [][]string
 	return texts, evidences
 }
 
-// storyIncompleteError marks valid JSON that still lacks required story content after normalization.
-type storyIncompleteError struct {
-	msg string
-}
-
-func (e *storyIncompleteError) Error() string {
-	if e == nil {
-		return ""
-	}
-	return e.msg
-}
-
-func isStoryIncompleteError(err error) bool {
-	var s *storyIncompleteError
-	return errors.As(err, &s)
-}
-
 func subtitleLineFromBody(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -444,17 +426,48 @@ func buildExecutionBackfillFromLists(km, ps []string) string {
 }
 
 // normalizeStage3FinalDraft fills optional fields, coerces nil slices to empty slices, and pads evidence rows.
-// Returns whether any repair was applied.
-func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool) bool {
+// raw is the decoded Stage 3 JSON object (used to read narrative[] and other shapes into storyParagraphs).
+// Returns whether any repair was applied and which source populated storyParagraphs when inferred.
+func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool, raw map[string]interface{}) (bool, string) {
 	repaired := false
 	if d == nil {
-		return false
+		return false, ""
+	}
+	if shortNote {
+		sp := trimParagraphList(d.StoryParagraphs)
+		if len(sp) > 1 {
+			best := 0
+			for i := 1; i < len(sp); i++ {
+				if ParagraphConcreteScore(sp[i]) > ParagraphConcreteScore(sp[best]) {
+					best = i
+				}
+			}
+			d.StoryParagraphs = []string{sp[best]}
+			sp = d.StoryParagraphs
+			repaired = true
+		}
+		if len(sp) == 1 && strings.TrimSpace(d.StoryHook) == "" {
+			d.StoryHook = sp[0]
+			repaired = true
+		}
+		if strings.TrimSpace(d.StoryHook) == "" && strings.TrimSpace(d.Opening) != "" {
+			d.StoryHook = strings.TrimSpace(d.Opening)
+			repaired = true
+		}
 	}
 	if !shortNote && fillStoryExecutionIfMissing(d) {
 		repaired = true
 	}
 	if storyBeatsComplete(d) {
 		composeStoryBeatsIntoOpeningField(d)
+		repaired = true
+	}
+	if !shortNote && storyBeatsCompleteFull(d) && len(trimParagraphList(d.StoryParagraphs)) == 0 {
+		h := strings.TrimSpace(d.StoryHook)
+		e := strings.TrimSpace(d.StoryExecution)
+		r := strings.TrimSpace(d.StoryReflection)
+		m := strings.TrimSpace(d.StoryMeaning)
+		d.StoryParagraphs = trimParagraphList([]string{h, e, r, m})
 		repaired = true
 	}
 	if strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) != "" && !storyBeatsComplete(d) {
@@ -468,11 +481,13 @@ func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool) bool {
 		}
 	}
 	if strings.TrimSpace(d.Subtitle) == "" {
+		bodyJoin := joinParagraphBlocks(trimParagraphList(d.StoryParagraphs))
 		sub := firstNonEmpty(
 			subtitleLineFromBody(d.NarrativeSummary),
 			subtitleLineFromBody(d.StoryHook),
 			subtitleLineFromBody(d.StoryExecution),
 			subtitleLineFromBody(d.Opening),
+			subtitleLineFromBody(bodyJoin),
 			strings.TrimSpace(d.Title),
 			joinThemesSnippet(d.Themes, 120),
 		)
@@ -482,7 +497,8 @@ func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool) bool {
 		}
 	}
 	if strings.TrimSpace(d.Summary) == "" {
-		sum := firstNonEmpty(strings.TrimSpace(d.NarrativeSummary), excerptForSummaryFromOpening(d.Opening))
+		bodyJoin := joinParagraphBlocks(trimParagraphList(d.StoryParagraphs))
+		sum := firstNonEmpty(strings.TrimSpace(d.NarrativeSummary), excerptForSummaryFromOpening(d.Opening), excerptForSummaryFromOpening(bodyJoin))
 		if sum != "" {
 			d.Summary = sum
 			repaired = true
@@ -521,58 +537,34 @@ func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool) bool {
 		d.Themes = []string{}
 		repaired = true
 	}
-	return repaired
+	mapping, _ := ensureCanonicalStoryParagraphs(d, raw)
+	if mapping != "" && mapping != "model_storyParagraphs" {
+		repaired = true
+	}
+	defaultStage3StoryType(d, shortNote)
+	return repaired, mapping
 }
 
-func draftHasMeaningfulStorySection(d *finalStoryDraft) bool {
-	if d == nil {
-		return false
+func storyParagraphsRawCountFromMap(m map[string]interface{}) int {
+	if m == nil {
+		return 0
 	}
-	for _, p := range d.TopProjects {
-		if strings.TrimSpace(p.Repo) != "" || strings.TrimSpace(p.Summary) != "" || strings.TrimSpace(p.WhyItMatters) != "" {
-			return true
+	n := 0
+	switch v := m["storyParagraphs"].(type) {
+	case []interface{}:
+		for _, el := range v {
+			if s, ok := el.(string); ok && strings.TrimSpace(s) != "" {
+				n++
+			}
 		}
-	}
-	for _, xs := range [][]string{d.KeyMoments, d.ProblemsSolved, d.FrictionPoints, d.Learnings, d.PerformanceReviewNotes, d.NextChapter} {
-		for _, s := range xs {
+	case []string:
+		for _, s := range v {
 			if strings.TrimSpace(s) != "" {
-				return true
+				n++
 			}
 		}
 	}
-	return false
-}
-
-func validateStage3AfterNormalize(d *finalStoryDraft, shortNote bool) error {
-	if d == nil {
-		return &storyIncompleteError{msg: "story draft is nil"}
-	}
-	if strings.TrimSpace(d.Title) == "" {
-		return &storyIncompleteError{msg: "missing title after normalization"}
-	}
-	if !storyBeatsComplete(d) && strings.TrimSpace(d.NarrativeSummary) == "" && strings.TrimSpace(d.Opening) == "" {
-		return &storyIncompleteError{msg: "missing narrative summary and opening after normalization"}
-	}
-	if storyBeatsComplete(d) && strings.TrimSpace(d.Opening) == "" {
-		return &storyIncompleteError{msg: "missing composed opening from story beats after normalization"}
-	}
-	meaningful := draftHasMeaningfulStorySection(d)
-	if shortNote && strings.TrimSpace(d.StoryHook) != "" {
-		meaningful = true
-	}
-	if !meaningful {
-		return &storyIncompleteError{msg: "missing meaningful story sections after normalization"}
-	}
-	if storyBeatsComplete(d) {
-		o := strings.TrimSpace(d.Opening)
-		if o != "" && !OpeningParagraphsNearDuplicateFree(o) {
-			return &storyIncompleteError{msg: "composed opening contains duplicate or near-duplicate paragraphs after normalization"}
-		}
-		if o != "" && OpeningHasTrailingCompressedSummary(o) {
-			return &storyIncompleteError{msg: "composed opening ends with a repeated summary-style paragraph"}
-		}
-	}
-	return nil
+	return n
 }
 
 func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
@@ -588,8 +580,11 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	nsPrimary, _ := splitAnchoredField(m["narrativeSummary"])
 	nsSnake, _ := splitAnchoredField(m["narrative_summary"])
 	narrativeSummary := firstNonEmpty(nsPrimary, nsSnake)
-	if strings.TrimSpace(narrativeSummary) == "" {
-		narrativeSummary = combinedSummary
+	if strings.TrimSpace(narrativeSummary) == "" && strings.TrimSpace(combinedSummary) != "" {
+		ot := strings.TrimSpace(openingText)
+		if ot == "" || !paragraphPairDuplicate(ot, combinedSummary) {
+			narrativeSummary = combinedSummary
+		}
 	}
 	hook, _ := splitAnchoredField(m["storyHook"])
 	if hook == "" {
@@ -607,9 +602,44 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 	if mean == "" {
 		mean, _ = splitAnchoredField(m["story_meaning"])
 	}
+	storyParagraphs := normalizeStringSlice(m["storyParagraphs"])
+	if len(storyParagraphs) == 0 {
+		if p, ok := m["paragraphs"]; ok {
+			storyParagraphs = normalizeStringSlice(p)
+		}
+	}
+	storyText, _ := splitAnchoredField(m["story"])
+	if storyText == "" {
+		storyText, _ = splitAnchoredField(m["Story"])
+	}
+	introText, _ := splitAnchoredField(m["intro"])
+	if introText == "" {
+		introText, _ = splitAnchoredField(m["Intro"])
+	}
+	tags := normalizeStringSlice(m["tags"])
+	if len(tags) == 0 {
+		tags = normalizeStringSlice(m["themes"])
+	}
+	var repoMentions []repoMentionS3
+	if ms, ok := m["repoMentions"].([]interface{}); ok {
+		for _, el := range ms {
+			if mm, ok := el.(map[string]interface{}); ok {
+				repoMentions = append(repoMentions, repoMentionS3{
+					Repo:    stringFromAny(mm["repo"]),
+					Mention: stringFromAny(mm["mention"]),
+				})
+			}
+		}
+	}
 	return finalStoryDraft{
 		Title:                  stringFromAny(m["title"]),
+		StoryType:              stringFromAny(m["storyType"]),
+		StoryParagraphs:        storyParagraphs,
+		Themes:                 tags,
+		RepoMentions:           repoMentions,
 		Subtitle:               subtitleText,
+		Story:                  storyText,
+		Intro:                  introText,
 		NarrativeSummary:       narrativeSummary,
 		Summary:                combinedSummary,
 		StoryHook:              hook,
@@ -629,8 +659,8 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 		LearningsEvidence:      le,
 		PerformanceReviewNotes: pr,
 		PerformanceEvidence:    pe,
+		NotesForLater:          normalizeStringSlice(m["notesForLater"]),
 		NextChapter:            normalizeStringSlice(m["nextChapter"]),
-		Themes:                 normalizeStringSlice(m["themes"]),
 	}
 }
 
@@ -708,7 +738,7 @@ func crossRepoSynthesisFromMap(m map[string]interface{}) crossRepoSynthesis {
 	if paraPlan == "" {
 		paraPlan = strings.Join(normalizeStringSlice(m["paragraphPlan"]), "; ")
 	}
-	return crossRepoSynthesis{
+	out := crossRepoSynthesis{
 		PeriodSummary:         period,
 		DominantThemes:        themes,
 		TopProjects:           top,
@@ -725,6 +755,65 @@ func crossRepoSynthesisFromMap(m map[string]interface{}) crossRepoSynthesis {
 		ConcreteEvidence:      concrete,
 		AvoidOverstating:      stringFromAny(m["avoidOverstating"]),
 		ParagraphPlan:         paraPlan,
+	}
+	if pm, ok := m["primaryThread"].(map[string]interface{}); ok {
+		out.PrimaryThread = narrativePrimaryThreadS2{
+			Repo:       stringFromAny(pm["repo"]),
+			WhyPrimary: stringFromAny(pm["whyPrimary"]),
+			MainWork:   stringFromAny(pm["mainWork"]),
+		}
+	}
+	if arr, ok := m["supportingThreads"].([]interface{}); ok {
+		for _, el := range arr {
+			sm, ok := el.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			out.SupportingThreads = append(out.SupportingThreads, narrativeSupportingThreadS2{
+				Repo:         stringFromAny(sm["repo"]),
+				RoleInStory:  stringFromAny(sm["roleInStory"]),
+				Evidence:     normalizeStringSlice(sm["evidence"]),
+				MentionStyle: stringFromAny(sm["mentionStyle"]),
+			})
+		}
+	}
+	if arr, ok := m["allReposAccountedFor"].([]interface{}); ok {
+		for _, el := range arr {
+			sm, ok := el.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			out.AllReposAccountedFor = append(out.AllReposAccountedFor, RepoAccountedFor{
+				Repo:             stringFromAny(sm["repo"]),
+				Role:             stringFromAny(sm["role"]),
+				MustMention:      boolFromAny(sm["mustMention"]),
+				SuggestedMention: stringFromAny(sm["suggestedMention"]),
+			})
+		}
+	}
+	if nm, ok := m["narrativeArc"].(map[string]interface{}); ok {
+		out.NarrativeArc = narrativeArcS2{
+			WhatHappened:  stringFromAny(nm["whatHappened"]),
+			WhyItMattered: stringFromAny(nm["whyItMattered"]),
+			WhatChanged:   stringFromAny(nm["whatChanged"]),
+			WhatComesNext: stringFromAny(nm["whatComesNext"]),
+		}
+	}
+	out.TitleSeeds = normalizeStringSlice(m["titleSeeds"])
+	out.AvoidTitlePatterns = normalizeStringSlice(m["avoidTitlePatterns"])
+	return out
+}
+
+func boolFromAny(v interface{}) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case string:
+		return strings.EqualFold(strings.TrimSpace(x), "true") || strings.TrimSpace(x) == "1"
+	case float64:
+		return x != 0
+	default:
+		return false
 	}
 }
 

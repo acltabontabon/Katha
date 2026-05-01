@@ -84,56 +84,91 @@ type GenerationDTO struct {
 }
 
 type GenerationDiagnosticsDTO struct {
-	Provider          string                          `json:"provider"`
-	ModelName         string                          `json:"modelName"`
-	Endpoint          string                          `json:"endpoint"`
-	StartedAt         string                          `json:"startedAt"`
-	DurationMs        int64                           `json:"durationMs"`
-	ActivityCount     int                             `json:"activityCount"`
-	RepoCount         int                             `json:"repoCount"`
-	SelectedCommits   int                             `json:"selectedCommits"`
-	PromptChars       int                             `json:"promptChars"`
-	ResponseStatus    int                             `json:"responseStatus"`
-	ErrorType         string                          `json:"errorType"`
-	RawError          string                          `json:"rawError"`
-	ParseError        string                          `json:"parseError"`
-	Retried           bool                            `json:"retried"`
-	RetryCount        int                             `json:"retryCount"`
-	FinalResult       string                          `json:"finalResult"`
-	FailedStage       string                          `json:"failedStage"`
-	Stages            []GenerationStageDiagnosticsDTO `json:"stages"`
-	DebugSummary      string                          `json:"debugSummary,omitempty"`
-	ValidationResult  string                          `json:"validationResult"`
-	ValidationReasons []string                        `json:"validationReasons,omitempty"`
-	UnloadAttempted   bool                            `json:"unloadAttempted"`
-	UnloadResult      string                          `json:"unloadResult"`
-	UnloadError       string                          `json:"unloadError,omitempty"`
+	Provider                        string                            `json:"provider"`
+	ModelName                       string                            `json:"modelName"`
+	Endpoint                        string                            `json:"endpoint"`
+	StartedAt                       string                            `json:"startedAt"`
+	DurationMs                      int64                             `json:"durationMs"`
+	ActivityCount                   int                               `json:"activityCount"`
+	RepoCount                       int                               `json:"repoCount"`
+	SelectedCommits                 int                               `json:"selectedCommits"`
+	PromptChars                     int                               `json:"promptChars"`
+	ResponseStatus                  int                               `json:"responseStatus"`
+	ErrorType                       string                            `json:"errorType"`
+	RawError                        string                            `json:"rawError"`
+	ParseError                      string                            `json:"parseError"`
+	Retried                         bool                              `json:"retried"`
+	RetryCount                      int                               `json:"retryCount"`
+	FinalResult                     string                            `json:"finalResult"`
+	FailedStage                     string                            `json:"failedStage"`
+	Stages                          []GenerationStageDiagnosticsDTO   `json:"stages"`
+	DebugSummary                    string                            `json:"debugSummary,omitempty"`
+	ValidationResult                string                            `json:"validationResult"`
+	ValidationReasons               []string                          `json:"validationReasons,omitempty"`
+	UnloadAttempted                 bool                              `json:"unloadAttempted"`
+	UnloadResult                    string                            `json:"unloadResult"`
+	UnloadError                     string                            `json:"unloadError,omitempty"`
+	NarrativeTrace                  json.RawMessage                   `json:"narrativeTrace,omitempty"`
+	StoryCanonical                  *domain.StoryCanonicalDiagnostics `json:"storyCanonical,omitempty"`
+	FatalErrors                     []string                          `json:"fatalErrors,omitempty"`
+	RepairableIssues                []string                          `json:"repairableIssues,omitempty"`
+	Warnings                        []string                          `json:"warnings,omitempty"`
+	OptionalBackfillApplied         bool                              `json:"optionalBackfillApplied,omitempty"`
+	HiddenOptionalSections          []string                          `json:"hiddenOptionalSections,omitempty"`
+	FinalRenderedSections           []string                          `json:"finalRenderedSections,omitempty"`
+	MissingOptionalSections         []string                          `json:"missingOptionalSections,omitempty"`
+	CoreStoryValid                  bool                              `json:"coreStoryValid,omitempty"`
+	GenerationSucceededWithWarnings bool                              `json:"generationSucceededWithWarnings,omitempty"`
 }
 
 type GenerationStageDiagnosticsDTO struct {
-	Stage                    string                           `json:"stage"`
-	StartedAt                string                           `json:"startedAt"`
-	DurationMs               int64                            `json:"durationMs"`
-	PromptChars              int                              `json:"promptChars"`
-	ResponseStatus           int                              `json:"responseStatus"`
-	ErrorType                string                           `json:"errorType"`
-	RawError                 string                           `json:"rawError"`
-	ParseError               string                           `json:"parseError"`
-	Retried                  bool                             `json:"retried"`
-	RetryCount               int                              `json:"retryCount"`
-	FinalResult              string                           `json:"finalResult"`
-	TimeoutMs                int64                            `json:"timeoutMs,omitempty"`
-	RepoCount                int                              `json:"repoCount,omitempty"`
-	EvidenceCount            int                              `json:"evidenceCount,omitempty"`
-	PromptCharsBeforeCompact int                              `json:"promptCharsBeforeCompact,omitempty"`
-	PromptCharsAfterCompact  int                              `json:"promptCharsAfterCompact,omitempty"`
-	SchemaRecovery           string                           `json:"schemaRecovery,omitempty"`
-	RawModelOutputPreview    string                           `json:"rawModelOutputPreview,omitempty"`
-	ExtractedJSONPreview     string                           `json:"extractedJsonPreview,omitempty"`
-	DetectedThinkingBlock    string                           `json:"detectedThinkingBlock,omitempty"`
-	DetectedMarkdownFence    string                           `json:"detectedMarkdownFence,omitempty"`
-	DetectedJSONCandidate    string                           `json:"detectedJsonCandidate,omitempty"`
-	Normalization            *domain.NormalizationDiagnostics `json:"normalization,omitempty"`
+	Stage                           string                                   `json:"stage"`
+	StartedAt                       string                                   `json:"startedAt"`
+	DurationMs                      int64                                    `json:"durationMs"`
+	PromptChars                     int                                      `json:"promptChars"`
+	ResponseStatus                  int                                      `json:"responseStatus"`
+	ErrorType                       string                                   `json:"errorType"`
+	RawError                        string                                   `json:"rawError"`
+	ParseError                      string                                   `json:"parseError"`
+	Retried                         bool                                     `json:"retried"`
+	RetryCount                      int                                      `json:"retryCount"`
+	FinalResult                     string                                   `json:"finalResult"`
+	TimeoutMs                       int64                                    `json:"timeoutMs,omitempty"`
+	RepoCount                       int                                      `json:"repoCount,omitempty"`
+	EvidenceCount                   int                                      `json:"evidenceCount,omitempty"`
+	PromptCharsBeforeCompact        int                                      `json:"promptCharsBeforeCompact,omitempty"`
+	PromptCharsAfterCompact         int                                      `json:"promptCharsAfterCompact,omitempty"`
+	SchemaRecovery                  string                                   `json:"schemaRecovery,omitempty"`
+	RawModelOutputPreview           string                                   `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview            string                                   `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock           string                                   `json:"detectedThinkingBlock,omitempty"`
+	DetectedMarkdownFence           string                                   `json:"detectedMarkdownFence,omitempty"`
+	DetectedJSONCandidate           string                                   `json:"detectedJsonCandidate,omitempty"`
+	Normalization                   *domain.NormalizationDiagnostics         `json:"normalization,omitempty"`
+	Stage2InputChars                int                                      `json:"stage2InputChars,omitempty"`
+	Stage2OutputChars               int                                      `json:"stage2OutputChars,omitempty"`
+	Stage2TimedOut                  bool                                     `json:"stage2TimedOut,omitempty"`
+	Stage2RetryUsed                 bool                                     `json:"stage2RetryUsed,omitempty"`
+	Stage2CompactedRetryUsed        bool                                     `json:"stage2CompactedRetryUsed,omitempty"`
+	Stage2PlanFallbackUsed          bool                                     `json:"stage2PlanFallbackUsed,omitempty"`
+	RawGeneratedTitle               string                                   `json:"rawGeneratedTitle,omitempty"`
+	FinalTitle                      string                                   `json:"finalTitle,omitempty"`
+	TitleRepairApplied              bool                                     `json:"titleRepairApplied,omitempty"`
+	TitleRepairReason               string                                   `json:"titleRepairReason,omitempty"`
+	RecentTitlesCompared            int                                      `json:"recentTitlesCompared,omitempty"`
+	TitleLength                     int                                      `json:"titleLength,omitempty"`
+	TitleWordCount                  int                                      `json:"titleWordCount,omitempty"`
+	TitleRejectedPatterns           []string                                 `json:"titleRejectedPatterns,omitempty"`
+	StoryIncompleteContract         *domain.Stage3StoryIncompleteDiagnostics `json:"storyIncompleteContract,omitempty"`
+	FatalErrors                     []string                                 `json:"fatalErrors,omitempty"`
+	RepairableIssues                []string                                 `json:"repairableIssues,omitempty"`
+	Warnings                        []string                                 `json:"warnings,omitempty"`
+	OptionalBackfillApplied         bool                                     `json:"optionalBackfillApplied,omitempty"`
+	HiddenOptionalSections          []string                                 `json:"hiddenOptionalSections,omitempty"`
+	FinalRenderedSections           []string                                 `json:"finalRenderedSections,omitempty"`
+	MissingOptionalSections         []string                                 `json:"missingOptionalSections,omitempty"`
+	CoreStoryValid                  bool                                     `json:"coreStoryValid,omitempty"`
+	GenerationSucceededWithWarnings bool                                     `json:"generationSucceededWithWarnings,omitempty"`
 }
 
 type KathaDTO struct {
@@ -141,6 +176,8 @@ type KathaDTO struct {
 	CreatedAt              string             `json:"createdAt"`
 	Range                  TimeRangeDTO       `json:"range"`
 	Title                  string             `json:"title"`
+	StoryParagraphs        []string           `json:"storyParagraphs,omitempty"`
+	StoryType              string             `json:"storyType,omitempty"`
 	Summary                string             `json:"summary"`
 	NarrativeSummary       string             `json:"narrativeSummary,omitempty"`
 	StoryHook              string             `json:"storyHook,omitempty"`
@@ -402,10 +439,22 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Detail:   "Ready for the writer",
 	})
 
+	var recentTitles []string
+	if stories, errList := a.journalStore.List(a.ctx); errList == nil {
+		for _, s := range stories {
+			if t := strings.TrimSpace(s.Title); t != "" {
+				recentTitles = append(recentTitles, t)
+				if len(recentTitles) >= 5 {
+					break
+				}
+			}
+		}
+	}
 	req := domain.GenerationRequest{
 		PreferOllama: true,
 		ModelName:    modelName,
 		Debug:        generationDebugEnabled(),
+		RecentTitles: recentTitles,
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
 		},
@@ -915,6 +964,8 @@ func toDTO(story domain.Katha) KathaDTO {
 			To:     story.Range.To.Format(time.RFC3339),
 		},
 		Title:                  story.Title,
+		StoryParagraphs:        append([]string(nil), story.StoryParagraphs...),
+		StoryType:              story.StoryType,
 		Summary:                story.Summary,
 		NarrativeSummary:       story.NarrativeSummary,
 		StoryHook:              story.StoryHook,
@@ -954,57 +1005,114 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 	stages := make([]GenerationStageDiagnosticsDTO, 0, len(in.Stages))
 	for _, stage := range in.Stages {
 		stages = append(stages, GenerationStageDiagnosticsDTO{
-			Stage:                    stage.Stage,
-			StartedAt:                stage.StartedAt,
-			DurationMs:               stage.DurationMs,
-			PromptChars:              stage.PromptChars,
-			ResponseStatus:           stage.ResponseStatus,
-			ErrorType:                stage.ErrorType,
-			RawError:                 stage.RawError,
-			ParseError:               stage.ParseError,
-			Retried:                  stage.Retried,
-			RetryCount:               stage.RetryCount,
-			FinalResult:              stage.FinalResult,
-			TimeoutMs:                stage.TimeoutMs,
-			RepoCount:                stage.RepoCount,
-			EvidenceCount:            stage.EvidenceCount,
-			PromptCharsBeforeCompact: stage.PromptCharsBeforeCompact,
-			PromptCharsAfterCompact:  stage.PromptCharsAfterCompact,
-			SchemaRecovery:           stage.SchemaRecovery,
-			RawModelOutputPreview:    stage.RawModelOutputPreview,
-			ExtractedJSONPreview:     stage.ExtractedJSONPreview,
-			DetectedThinkingBlock:    stage.DetectedThinkingBlock,
-			DetectedMarkdownFence:    stage.DetectedMarkdownFence,
-			DetectedJSONCandidate:    stage.DetectedJSONCandidate,
-			Normalization:            stage.Normalization,
+			Stage:                           stage.Stage,
+			StartedAt:                       stage.StartedAt,
+			DurationMs:                      stage.DurationMs,
+			PromptChars:                     stage.PromptChars,
+			ResponseStatus:                  stage.ResponseStatus,
+			ErrorType:                       stage.ErrorType,
+			RawError:                        stage.RawError,
+			ParseError:                      stage.ParseError,
+			Retried:                         stage.Retried,
+			RetryCount:                      stage.RetryCount,
+			FinalResult:                     stage.FinalResult,
+			TimeoutMs:                       stage.TimeoutMs,
+			RepoCount:                       stage.RepoCount,
+			EvidenceCount:                   stage.EvidenceCount,
+			PromptCharsBeforeCompact:        stage.PromptCharsBeforeCompact,
+			PromptCharsAfterCompact:         stage.PromptCharsAfterCompact,
+			SchemaRecovery:                  stage.SchemaRecovery,
+			RawModelOutputPreview:           stage.RawModelOutputPreview,
+			ExtractedJSONPreview:            stage.ExtractedJSONPreview,
+			DetectedThinkingBlock:           stage.DetectedThinkingBlock,
+			DetectedMarkdownFence:           stage.DetectedMarkdownFence,
+			DetectedJSONCandidate:           stage.DetectedJSONCandidate,
+			Normalization:                   stage.Normalization,
+			Stage2InputChars:                stage.Stage2InputChars,
+			Stage2OutputChars:               stage.Stage2OutputChars,
+			Stage2TimedOut:                  stage.Stage2TimedOut,
+			Stage2RetryUsed:                 stage.Stage2RetryUsed,
+			Stage2CompactedRetryUsed:        stage.Stage2CompactedRetryUsed,
+			Stage2PlanFallbackUsed:          stage.Stage2PlanFallbackUsed,
+			RawGeneratedTitle:               stage.RawGeneratedTitle,
+			FinalTitle:                      stage.FinalTitle,
+			TitleRepairApplied:              stage.TitleRepairApplied,
+			TitleRepairReason:               stage.TitleRepairReason,
+			RecentTitlesCompared:            stage.RecentTitlesCompared,
+			TitleLength:                     stage.TitleLength,
+			TitleWordCount:                  stage.TitleWordCount,
+			TitleRejectedPatterns:           append([]string(nil), stage.TitleRejectedPatterns...),
+			StoryIncompleteContract:         cloneStoryIncompleteContract(stage.StoryIncompleteContract),
+			FatalErrors:                     append([]string(nil), stage.FatalErrors...),
+			RepairableIssues:                append([]string(nil), stage.RepairableIssues...),
+			Warnings:                        append([]string(nil), stage.Warnings...),
+			OptionalBackfillApplied:         stage.OptionalBackfillApplied,
+			HiddenOptionalSections:          append([]string(nil), stage.HiddenOptionalSections...),
+			FinalRenderedSections:           append([]string(nil), stage.FinalRenderedSections...),
+			MissingOptionalSections:         append([]string(nil), stage.MissingOptionalSections...),
+			CoreStoryValid:                  stage.CoreStoryValid,
+			GenerationSucceededWithWarnings: stage.GenerationSucceededWithWarnings,
 		})
 	}
 	return GenerationDiagnosticsDTO{
-		Provider:          in.Provider,
-		ModelName:         in.ModelName,
-		Endpoint:          in.Endpoint,
-		StartedAt:         in.StartedAt,
-		DurationMs:        in.DurationMs,
-		ActivityCount:     in.ActivityCount,
-		RepoCount:         in.RepoCount,
-		SelectedCommits:   in.SelectedCommits,
-		PromptChars:       in.PromptChars,
-		ResponseStatus:    in.ResponseStatus,
-		ErrorType:         in.ErrorType,
-		RawError:          in.RawError,
-		ParseError:        in.ParseError,
-		Retried:           in.Retried,
-		RetryCount:        in.RetryCount,
-		FinalResult:       in.FinalResult,
-		FailedStage:       in.FailedStage,
-		Stages:            stages,
-		DebugSummary:      in.DebugSummary,
-		ValidationResult:  in.ValidationResult,
-		ValidationReasons: append([]string(nil), in.ValidationReasons...),
-		UnloadAttempted:   in.UnloadAttempted,
-		UnloadResult:      in.UnloadResult,
-		UnloadError:       in.UnloadError,
+		Provider:                        in.Provider,
+		ModelName:                       in.ModelName,
+		Endpoint:                        in.Endpoint,
+		StartedAt:                       in.StartedAt,
+		DurationMs:                      in.DurationMs,
+		ActivityCount:                   in.ActivityCount,
+		RepoCount:                       in.RepoCount,
+		SelectedCommits:                 in.SelectedCommits,
+		PromptChars:                     in.PromptChars,
+		ResponseStatus:                  in.ResponseStatus,
+		ErrorType:                       in.ErrorType,
+		RawError:                        in.RawError,
+		ParseError:                      in.ParseError,
+		Retried:                         in.Retried,
+		RetryCount:                      in.RetryCount,
+		FinalResult:                     in.FinalResult,
+		FailedStage:                     in.FailedStage,
+		Stages:                          stages,
+		DebugSummary:                    in.DebugSummary,
+		ValidationResult:                in.ValidationResult,
+		ValidationReasons:               append([]string(nil), in.ValidationReasons...),
+		UnloadAttempted:                 in.UnloadAttempted,
+		UnloadResult:                    in.UnloadResult,
+		UnloadError:                     in.UnloadError,
+		NarrativeTrace:                  in.NarrativeTrace,
+		StoryCanonical:                  cloneStoryCanonical(in.StoryCanonical),
+		FatalErrors:                     append([]string(nil), in.FatalErrors...),
+		RepairableIssues:                append([]string(nil), in.RepairableIssues...),
+		Warnings:                        append([]string(nil), in.Warnings...),
+		OptionalBackfillApplied:         in.OptionalBackfillApplied,
+		HiddenOptionalSections:          append([]string(nil), in.HiddenOptionalSections...),
+		FinalRenderedSections:           append([]string(nil), in.FinalRenderedSections...),
+		MissingOptionalSections:         append([]string(nil), in.MissingOptionalSections...),
+		CoreStoryValid:                  in.CoreStoryValid,
+		GenerationSucceededWithWarnings: in.GenerationSucceededWithWarnings,
 	}
+}
+
+func cloneStoryCanonical(src *domain.StoryCanonicalDiagnostics) *domain.StoryCanonicalDiagnostics {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	return &cp
+}
+
+func cloneStoryIncompleteContract(src *domain.Stage3StoryIncompleteDiagnostics) *domain.Stage3StoryIncompleteDiagnostics {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	if len(src.RawModelJSONKeys) > 0 {
+		cp.RawModelJSONKeys = append([]string(nil), src.RawModelJSONKeys...)
+	}
+	if len(src.LegacyFieldsFound) > 0 {
+		cp.LegacyFieldsFound = append([]string(nil), src.LegacyFieldsFound...)
+	}
+	return &cp
 }
 
 func ollamaGenerationSuggestedAction(code string) string {
@@ -1016,7 +1124,7 @@ func ollamaGenerationSuggestedAction(code string) string {
 	case "json_parse_failed", "empty_response":
 		return "Generate again — local models sometimes return an invalid shape on busy weeks."
 	case "story_incomplete":
-		return "Generate again — the model returned JSON that was too thin (missing title, narrative, or story sections)."
+		return "Generate again — Katha received valid JSON but could not find a usable story paragraph."
 	default:
 		return ""
 	}

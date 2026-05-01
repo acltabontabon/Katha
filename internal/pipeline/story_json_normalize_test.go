@@ -118,7 +118,7 @@ func TestParseRepoInterpretation_NotableChangesObject(t *testing.T) {
 func TestParseCrossRepoSynthesis_PeriodSummary(t *testing.T) {
 	t.Parallel()
 	raw := `{"periodSummary":"solid sprint","dominantThemes":["reliability"],"topProjects":[{"repo":"acme/api","summary":"api work","whyItMatters":"stability","activityCount":3,"evidence":["fix: timeout"]}],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"nextFocus":[]}`
-	out, _, err := parseCrossRepoSynthesis(raw, true)
+	out, _, err := parseCrossRepoSynthesis(raw, true, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +130,26 @@ func TestParseCrossRepoSynthesis_PeriodSummary(t *testing.T) {
 	}
 	if len(out.TopProjects) != 1 || out.TopProjects[0].Repo != "acme/api" {
 		t.Fatalf("topProjects: %#v", out.TopProjects)
+	}
+}
+
+func TestParseCrossRepoSynthesis_CompactStage2Hydration(t *testing.T) {
+	t.Parallel()
+	raw := `{"storyType":"focused_chapter","mainThread":"Hardened auth flows in the API.","primaryRepo":"acme/api","supportingRepoMentions":[],"mustMentionRepos":["acme/api"],"keyEvidence":["fix: refresh token edge case"],"reflectionAngle":"Trust failures looked like flaky tests.","avoidOverstating":["Cross-team coordination"],"titleDirection":"Quiet reliability wins","titleSeeds":["Tightening trust paths"]}`
+	inv := []RepoInventoryEntry{{RepoName: "acme/api", Role: RepoRolePrimary, ActivityScore: 10, TotalActivityCount: 5, TopCommitMessages: []string{"fix: refresh token edge case"}}}
+	interp := []repoInterpretation{{Repo: "acme/api", PlainEnglishSummary: "API reliability", Themes: []string{"reliability"}, Evidence: []string{"fix: refresh token edge case"}}}
+	out, _, err := parseCrossRepoSynthesis(raw, true, inv, interp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.PeriodSummary == "" || !strings.Contains(out.PeriodSummary, "Hardened") {
+		t.Fatalf("expected hydrated periodSummary, got %q", out.PeriodSummary)
+	}
+	if out.PrimaryThread.Repo != "acme/api" {
+		t.Fatalf("primary thread repo: %q", out.PrimaryThread.Repo)
+	}
+	if strings.TrimSpace(out.TitleDirection) == "" {
+		t.Fatal("expected titleDirection")
 	}
 }
 
@@ -235,15 +255,21 @@ func TestParseModelOutput_NullArraysBecomeEmpty(t *testing.T) {
 	}
 }
 
-func TestParseModelOutput_StoryIncompleteWithoutSections(t *testing.T) {
+func TestValidateStage3StoryContract_EmptyStoryParagraphs(t *testing.T) {
 	t.Parallel()
-	raw := `{"title":"Only Title","narrativeSummary":"Some narrative.","opening":"First sentence here. Second sentence here.","topProjects":[],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":["x"]}`
-	_, _, _, err := parseModelOutput(raw, true, false)
-	if err == nil {
-		t.Fatal("expected error")
+	d := &finalStoryDraft{Title: "Present", StoryType: "focused_chapter"}
+	err := validateStage3StoryContract(d, map[string]interface{}{"title": "Present"}, "", false)
+	if err == nil || !isStoryIncompleteError(err) {
+		t.Fatalf("want storyIncompleteError, got %v", err)
 	}
-	if !isStoryIncompleteError(err) {
-		t.Fatalf("want storyIncompleteError, got %T %v", err, err)
+}
+
+func TestParseModelOutput_StoryIncompleteMissingTitle(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"","storyType":"focused_chapter","storyParagraphs":["Some body text here with enough characters to count as real prose in the chapter body."],"topProjects":[],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[]}`
+	_, _, _, err := parseModelOutput(raw, true, false)
+	if err == nil || !isStoryIncompleteError(err) {
+		t.Fatalf("want storyIncompleteError, got %v", err)
 	}
 }
 
@@ -259,6 +285,44 @@ func TestParseModelOutput_ShortNotePath(t *testing.T) {
 	}
 	if strings.TrimSpace(out.Opening) != strings.TrimSpace(out.StoryHook) {
 		t.Fatalf("opening %q want hook %q", out.Opening, out.StoryHook)
+	}
+}
+
+func TestParseModelOutput_LegacyStoryField(t *testing.T) {
+	t.Parallel()
+	// Local models sometimes emit {"title","story"} instead of opening / storyHook beats.
+	story := "This week threaded concrete work across acme/repo and acme/web with several substantive fixes, reviews, and follow-on commits that kept scope shippable."
+	payload := map[string]any{
+		"title": "Legacy shape", "story": story,
+		"topProjects": []any{}, "keyMoments": []any{}, "problemsSolved": []any{}, "frictionPoints": []any{},
+		"learnings": []any{}, "performanceReviewNotes": []any{}, "nextChapter": []any{}, "themes": []any{},
+	}
+	rawBytes, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, _, err := parseModelOutput(string(rawBytes), true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Join(trimParagraphList(out.StoryParagraphs), " ")
+	if !strings.Contains(body, "acme/repo") {
+		t.Fatalf("storyParagraphs not built from story: %q", out.StoryParagraphs)
+	}
+}
+
+func TestParseModelOutput_StoryHookOnlyCanonicalBody(t *testing.T) {
+	t.Parallel()
+	raw := `{"title":"Thin beats","storyType":"focused_chapter","storyHook":"We focused on acme/api retries while acme/web chased validation gaps the tests finally caught.","topProjects":[],"keyMoments":[],"problemsSolved":[],"frictionPoints":[],"learnings":[],"performanceReviewNotes":[],"nextChapter":[],"themes":[]}`
+	out, _, _, err := parseModelOutput(raw, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trimParagraphList(out.StoryParagraphs)) == 0 {
+		t.Fatal("expected storyParagraphs from storyHook fallback")
+	}
+	if !strings.Contains(strings.Join(out.StoryParagraphs, " "), "acme/api") {
+		t.Fatalf("storyParagraphs: %#v", out.StoryParagraphs)
 	}
 }
 

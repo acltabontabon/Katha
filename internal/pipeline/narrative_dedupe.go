@@ -395,7 +395,17 @@ func storyBeatsCompleteFull(d *finalStoryDraft) bool {
 
 // storyBeatsCompleteShortNote is true when the draft is intentionally a single-paragraph body (short_note path).
 func storyBeatsCompleteShortNote(d *finalStoryDraft) bool {
-	if d == nil || strings.TrimSpace(d.StoryHook) == "" {
+	if d == nil {
+		return false
+	}
+	sp := trimParagraphList(d.StoryParagraphs)
+	if len(sp) == 1 &&
+		strings.TrimSpace(d.StoryExecution) == "" &&
+		strings.TrimSpace(d.StoryReflection) == "" &&
+		strings.TrimSpace(d.StoryMeaning) == "" {
+		return true
+	}
+	if strings.TrimSpace(d.StoryHook) == "" {
 		return false
 	}
 	return strings.TrimSpace(d.StoryExecution) == "" &&
@@ -409,7 +419,14 @@ func storyBeatsComplete(d *finalStoryDraft) bool {
 
 func composeStoryBeatsIntoOpeningField(d *finalStoryDraft) {
 	if storyBeatsCompleteShortNote(d) {
-		d.Opening = strings.TrimSpace(d.StoryHook)
+		body := strings.TrimSpace(d.StoryHook)
+		if body == "" {
+			sp := trimParagraphList(d.StoryParagraphs)
+			if len(sp) > 0 {
+				body = sp[0]
+			}
+		}
+		d.Opening = body
 		d.NarrativeSummary = ""
 		return
 	}

@@ -1,5 +1,6 @@
 import { format, isValid, parseISO } from "date-fns";
 import type { KathaEntry } from "../types";
+import { getKathaHeroParagraphs } from "./kathaHeroBody";
 
 function formatRange(fromIso: string, toIso: string): string {
   const from = parseISO(fromIso);
@@ -28,26 +29,11 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
     lines.push(`Generated with Katha (${entry.generation?.modelName || "local"})`);
   }
   lines.push("");
-  const openingText = entry.opening?.trim() ?? "";
-  const hasStoryBeats = Boolean(
-    entry.storyHook?.trim() &&
-      entry.storyReflection?.trim() &&
-      entry.storyMeaning?.trim() &&
-      openingText.includes("\n\n"),
-  );
-  if (!hasStoryBeats) {
-    lines.push(entry.summary);
-    lines.push("");
-  }
-  if (!hasStoryBeats && entry.narrativeSummary?.trim()) {
-    lines.push("## Narrative");
-    lines.push("");
-    lines.push(entry.narrativeSummary.trim());
-    lines.push("");
-  }
-  lines.push(hasStoryBeats ? "## Intro" : "## Opening");
+  const bodyParas = getKathaHeroParagraphs(entry);
+  const bodyText = bodyParas.join("\n\n") || entry.opening?.trim() || entry.narrative || "";
+  lines.push("## Story");
   lines.push("");
-  lines.push(entry.opening?.trim() || entry.narrative);
+  lines.push(bodyText);
   lines.push("");
 
   const topProjects = entry.topProjects.map(formatTopProject).filter(Boolean);
