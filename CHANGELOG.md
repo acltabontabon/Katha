@@ -7,15 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-05-01
+### Fixed
+- **Local AI (macOS release builds):** find the **`ollama` CLI** the same way as Homebrew install when the app’s **PATH is minimal** (Finder-launched apps). Katha now checks next to the resolved **`brew`** binary and standard **`/opt/homebrew/bin`** / **`/usr/local/bin`** locations, then runs **`serve`** and **`pull`** with that **absolute path**—fixing setup failures after `brew install ollama` where the UI reported it could not reach `127.0.0.1:11434` even though Ollama was installed.
+### Removed
+- **Local setup:** Advanced Ollama API URL panel and in-app host override UI (endpoint checks use the default / environment as before).
+
 ## [0.1.3] - 2026-05-01
 ### Added
 - **Local AI:** when a probe finds Ollama **installed but not running** on the default endpoint, Katha **starts it automatically** (`ollama serve` when the CLI is on `PATH`; on macOS, **`open -a Ollama`** when the app is present), then **re-probes** so the UI reflects readiness without an extra manual step.
-
 ### Changed
 - **Local AI setup (UI):** compact, left-aligned setup panel again (no large centered hero); calmer, story-aligned copy with less repetition of “writer”; friendlier primary actions (“Set up local writing”, “Start local setup”, “Download language pack”, etc.); setup journey sidebar label **Local setup** instead of “Local AI”.
-- **Local AI setup (download / load / test):** progress bar stays primary; **“What Katha is doing”** task list with subtle completed / active / pending states; **Check again**, **Advanced URL**, and extra footer noise hidden during that phase; short privacy lines with more breathing room above them.
+- **Local AI setup (download / load / test):** progress bar stays primary; **“What Katha is doing”** task list with subtle completed / active / pending states; **Check again** and extra footer noise hidden during that phase; short privacy lines with more breathing room above them.
 - **Setup errors & generation failures:** technical `details` text is **shown inline** when present—no separate **Show details** / **Hide details** toggle.
-
 ### Removed
 - **Local AI setup:** collapsible **Show details** diagnostics block (API/CLI/model grid). Error copy no longer points users at that control.
 
@@ -36,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.4
 [0.1.3]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.3
 [0.1.2]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.2
 [0.1.1]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.1

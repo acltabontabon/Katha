@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -248,10 +249,24 @@ func modelInstalledInList(want string, names []string) bool {
 
 func (b *DefaultOllamaBootstrapper) lookupOllamaCLI(ctx context.Context) (path string, ok bool) {
 	_ = ctx
-	// Only LookPath reflects what a GUI app can run as `ollama` without an absolute path
-	// (same as Start's exec.CommandContext(ctx, "ollama", "serve")).
 	if p, err := exec.LookPath("ollama"); err == nil && p != "" {
 		return p, true
+	}
+	// macOS GUI apps (including release builds opened from Finder) often get a minimal PATH
+	// without Homebrew. Brew still installs ollama next to brew; resolve the same way as install.
+	if runtime.GOOS == "darwin" {
+		res := ResolveHomebrew()
+		if res.Found && res.Path != "" {
+			candidate := filepath.Join(filepath.Dir(res.Path), "ollama")
+			if isExecutableFile(candidate) {
+				return candidate, true
+			}
+		}
+		for _, candidate := range []string{"/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"} {
+			if isExecutableFile(candidate) {
+				return candidate, true
+			}
+		}
 	}
 	return "", false
 }
@@ -606,7 +621,10 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 			} else {
 				_, cliAfter := b.lookupOllamaCLI(ctx)
 				if !cliAfter {
-					return withError(status, newBootstrapError(ErrCodeNotReachable, fmt.Errorf("after install, Katha still could not reach Ollama at %s", displayOllamaAddr(base))))
+					return withError(status, newBootstrapError(ErrCodeNotReachable, fmt.Errorf(
+						"after install, Katha could not find the ollama command and could not reach the server at %s (GUI apps often have a minimal PATH; try opening Ollama.app, then Retry)",
+						displayOllamaAddr(base),
+					)))
 				}
 				status.Installed = true
 			}
@@ -742,7 +760,11 @@ func (b *DefaultOllamaBootstrapper) IsRunning(ctx context.Context) bool {
 }
 
 func (b *DefaultOllamaBootstrapper) Start(ctx context.Context) error {
-	cmd := exec.CommandContext(ctx, "ollama", "serve")
+	cli, ok := b.lookupOllamaCLI(ctx)
+	if !ok {
+		return newBootstrapError(ErrCodeStartFailed, errors.New("ollama CLI not found (check PATH or Homebrew install location)"))
+	}
+	cmd := exec.CommandContext(ctx, cli, "serve")
 	if err := cmd.Start(); err != nil {
 		return newBootstrapError(ErrCodeStartFailed, fmt.Errorf("unable to start Ollama: %w", err))
 	}
@@ -788,7 +810,14 @@ func (b *DefaultOllamaBootstrapper) ensureModelWithProgress(ctx context.Context,
 	}
 	streamErr := b.pullModelStream(ctx, model, onLine)
 	if streamErr != nil || !b.isModelAvailable(ctx, model) {
-		cmd := exec.CommandContext(ctx, "ollama", "pull", model)
+		cli, ok := b.lookupOllamaCLI(ctx)
+		if !ok {
+			if streamErr != nil {
+				return newBootstrapError(ErrCodeModelPullFailed, fmt.Errorf("pull failed and ollama CLI not found: %w", streamErr))
+			}
+			return newBootstrapError(ErrCodeModelPullFailed, errors.New("ollama CLI not found for model pull"))
+		}
+		cmd := exec.CommandContext(ctx, cli, "pull", model)
 		output, err2 := cmd.CombinedOutput()
 		if err2 != nil {
 			if streamErr != nil {

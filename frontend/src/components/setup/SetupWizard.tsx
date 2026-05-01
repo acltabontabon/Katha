@@ -56,8 +56,6 @@ type Props = {
   localAIDiagnostics: LocalAIDiagnostics | null;
   onRecheckLocalWriter: () => void;
   setupProbeBusy: boolean;
-  savedOllamaHost: string;
-  onOllamaHostSaved: (host: string) => void;
 };
 
 export function SetupWizard({
@@ -85,8 +83,6 @@ export function SetupWizard({
   localAIDiagnostics,
   onRecheckLocalWriter,
   setupProbeBusy,
-  savedOllamaHost,
-  onOllamaHostSaved,
 }: Props) {
   const [tokenInput, setTokenInput] = useState("");
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -137,8 +133,6 @@ export function SetupWizard({
     localAIDiagnostics,
     onRecheckLocalWriter,
     setupProbeBusy,
-    savedOllamaHost,
-    onOllamaHostSaved,
   });
 
   return (
@@ -280,8 +274,6 @@ function renderStage({
   localAIDiagnostics,
   onRecheckLocalWriter,
   setupProbeBusy,
-  savedOllamaHost,
-  onOllamaHostSaved,
 }: {
   stage: JourneyStage;
   status: SetupStatus | null;
@@ -321,8 +313,6 @@ function renderStage({
   localAIDiagnostics: LocalAIDiagnostics | null;
   onRecheckLocalWriter: () => void;
   setupProbeBusy: boolean;
-  savedOllamaHost: string;
-  onOllamaHostSaved: (host: string) => void;
 }) {
   if (stage === "welcome") {
     return (
@@ -400,8 +390,6 @@ function renderStage({
             diagnostics={localAIDiagnostics}
             onCheckAgain={onRecheckLocalWriter}
             checkBusy={setupProbeBusy}
-            savedOllamaHost={savedOllamaHost}
-            onOllamaHostSaved={onOllamaHostSaved}
           />
         </motion.div>
       );

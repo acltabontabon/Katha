@@ -40,8 +40,6 @@ type Props = {
   localAIDiagnostics: LocalAIDiagnostics | null;
   onRecheckLocalWriter: () => void;
   setupProbeBusy: boolean;
-  savedOllamaHost: string;
-  onOllamaHostSaved: (host: string) => void;
 };
 
 export function SetupScreen({
@@ -68,8 +66,6 @@ export function SetupScreen({
   localAIDiagnostics,
   onRecheckLocalWriter,
   setupProbeBusy,
-  savedOllamaHost,
-  onOllamaHostSaved,
 }: Props) {
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
@@ -99,8 +95,6 @@ export function SetupScreen({
       localAIDiagnostics={localAIDiagnostics}
       onRecheckLocalWriter={onRecheckLocalWriter}
       setupProbeBusy={setupProbeBusy}
-      savedOllamaHost={savedOllamaHost}
-      onOllamaHostSaved={onOllamaHostSaved}
     />
   );
 }

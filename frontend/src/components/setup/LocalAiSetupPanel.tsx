@@ -1,8 +1,8 @@
 import { motion } from "framer-motion";
 import { AnimatePresence } from "../ui/AnimatePresence";
-import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { GetLocalDataPath, SetOllamaHost } from "../../../wailsjs/go/main/App";
+import { GetLocalDataPath } from "../../../wailsjs/go/main/App";
 import { useSourceProvider } from "../../hooks/useSourceProvider";
 import {
   parseLocalWriterStatus,
@@ -200,7 +200,7 @@ function calmCopy(
     case "endpoint_unreachable":
       return {
         headline: "Can’t reach the local service",
-        sub: "Check the address under Advanced, or try again.",
+        sub: "Make sure it is running on this Mac, then try again.",
       };
     case "error":
     default:
@@ -226,7 +226,6 @@ function resolvePrimaryAction(args: {
   currentStep: string;
   onSetup: () => void;
   onCheckAgain: () => void;
-  onOpenAdvanced: () => void;
 }): PrimaryAction {
   const {
     status,
@@ -235,7 +234,6 @@ function resolvePrimaryAction(args: {
     inProgress,
     onSetup,
     onCheckAgain,
-    onOpenAdvanced,
   } = args;
 
   if (inProgress) {
@@ -261,14 +259,7 @@ function resolvePrimaryAction(args: {
     case "model_missing":
       return { label: "Download language pack", onClick: onSetup, disabled: false, loading: false };
     case "endpoint_unreachable":
-      return {
-        label: "Review service address",
-        onClick: () => {
-          onOpenAdvanced();
-        },
-        disabled: false,
-        loading: false,
-      };
+      return { label: "Check again", onClick: onCheckAgain, disabled: false, loading: false };
     case "error":
     default:
       return { label: "Try again", onClick: onCheckAgain, disabled: false, loading: false };
@@ -282,8 +273,6 @@ type Props = {
   diagnostics: LocalAIDiagnostics | null;
   onCheckAgain: () => void;
   checkBusy: boolean;
-  savedOllamaHost: string;
-  onOllamaHostSaved?: (host: string) => void;
 };
 
 export function LocalAiSetupPanel({
@@ -293,16 +282,10 @@ export function LocalAiSetupPanel({
   diagnostics,
   onCheckAgain,
   checkBusy,
-  savedOllamaHost,
-  onOllamaHostSaved,
 }: Props) {
   const { activityLabel } = useSourceProvider();
   const [elapsedMs, setElapsedMs] = useState(0);
   const [localDataPath, setLocalDataPath] = useState("");
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [hostDraft, setHostDraft] = useState(savedOllamaHost);
-  const [hostSaving, setHostSaving] = useState(false);
-  const [hostMessage, setHostMessage] = useState("");
 
   const currentStep = status?.currentStep ?? "";
 
@@ -338,7 +321,6 @@ export function LocalAiSetupPanel({
         currentStep,
         onSetup,
         onCheckAgain: () => void onCheckAgain(),
-        onOpenAdvanced: () => setShowAdvanced(true),
       }),
     [panelStatus, awaitingFirstCheck, checkBusy, inProgress, currentStep, onSetup, onCheckAgain],
   );
@@ -348,10 +330,6 @@ export function LocalAiSetupPanel({
       .then((p: unknown) => setLocalDataPath(typeof p === "string" ? p : ""))
       .catch(() => setLocalDataPath(""));
   }, []);
-
-  useEffect(() => {
-    setHostDraft(savedOllamaHost);
-  }, [savedOllamaHost]);
 
   useEffect(() => {
     if (!inProgress) {
@@ -376,28 +354,6 @@ export function LocalAiSetupPanel({
     () => (inProgress ? computeSetupTaskStates(currentStep) : null),
     [inProgress, currentStep],
   );
-
-  useEffect(() => {
-    if (suppressAuxiliaryUI) {
-      setShowAdvanced(false);
-    }
-  }, [suppressAuxiliaryUI]);
-
-  const onSaveHost = async () => {
-    setHostMessage("");
-    setHostSaving(true);
-    try {
-      const trimmed = hostDraft.trim();
-      await SetOllamaHost(trimmed);
-      onOllamaHostSaved?.(trimmed);
-      setHostMessage("Saved. Katha will use this address for the local service.");
-      await onCheckAgain();
-    } catch (e) {
-      setHostMessage(`${e}`);
-    } finally {
-      setHostSaving(false);
-    }
-  };
 
   const showStatusSpinner = inProgress || (panelStatus === "checking" && checkBusy);
 
@@ -572,52 +528,6 @@ export function LocalAiSetupPanel({
           <span className="text-ink-400"> · </span>
           <span>Or use Set up local writing to install with Homebrew on this Mac.</span>
         </p>
-      ) : null}
-
-      {!suppressAuxiliaryUI ? (
-        <>
-          <div className="mt-2 shrink-0 rounded-2xl border border-parchment-200/60 bg-parchment-50/50">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced((v) => !v)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-ink-600"
-            >
-              {showAdvanced ? (
-                <ChevronDown className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
-              ) : (
-                <ChevronRight className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
-              )}
-              Advanced: Ollama API URL
-            </button>
-            {showAdvanced ? (
-              <div className="space-y-2 border-t border-parchment-200/60 px-3 py-2">
-                <p className="text-[11px] leading-snug text-ink-500">
-                  Override the default <span className="font-mono">http://127.0.0.1:11434</span>. You can also set the{" "}
-                  <span className="font-mono">OLLAMA_HOST</span> environment variable when launching Katha. Leave empty to
-                  use the default / env.
-                </p>
-                <input
-                  type="url"
-                  value={hostDraft}
-                  onChange={(e) => setHostDraft(e.target.value)}
-                  placeholder="http://127.0.0.1:11434"
-                  className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 font-mono text-[11px] text-ink-800 shadow-inner"
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={hostSaving}
-                    onClick={() => void onSaveHost()}
-                    className="rounded-xl bg-accent-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-                  >
-                    {hostSaving ? "Saving…" : "Save URL"}
-                  </button>
-                  {hostMessage ? <span className="text-[11px] text-ink-600">{hostMessage}</span> : null}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </>
       ) : null}
 
       <div

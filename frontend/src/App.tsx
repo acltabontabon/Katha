@@ -348,7 +348,6 @@ function App() {
   } | null>(null);
   const [localAIDiagnostics, setLocalAIDiagnostics] = useState<LocalAIDiagnostics | null>(null);
   const [setupProbeBusy, setSetupProbeBusy] = useState(false);
-  const [savedOllamaHost, setSavedOllamaHost] = useState("");
   const [showLocalWriterBlocker, setShowLocalWriterBlocker] = useState(false);
   const chapterTopRef = useRef<HTMLDivElement>(null);
   const continueSectionRef = useRef<HTMLElement | null>(null);
@@ -525,7 +524,6 @@ function App() {
       if (ctx) {
         const rawCtx = ctx as { ollamaHost?: string };
         const host = typeof rawCtx.ollamaHost === "string" ? rawCtx.ollamaHost : "";
-        setSavedOllamaHost(host);
         startupContextRef.current = {
           setupCompleted: ctx.setupCompleted,
           githubConnected: ctx.githubConnected,
@@ -1217,8 +1215,6 @@ function App() {
                 localAIDiagnostics={localAIDiagnostics}
                 onRecheckLocalWriter={() => void recheckLocalWriterForSetup()}
                 setupProbeBusy={setupProbeBusy}
-                savedOllamaHost={savedOllamaHost}
-                onOllamaHostSaved={setSavedOllamaHost}
               />
             </motion.div>
           ) : (
