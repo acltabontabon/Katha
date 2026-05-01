@@ -60,6 +60,11 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # main.go embeds frontend/dist; go test ./... compiles package main and fails if dist is missing.
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
       - name: Run Go tests
         run: go test ./...
 
