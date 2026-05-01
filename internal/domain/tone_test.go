@@ -2,35 +2,19 @@ package domain
 
 import "testing"
 
-func TestNormalizeTone(t *testing.T) {
-	tests := []struct {
-		in   string
-		want ToneMode
-	}{
-		{"", ToneClear},
-		{"  ", ToneClear},
-		{"CLEAR", ToneClear},
-		{"clear", ToneClear},
-		{"Reflective", ToneReflective},
-		{"CASUAL", ToneCasual},
-		{"playful", TonePlayful},
-		{"unknown-mode", ToneClear},
-	}
-	for _, tt := range tests {
-		if got := NormalizeTone(tt.in); got != tt.want {
-			t.Errorf("NormalizeTone(%q) = %q, want %q", tt.in, got, tt.want)
+func TestNormalizeTone_AlwaysReflective(t *testing.T) {
+	inputs := []string{"", "  ", "CLEAR", "playful", "unknown-mode", "Reflective"}
+	for _, in := range inputs {
+		if got := NormalizeTone(in); got != ToneReflective {
+			t.Errorf("NormalizeTone(%q) = %q, want reflective", in, got)
 		}
 	}
 }
 
-func TestEffectiveTone(t *testing.T) {
-	if got := EffectiveTone(""); got != ToneClear {
-		t.Fatalf("EffectiveTone(empty) = %q, want clear", got)
-	}
-	if got := EffectiveTone(TonePlayful); got != TonePlayful {
-		t.Fatalf("EffectiveTone(playful) = %q", got)
-	}
-	if got := EffectiveTone(ToneMode("weird")); got != ToneClear {
-		t.Fatalf("EffectiveTone(weird) = %q, want clear", got)
+func TestEffectiveTone_AlwaysReflective(t *testing.T) {
+	for _, in := range []ToneMode{"", TonePlayful, ToneClear, ToneCasual, ToneReflective, ToneMode("weird")} {
+		if got := EffectiveTone(in); got != ToneReflective {
+			t.Errorf("EffectiveTone(%q) = %q, want reflective", in, got)
+		}
 	}
 }

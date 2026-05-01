@@ -9,7 +9,7 @@ import (
 func TestUnloadPayloadContainsKeepAliveZero(t *testing.T) {
 	t.Parallel()
 	payload := map[string]any{
-		"model":      "qwen2.5:7b",
+		"model":      "qwen3:8b",
 		"prompt":     "",
 		"keep_alive": 0,
 		"stream":     false,

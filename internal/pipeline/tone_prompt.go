@@ -1,33 +1,21 @@
 package pipeline
 
-import (
-	"strings"
+import "strings"
 
-	"Katha/internal/domain"
-)
+// KathaFinalWritingToneInstruction is appended to Stage 3 final user prompts (verbatim product copy).
+const KathaFinalWritingToneInstruction = `Write in Katha's fixed reflective tone. The entry should feel like a thoughtful engineer writing a private journal: grounded, human, lightly expressive, and readable. Add personality only when it naturally supports the story. Do not force jokes, memes, or casual slang. Do not sound corporate or robotic.`
 
-// narrativeSystemPrompt builds the Stage 3 (and narrative repair) system string:
-// base writer brief, stage-specific instruction, then a compact tone directive.
-func narrativeSystemPrompt(base string, stageInstruction string, tone domain.ToneMode) string {
-	t := domain.NormalizeTone(string(tone))
+// narrativeSystemPrompt builds the Stage 3 (and narrative repair) system string with Katha's single reflective voice.
+func narrativeSystemPrompt(base string, stageInstruction string) string {
 	out := strings.TrimSpace(base)
 	if stageInstruction != "" {
 		out += "\n" + strings.TrimSpace(stageInstruction)
 	}
-	out += "\n" + toneDirective(t)
+	out += "\n" + fixedReflectiveToneDirective()
 	return out
 }
 
-func toneDirective(t domain.ToneMode) string {
-	shared := "Hard limits: no insults, slurs, or blaming people; no forced memes or slang piles; personality must never bury facts. Prefer clarity over cleverness."
-	switch t {
-	case domain.ToneReflective:
-		return "Tone reflective: allow a slightly more introspective voice—honest about time spent understanding vs fixing, tensions, surprises—while staying evidence-led and professional.\n" + shared
-	case domain.ToneCasual:
-		return "Tone casual: relaxed professional—natural phrasing, mild self-awareness where it fits; still crisp and readable, not chatty.\n" + shared
-	case domain.TonePlayful:
-		return "Tone playful: dry wit or a gentle honest aside is fine when effortless; stay respectful and grounded; at most one light touch per paragraph if it fits the beat.\n" + shared
-	default:
-		return "Tone clear: default. Plain, readable, professional; a touch of human warmth is fine; skip wit unless it comes naturally.\n" + shared
-	}
+func fixedReflectiveToneDirective() string {
+	return "Voice: Katha uses one fixed reflective journal tone—thoughtful, grounded in evidence, readable like a private engineering journal, lightly human, calm and intentional. Not corporate, not overly technical, not meme-heavy, not forced-funny. Subtle warmth and dry restrained humor are fine only when natural; prefer honest reflection and gentle self-awareness. Avoid slang piles, insults or blame, exaggerated drama, generic corporate summaries, robotic wording, and stiff performance-review prose.\n" +
+		"Hard limits: no insults, slurs, or blaming people; no forced memes; personality must never bury facts. Prefer clarity over cleverness."
 }

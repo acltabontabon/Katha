@@ -1,8 +1,5 @@
 export type RangePreset = "weekly" | "monthly" | "ytd" | "custom";
 
-/** Local AI narrative voice for Stage 3 journal JSON (matches backend domain.ToneMode). */
-export type WritingTone = "clear" | "reflective" | "casual" | "playful";
-
 export interface ActivitySummary {
   commitCount: number;
   pullRequestCount: number;
@@ -54,6 +51,14 @@ export interface GenerationProgress {
   total?: number;
 }
 
+export interface NormalizationDiagnostics {
+  removedDuplicateParagraphs: number;
+  removedNearDuplicateParagraphs: number;
+  removedDuplicateListItems: number;
+  fieldsChanged?: string[];
+  removedContentPreviews?: string[];
+}
+
 export interface GenerationStageDiagnostics {
   stage: string;
   startedAt: string;
@@ -71,6 +76,13 @@ export interface GenerationStageDiagnostics {
   evidenceCount?: number;
   promptCharsBeforeCompact?: number;
   promptCharsAfterCompact?: number;
+  schemaRecovery?: string;
+  rawModelOutputPreview?: string;
+  extractedJsonPreview?: string;
+  detectedThinkingBlock?: string;
+  detectedMarkdownFence?: string;
+  detectedJsonCandidate?: string;
+  normalization?: NormalizationDiagnostics;
 }
 
 export interface GenerationDiagnostics {

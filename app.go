@@ -111,23 +111,29 @@ type GenerationDiagnosticsDTO struct {
 }
 
 type GenerationStageDiagnosticsDTO struct {
-	Stage                    string `json:"stage"`
-	StartedAt                string `json:"startedAt"`
-	DurationMs               int64  `json:"durationMs"`
-	PromptChars              int    `json:"promptChars"`
-	ResponseStatus           int    `json:"responseStatus"`
-	ErrorType                string `json:"errorType"`
-	RawError                 string `json:"rawError"`
-	ParseError               string `json:"parseError"`
-	Retried                  bool   `json:"retried"`
-	RetryCount               int    `json:"retryCount"`
-	FinalResult              string `json:"finalResult"`
-	TimeoutMs                int64  `json:"timeoutMs,omitempty"`
-	RepoCount                int    `json:"repoCount,omitempty"`
-	EvidenceCount            int    `json:"evidenceCount,omitempty"`
-	PromptCharsBeforeCompact int    `json:"promptCharsBeforeCompact,omitempty"`
-	PromptCharsAfterCompact  int    `json:"promptCharsAfterCompact,omitempty"`
-	SchemaRecovery           string `json:"schemaRecovery,omitempty"`
+	Stage                    string                           `json:"stage"`
+	StartedAt                string                           `json:"startedAt"`
+	DurationMs               int64                            `json:"durationMs"`
+	PromptChars              int                              `json:"promptChars"`
+	ResponseStatus           int                              `json:"responseStatus"`
+	ErrorType                string                           `json:"errorType"`
+	RawError                 string                           `json:"rawError"`
+	ParseError               string                           `json:"parseError"`
+	Retried                  bool                             `json:"retried"`
+	RetryCount               int                              `json:"retryCount"`
+	FinalResult              string                           `json:"finalResult"`
+	TimeoutMs                int64                            `json:"timeoutMs,omitempty"`
+	RepoCount                int                              `json:"repoCount,omitempty"`
+	EvidenceCount            int                              `json:"evidenceCount,omitempty"`
+	PromptCharsBeforeCompact int                              `json:"promptCharsBeforeCompact,omitempty"`
+	PromptCharsAfterCompact  int                              `json:"promptCharsAfterCompact,omitempty"`
+	SchemaRecovery           string                           `json:"schemaRecovery,omitempty"`
+	RawModelOutputPreview    string                           `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview     string                           `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock    string                           `json:"detectedThinkingBlock,omitempty"`
+	DetectedMarkdownFence    string                           `json:"detectedMarkdownFence,omitempty"`
+	DetectedJSONCandidate    string                           `json:"detectedJsonCandidate,omitempty"`
+	Normalization            *domain.NormalizationDiagnostics `json:"normalization,omitempty"`
 }
 
 type KathaDTO struct {
@@ -248,7 +254,7 @@ func (a *App) startup(ctx context.Context) {
 		a.setupCompleted = settings.SetupCompleted || settings.LocalAIReady
 		a.defaultModelName = bootstrap.DefaultModel
 		needsModelPersist := false
-		if settings.ModelName == "" || settings.ModelName == "llama3.2:3b" || settings.ModelName != bootstrap.DefaultModel {
+		if settings.ModelName == "" || settings.ModelName == "llama3.2:3b" || settings.ModelName == "qwen2.5:7b" || settings.ModelName != bootstrap.DefaultModel {
 			a.settings.ModelName = bootstrap.DefaultModel
 			needsModelPersist = true
 		}
@@ -290,7 +296,7 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 }
 
-func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme string, tone string) (KathaDTO, error) {
+func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme string) (KathaDTO, error) {
 	_ = mockTheme
 	tr, err := parseTimeRange(preset, fromISO, toISO)
 	if err != nil {
@@ -317,7 +323,7 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			Progress: 15,
 			Detail:   fmt.Sprintf("Loaded %d activities (dev mock)", len(raw)),
 		})
-		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."}, tone)
+		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."})
 	}
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -361,10 +367,10 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			summary.Details = strings.Join(summary.SkippedRepoDetails, "\n")
 		}
 	}
-	return a.generateFromRaw(tr, raw, summary, tone)
+	return a.generateFromRaw(tr, raw, summary)
 }
 
-func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO, tone string) (KathaDTO, error) {
+func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO) (KathaDTO, error) {
 	modelName := resolveModelName("", a.defaultModelName)
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -399,7 +405,6 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 	req := domain.GenerationRequest{
 		PreferOllama: true,
 		ModelName:    modelName,
-		Tone:         domain.NormalizeTone(tone),
 		Debug:        generationDebugEnabled(),
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
@@ -966,6 +971,12 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 			PromptCharsBeforeCompact: stage.PromptCharsBeforeCompact,
 			PromptCharsAfterCompact:  stage.PromptCharsAfterCompact,
 			SchemaRecovery:           stage.SchemaRecovery,
+			RawModelOutputPreview:    stage.RawModelOutputPreview,
+			ExtractedJSONPreview:     stage.ExtractedJSONPreview,
+			DetectedThinkingBlock:    stage.DetectedThinkingBlock,
+			DetectedMarkdownFence:    stage.DetectedMarkdownFence,
+			DetectedJSONCandidate:    stage.DetectedJSONCandidate,
+			Normalization:            stage.Normalization,
 		})
 	}
 	return GenerationDiagnosticsDTO{

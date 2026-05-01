@@ -445,12 +445,12 @@ func buildExecutionBackfillFromLists(km, ps []string) string {
 
 // normalizeStage3FinalDraft fills optional fields, coerces nil slices to empty slices, and pads evidence rows.
 // Returns whether any repair was applied.
-func normalizeStage3FinalDraft(d *finalStoryDraft) bool {
+func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool) bool {
 	repaired := false
 	if d == nil {
 		return false
 	}
-	if fillStoryExecutionIfMissing(d) {
+	if !shortNote && fillStoryExecutionIfMissing(d) {
 		repaired = true
 	}
 	if storyBeatsComplete(d) {
@@ -543,7 +543,7 @@ func draftHasMeaningfulStorySection(d *finalStoryDraft) bool {
 	return false
 }
 
-func validateStage3AfterNormalize(d *finalStoryDraft) error {
+func validateStage3AfterNormalize(d *finalStoryDraft, shortNote bool) error {
 	if d == nil {
 		return &storyIncompleteError{msg: "story draft is nil"}
 	}
@@ -556,8 +556,21 @@ func validateStage3AfterNormalize(d *finalStoryDraft) error {
 	if storyBeatsComplete(d) && strings.TrimSpace(d.Opening) == "" {
 		return &storyIncompleteError{msg: "missing composed opening from story beats after normalization"}
 	}
-	if !draftHasMeaningfulStorySection(d) {
+	meaningful := draftHasMeaningfulStorySection(d)
+	if shortNote && strings.TrimSpace(d.StoryHook) != "" {
+		meaningful = true
+	}
+	if !meaningful {
 		return &storyIncompleteError{msg: "missing meaningful story sections after normalization"}
+	}
+	if storyBeatsComplete(d) {
+		o := strings.TrimSpace(d.Opening)
+		if o != "" && !OpeningParagraphsNearDuplicateFree(o) {
+			return &storyIncompleteError{msg: "composed opening contains duplicate or near-duplicate paragraphs after normalization"}
+		}
+		if o != "" && OpeningHasTrailingCompressedSummary(o) {
+			return &storyIncompleteError{msg: "composed opening ends with a repeated summary-style paragraph"}
+		}
 	}
 	return nil
 }
@@ -687,15 +700,31 @@ func crossRepoSynthesisFromMap(m map[string]interface{}) crossRepoSynthesis {
 			top = append(top, synthTopProject{Repo: r})
 		}
 	}
+	concrete := stringFromAny(m["concreteEvidence"])
+	if concrete == "" {
+		concrete = strings.Join(normalizeStringSlice(m["concreteEvidence"]), "; ")
+	}
+	paraPlan := stringFromAny(m["paragraphPlan"])
+	if paraPlan == "" {
+		paraPlan = strings.Join(normalizeStringSlice(m["paragraphPlan"]), "; ")
+	}
 	return crossRepoSynthesis{
-		PeriodSummary:  period,
-		DominantThemes: themes,
-		TopProjects:    top,
-		KeyMoments:     normalizeStringSlice(m["keyMoments"]),
-		ProblemsSolved: normalizeStringSlice(m["problemsSolved"]),
-		FrictionPoints: normalizeStringSlice(m["frictionPoints"]),
-		Learnings:      normalizeStringSlice(m["learnings"]),
-		NextFocus:      normalizeStringSlice(m["nextFocus"]),
+		PeriodSummary:         period,
+		DominantThemes:        themes,
+		TopProjects:           top,
+		KeyMoments:            normalizeStringSlice(m["keyMoments"]),
+		ProblemsSolved:        normalizeStringSlice(m["problemsSolved"]),
+		FrictionPoints:        normalizeStringSlice(m["frictionPoints"]),
+		Learnings:             normalizeStringSlice(m["learnings"]),
+		NextFocus:             normalizeStringSlice(m["nextFocus"]),
+		StoryType:             stringFromAny(m["storyType"]),
+		MainThread:            stringFromAny(m["mainThread"]),
+		TensionOrFriction:     stringFromAny(m["tensionOrFriction"]),
+		WhatChanged:           stringFromAny(m["whatChanged"]),
+		NarrativeWhyItMatters: firstNonEmpty(stringFromAny(m["narrativeWhyItMatters"]), stringFromAny(m["narrative_why_it_matters"])),
+		ConcreteEvidence:      concrete,
+		AvoidOverstating:      stringFromAny(m["avoidOverstating"]),
+		ParagraphPlan:         paraPlan,
 	}
 }
 

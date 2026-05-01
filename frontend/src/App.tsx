@@ -41,16 +41,16 @@ import { sceneTransition } from "./lib/motionPresets";
 import type {
   GenerationDiagnostics,
   GenerationProgress,
+  GenerationStageDiagnostics,
   GitHubVerificationResult,
   KathaEntry,
   RangePreset,
   SetupStatus,
-  WritingTone,
 } from "./types";
 
 const KATHA_GENERATION_PROGRESS = "katha:generation-progress";
 
-const DEFAULT_SETUP_MODEL = "qwen2.5:7b";
+const DEFAULT_SETUP_MODEL = "qwen3:8b";
 const GENERATION_ERROR_PREFIX = "OLLAMA_GENERATION_FAILED:";
 
 function normalizeNextChapter(raw: unknown): string[] {
@@ -196,6 +196,30 @@ function stage3PromptCharsFromDetails(
   return typeof s?.promptChars === "number" ? s.promptChars : null;
 }
 
+function findJsonParseStageDiagnostics(
+  det: GenerationDiagnostics,
+): GenerationStageDiagnostics | null {
+  const fs = det.failedStage?.trim();
+  if (fs && det.stages?.length) {
+    const match = det.stages.find(
+      (s) => s.stage === fs || s.stage.startsWith(`${fs}:`),
+    );
+    if (
+      match &&
+      (match.errorType === "json_parse_failed" ||
+        (match.rawModelOutputPreview && match.rawModelOutputPreview.length > 0) ||
+        (match.extractedJsonPreview && match.extractedJsonPreview.length > 0))
+    ) {
+      return match;
+    }
+  }
+  for (let i = (det.stages?.length ?? 0) - 1; i >= 0; i--) {
+    const s = det.stages[i];
+    if (s.errorType === "json_parse_failed" || s.parseError) return s;
+  }
+  return null;
+}
+
 type ChapterRenderBoundaryProps = {
   resetKey: string;
   onRetry: () => void;
@@ -249,7 +273,6 @@ class ChapterRenderBoundary extends Component<
 
 function App() {
   const [preset, setPreset] = useState<RangePreset>("weekly");
-  const [writingTone, setWritingTone] = useState<WritingTone>("clear");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -395,7 +418,7 @@ function App() {
       });
       const fromISO = customFrom ? new Date(customFrom).toISOString() : "";
       const toISO = customTo ? new Date(customTo).toISOString() : "";
-      const result = toEntry(await WriteKatha(preset, fromISO, toISO, "", writingTone));
+      const result = toEntry(await WriteKatha(preset, fromISO, toISO, ""));
       setRevealStage(1);
       setRevealToken((n) => n + 1);
       setActive(result);
@@ -682,6 +705,15 @@ function App() {
                           ["Pipeline total (all stages)", `${det!.promptChars} chars`],
                         ]
                       : [["Pipeline prompt (all stages)", `${det!.promptChars} chars`]];
+                  const parseDiag =
+                    generationFailure.code === "json_parse_failed"
+                      ? findJsonParseStageDiagnostics(det!)
+                      : null;
+                  const rawParse = (det!.parseError || det!.rawError || "").trim();
+                  const parseErrLine =
+                    generationFailure.code === "json_parse_failed" && !rawParse
+                      ? "No parse error recorded for this stage"
+                      : rawParse || "n/a";
                   const rows: [string, string][] = [
                     ["Provider", det!.provider || "Ollama"],
                     ["Model", det!.modelName || "unknown"],
@@ -691,7 +723,7 @@ function App() {
                     ...promptRows,
                     ["Duration", `${det!.durationMs} ms`],
                     ["Failure", det!.errorType || generationFailure.code],
-                    ["Parse error", det!.parseError || "n/a"],
+                    ["Parse error", parseErrLine],
                     ["Retries", `${det!.retryCount ?? 0}`],
                     ["Validation", det!.validationResult || "n/a"],
                     [
@@ -699,6 +731,31 @@ function App() {
                       (det!.validationReasons ?? []).join("; ") || "n/a",
                     ],
                   ];
+                  if (parseDiag) {
+                    rows.push(
+                      ["Raw model output (preview)", parseDiag.rawModelOutputPreview || "n/a"],
+                      ["Extracted JSON (preview)", parseDiag.extractedJsonPreview || "n/a"],
+                      ["Detected thinking block", parseDiag.detectedThinkingBlock || "n/a"],
+                      ["Detected markdown fence", parseDiag.detectedMarkdownFence || "n/a"],
+                      ["Detected JSON candidate", parseDiag.detectedJsonCandidate || "n/a"],
+                    );
+                    const norm = parseDiag.normalization;
+                    if (norm) {
+                      rows.push([
+                        "Normalization (removed dup paras / near / list)",
+                        `${norm.removedDuplicateParagraphs} / ${norm.removedNearDuplicateParagraphs} / ${norm.removedDuplicateListItems}`,
+                      ]);
+                      if (norm.fieldsChanged?.length) {
+                        rows.push(["Normalization fields changed", norm.fieldsChanged.join(", ")]);
+                      }
+                      if (norm.removedContentPreviews?.length) {
+                        rows.push([
+                          "Normalization removed previews",
+                          norm.removedContentPreviews.slice(0, 4).join(" | "),
+                        ]);
+                      }
+                    }
+                  }
                   return rows.map(([label, value]) => (
                     <div key={label} className="px-3 py-2">
                       <dt className="font-semibold text-rose-900/80">{label}</dt>
@@ -802,8 +859,6 @@ function App() {
                           onOpenSetup={() => setShowSetupScreen(true)}
                           onOpenPastChapters={() => setPastDrawerOpen(true)}
                           showPastChaptersLink={entries.length > 0}
-                          writingTone={writingTone}
-                          onWritingToneChange={setWritingTone}
                         />
                       </motion.div>
                     </AnimatePresence>
@@ -859,8 +914,6 @@ function App() {
                         onToggleFocusMode={() => setFocusMode((v) => !v)}
                         focusMode={focusMode}
                         onRegenerate={() => void write()}
-                        writingTone={writingTone}
-                        onWritingToneChange={setWritingTone}
                       />
                     </>
                   ) : null}

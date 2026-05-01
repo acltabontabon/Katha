@@ -383,7 +383,7 @@ func softenGenericNarrativePairs(d *finalStoryDraft, stage2 crossRepoSynthesis, 
 // narrativeBeatOverlapThreshold is max allowed normalized Levenshtein similarity between whole-beat paragraphs.
 const narrativeBeatOverlapThreshold = 0.70
 
-func storyBeatsComplete(d *finalStoryDraft) bool {
+func storyBeatsCompleteFull(d *finalStoryDraft) bool {
 	if d == nil {
 		return false
 	}
@@ -393,8 +393,27 @@ func storyBeatsComplete(d *finalStoryDraft) bool {
 		strings.TrimSpace(d.StoryMeaning) != ""
 }
 
+// storyBeatsCompleteShortNote is true when the draft is intentionally a single-paragraph body (short_note path).
+func storyBeatsCompleteShortNote(d *finalStoryDraft) bool {
+	if d == nil || strings.TrimSpace(d.StoryHook) == "" {
+		return false
+	}
+	return strings.TrimSpace(d.StoryExecution) == "" &&
+		strings.TrimSpace(d.StoryReflection) == "" &&
+		strings.TrimSpace(d.StoryMeaning) == ""
+}
+
+func storyBeatsComplete(d *finalStoryDraft) bool {
+	return storyBeatsCompleteFull(d) || storyBeatsCompleteShortNote(d)
+}
+
 func composeStoryBeatsIntoOpeningField(d *finalStoryDraft) {
-	if !storyBeatsComplete(d) {
+	if storyBeatsCompleteShortNote(d) {
+		d.Opening = strings.TrimSpace(d.StoryHook)
+		d.NarrativeSummary = ""
+		return
+	}
+	if !storyBeatsCompleteFull(d) {
 		return
 	}
 	h := strings.TrimSpace(d.StoryHook)
@@ -469,7 +488,7 @@ func deterministicExecutionFromDraft(d *finalStoryDraft) string {
 }
 
 func postProcessStoryBeatsOverlap(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput) {
-	if !storyBeatsComplete(d) {
+	if storyBeatsCompleteShortNote(d) || !storyBeatsCompleteFull(d) {
 		return
 	}
 	d.StoryHook = dedupeConsecutiveSentences(strings.TrimSpace(d.StoryHook))
@@ -558,7 +577,7 @@ func patchThinProblemsSolvedFromCommits(d *finalStoryDraft, prepared preparedInp
 
 // patchWeakStoryBeats replaces borderline execution/reflection/meaning text before quality gates (small local models).
 func patchWeakStoryBeats(d *finalStoryDraft, knownRepos []string, hints StoryQualityHints, stage2 crossRepoSynthesis, prepared preparedInput) {
-	if d == nil || !storyBeatsComplete(d) {
+	if d == nil || storyBeatsCompleteShortNote(d) || !storyBeatsCompleteFull(d) {
 		return
 	}
 	activityTotal := prepared.ActivitySummary.Total
@@ -599,13 +618,13 @@ func patchWeakStoryBeats(d *finalStoryDraft, knownRepos []string, hints StoryQua
 	if !storyMeaningHasTakeaway(strings.TrimSpace(d.StoryMeaning)) {
 		d.StoryMeaning = truncateRunes("Carrying this forward means tightening the same feedback loops rather than chasing new scope.", 520)
 	}
-	if !storyBeatsComplete(d) {
+	if !storyBeatsCompleteFull(d) {
 		return
 	}
 	rc := effectiveRepoCount(hints, len(knownRepos))
 	scrubDraftBannedPhrases(d, rc)
 	RepairStoryBeatLongSentences(d)
-	if !storyBeatsComplete(d) {
+	if !storyBeatsCompleteFull(d) {
 		return
 	}
 	th := narrativeBeatOverlapThreshold
@@ -621,7 +640,14 @@ func patchWeakStoryBeats(d *finalStoryDraft, knownRepos []string, hints StoryQua
 
 // finalNarrativeSanitize applies dedupe, cross-field trim, and narrow progression softening.
 func finalNarrativeSanitize(d *finalStoryDraft, stage2 crossRepoSynthesis, prepared preparedInput, knownRepos []string, hints StoryQualityHints) {
-	if storyBeatsComplete(d) {
+	if storyBeatsCompleteShortNote(d) {
+		composeStoryBeatsIntoOpeningField(d)
+		rc := effectiveRepoCount(hints, len(knownRepos))
+		scrubDraftBannedPhrases(d, rc)
+		RepairStoryBeatLongSentences(d)
+		return
+	}
+	if storyBeatsCompleteFull(d) {
 		postProcessStoryBeatsOverlap(d, stage2, prepared)
 		patchWeakStoryBeats(d, knownRepos, hints, stage2, prepared)
 		return
@@ -713,4 +739,105 @@ func appendSentenceRaw(base, sentence string) string {
 		b += "."
 	}
 	return b + " " + sentence
+}
+
+const paragraphSubstringRuneRatio = 0.60
+
+func meaningfulWordPrefixTokens(s string, maxWords int) []string {
+	s = normalizeSentenceForSim(s)
+	words := strings.Fields(s)
+	var out []string
+	for _, w := range words {
+		if len(w) < 3 {
+			continue
+		}
+		if _, ok := narrativeStopwords[w]; ok {
+			continue
+		}
+		out = append(out, w)
+		if len(out) >= maxWords {
+			break
+		}
+	}
+	return out
+}
+
+// IsNearDuplicate reports whether two paragraphs repeat the same idea (payload normalization / validation).
+func IsNearDuplicate(a, b string) bool {
+	a = strings.TrimSpace(a)
+	b = strings.TrimSpace(b)
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	na, nb := normalizeSentenceForSim(a), normalizeSentenceForSim(b)
+	if na != "" && na == nb {
+		return true
+	}
+	if len(na) >= 12 && len(nb) >= 12 {
+		if strings.Contains(na, nb) || strings.Contains(nb, na) {
+			ra, rb := []rune(a), []rune(b)
+			if len(ra) > 0 && len(rb) > 0 {
+				r := float64(min(len(ra), len(rb))) / float64(max(len(ra), len(rb)))
+				if r >= paragraphSubstringRuneRatio {
+					return true
+				}
+			}
+		}
+	}
+	if sentencePairKeywordNearDuplicate(a, b) {
+		return true
+	}
+	pa := meaningfulWordPrefixTokens(a, 12)
+	pb := meaningfulWordPrefixTokens(b, 12)
+	if len(pa) >= 8 && len(pb) >= 8 {
+		n := min(len(pa), len(pb))
+		same := 0
+		for i := 0; i < n; i++ {
+			if pa[i] != pb[i] {
+				break
+			}
+			same++
+		}
+		if same >= 8 {
+			return true
+		}
+	}
+	return false
+}
+
+// ParagraphConcreteScore ranks how specific a paragraph is; higher = more evidence-like.
+func ParagraphConcreteScore(s string) int {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	score := 0
+	low := strings.ToLower(s)
+	for _, suf := range []string{".go", ".ts", ".tsx", ".jsx", ".rs", ".py", ".md", ".json", ".yaml", ".yml", ".sql"} {
+		if strings.Contains(low, suf) {
+			score += 2
+		}
+	}
+	for _, v := range []string{
+		"shipped", "merged", "fixed", "commit", "refactor", "pull request", "issue",
+		"branch", "pipeline", "build", "deploy", "test", "lint", "api",
+	} {
+		if strings.Contains(low, v) {
+			score++
+		}
+	}
+	for i := 0; i < len(low)-1; i++ {
+		if low[i] == '/' {
+			before := i > 0 && (low[i-1] == '-' || low[i-1] == '_' || (low[i-1] >= 'a' && low[i-1] <= 'z') || (low[i-1] >= '0' && low[i-1] <= '9'))
+			after := i+1 < len(low) && ((low[i+1] >= 'a' && low[i+1] <= 'z') || (low[i+1] >= '0' && low[i+1] <= '9'))
+			if before && after {
+				score += 4
+				break
+			}
+		}
+	}
+	return score
 }

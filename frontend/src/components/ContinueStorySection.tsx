@@ -1,5 +1,5 @@
 import { forwardRef, type Ref } from "react";
-import type { GenerationProgress, RangePreset, WritingTone } from "../types";
+import type { GenerationProgress, RangePreset } from "../types";
 import { ChapterJournalActions } from "./ChapterJournalActions";
 import { ChapterScopeComposer } from "./ChapterScopeComposer";
 
@@ -23,8 +23,6 @@ type Props = {
   onToggleFocusMode: () => void;
   focusMode: boolean;
   onRegenerate: () => void;
-  writingTone: WritingTone;
-  onWritingToneChange: (value: WritingTone) => void;
 };
 
 export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
@@ -49,8 +47,6 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
       onToggleFocusMode,
       focusMode,
       onRegenerate,
-      writingTone,
-      onWritingToneChange,
     },
     ref,
   ) {
@@ -82,8 +78,6 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
             onOpenSetup={onOpenSetup}
             onOpenPastChapters={onOpenPastChapters}
             showPastChaptersLink={showPastChaptersLink}
-            writingTone={writingTone}
-            onWritingToneChange={onWritingToneChange}
           />
         </div>
 

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
 
-const MODEL_LABEL = "qwen2.5:7b";
+const MODEL_LABEL = "qwen3:8b";
 
 const PIPELINE_STEPS: { id: string; label: string }[] = [
   { id: "Checking Ollama", label: "Checking Ollama" },

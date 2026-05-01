@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"strings"
-	"time"
-)
+import "time"
 
 type RangePreset string
 
@@ -35,30 +32,14 @@ const (
 	TonePlayful    ToneMode = "playful"
 )
 
-// NormalizeTone maps API/UI strings to a supported mode; empty or unknown values become clear.
+// NormalizeTone maps any legacy or API string to the single supported generation voice (reflective).
 func NormalizeTone(s string) ToneMode {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case string(ToneReflective):
-		return ToneReflective
-	case string(ToneCasual):
-		return ToneCasual
-	case string(TonePlayful):
-		return TonePlayful
-	case string(ToneClear), "":
-		return ToneClear
-	default:
-		return ToneClear
-	}
+	return ToneReflective
 }
 
-// EffectiveTone returns a supported ToneMode for programmatic use (e.g. GenerationRequest); empty defaults to clear.
+// EffectiveTone returns the fixed journal voice used for all generation.
 func EffectiveTone(t ToneMode) ToneMode {
-	switch t {
-	case ToneReflective, ToneCasual, TonePlayful, ToneClear:
-		return t
-	default:
-		return ToneClear
-	}
+	return ToneReflective
 }
 
 type MockTheme string
@@ -213,7 +194,6 @@ func RepoSummaryProgressComplete() int { return 55 }
 type GenerationRequest struct {
 	PreferOllama         bool
 	ModelName            string
-	Tone                 ToneMode
 	Debug                bool
 	OnGenerationProgress func(GenerationProgress)
 }
@@ -264,4 +244,11 @@ type GenerationStageDiagnostics struct {
 	PromptCharsAfterCompact  int    `json:"promptCharsAfterCompact,omitempty"`
 	// SchemaRecovery is set on success when Stage 3 JSON was repaired (e.g. missing optional fields).
 	SchemaRecovery string `json:"schemaRecovery,omitempty"`
+	// Parse debug (populated on json_parse_failed / envelope parse issues).
+	RawModelOutputPreview string                    `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview  string                    `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock string                    `json:"detectedThinkingBlock,omitempty"` // "yes" or "no"
+	DetectedMarkdownFence string                    `json:"detectedMarkdownFence,omitempty"` // "yes" or "no"
+	DetectedJSONCandidate string                    `json:"detectedJsonCandidate,omitempty"` // "yes" or "no"
+	Normalization         *NormalizationDiagnostics `json:"normalization,omitempty"`
 }

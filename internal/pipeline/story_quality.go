@@ -49,6 +49,45 @@ func reasonsAreOnlyStoryHookReasons(reasons []string) bool {
 	return true
 }
 
+// reasonsAreOnlyStoryReflectionInsightReasons is true when validation only complains about storyReflection insight.
+func reasonsAreOnlyStoryReflectionInsightReasons(reasons []string) bool {
+	if len(reasons) == 0 {
+		return false
+	}
+	for _, r := range reasons {
+		if r != reasonStoryReflectionInsight {
+			return false
+		}
+	}
+	return true
+}
+
+// reasonsAreOnlyStoryMeaningTakeawayReasons is true when validation only complains about storyMeaning takeaway.
+func reasonsAreOnlyStoryMeaningTakeawayReasons(reasons []string) bool {
+	if len(reasons) == 0 {
+		return false
+	}
+	for _, r := range reasons {
+		if r != reasonStoryMeaningTakeaway {
+			return false
+		}
+	}
+	return true
+}
+
+// reasonsAreOnlyReflectionOrMeaningFailures is true when every failure is reflection insight and/or meaning takeaway only.
+func reasonsAreOnlyReflectionOrMeaningFailures(reasons []string) bool {
+	if len(reasons) == 0 {
+		return false
+	}
+	for _, r := range reasons {
+		if r != reasonStoryReflectionInsight && r != reasonStoryMeaningTakeaway {
+			return false
+		}
+	}
+	return true
+}
+
 var bannedPhrases = []string{
 	"growth and progress",
 	"journey of growth",
@@ -112,6 +151,8 @@ type StoryQualityHints struct {
 	SelectedCommits int
 	PRCount         int
 	IssueCount      int
+	// ShortNote is true when Stage 2 narrativePlan.storyType is short_note (including server clamp).
+	ShortNote bool
 }
 
 // MinTopProjectsRequired is the minimum topProjects entries for this activity level and repo count.
@@ -144,6 +185,9 @@ func minKeyMomentsRequired(activityTotal int, hints StoryQualityHints, knownRepo
 }
 
 func problemsSolvedInsufficient(draft finalStoryDraft, activityTotal int, hints StoryQualityHints, knownReposLen int) bool {
+	if tinyActivityWindow(activityTotal, hints) {
+		return false
+	}
 	if activityTotal < 8 {
 		return false
 	}
@@ -161,6 +205,9 @@ func problemsSolvedInsufficient(draft finalStoryDraft, activityTotal int, hints 
 }
 
 func learningsInsufficient(draft finalStoryDraft, activityTotal int, hints StoryQualityHints, knownReposLen int) bool {
+	if tinyActivityWindow(activityTotal, hints) {
+		return false
+	}
 	if activityTotal < 8 {
 		return false
 	}
@@ -175,6 +222,19 @@ func learningsInsufficient(draft finalStoryDraft, activityTotal int, hints Story
 		return false
 	}
 	return sectionTooThin(draft.Learnings, activityTotal)
+}
+
+func tinyActivityWindow(activityTotal int, hints StoryQualityHints) bool {
+	if activityTotal <= 2 {
+		return true
+	}
+	if hints.SelectedCommits > 0 && hints.SelectedCommits <= 2 {
+		return true
+	}
+	if hints.RepoCount > 0 && hints.RepoCount <= 1 && hints.SelectedCommits > 0 && hints.SelectedCommits <= 3 {
+		return true
+	}
+	return false
 }
 
 func minNextChapterRequired(activityTotal int, hints StoryQualityHints, knownReposLen int) int {
@@ -194,7 +254,24 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if activityTotal >= 8 {
 		minOpening = 3
 	}
-	if storyBeatsComplete(&draft) {
+	if tinyActivityWindow(activityTotal, hints) || hints.ShortNote {
+		minOpening = 1
+	}
+	if hints.ShortNote && storyBeatsCompleteShortNote(&draft) {
+		h := strings.TrimSpace(draft.StoryHook)
+		if !storyHookConcrete(h, knownRepos, hints) {
+			reasons = append(reasons, reasonStoryHookConcrete)
+		}
+		if narrativeFieldHasConsecutiveNearDuplicates(h) {
+			reasons = append(reasons, reasonOpeningConsecutiveDup)
+		}
+		if countOpeningUnits(opening) < minOpening {
+			reasons = append(reasons, fmt.Sprintf("short_note body must read as at least %d sentence unit(s) with concrete work", minOpening))
+		}
+		if countOpeningUnits(opening) >= minOpening && !openingRelaxedOK(opening, knownRepos, hints) {
+			reasons = append(reasons, "intro should mention at least one known repository or listed theme")
+		}
+	} else if storyBeatsCompleteFull(&draft) {
 		h := strings.TrimSpace(draft.StoryHook)
 		e := strings.TrimSpace(draft.StoryExecution)
 		r := strings.TrimSpace(draft.StoryReflection)
@@ -260,7 +337,7 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if len(draft.KeyMoments) > 3 {
 		reasons = append(reasons, "keyMoments must have at most 3 entries (overflow belongs in storyReflection or storyMeaning)")
 	}
-	if minKM := minKeyMomentsRequired(activityTotal, hints, len(knownRepos)); minKM > 0 && len(draft.KeyMoments) < minKM {
+	if minKM := minKeyMomentsRequired(activityTotal, hints, len(knownRepos)); !tinyActivityWindow(activityTotal, hints) && !hints.ShortNote && minKM > 0 && len(draft.KeyMoments) < minKM {
 		reasons = append(reasons, fmt.Sprintf("keyMoments must have at least %d substantive highlights for the amount of activity (see evidence scope)", minKM))
 	}
 	listTooLong := func(field string, n int) {
@@ -276,26 +353,26 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 	if len(draft.TopProjects) > 3 {
 		reasons = append(reasons, "topProjects must have at most 3 entries")
 	}
-	if activityTotal >= 8 && len(draft.PerformanceReviewNotes) < 1 {
+	if !tinyActivityWindow(activityTotal, hints) && !hints.ShortNote && activityTotal >= 8 && len(draft.PerformanceReviewNotes) < 1 {
 		reasons = append(reasons, "need at least one note-for-later line for the amount of activity")
 	}
-	if sectionTooThin(draft.KeyMoments, activityTotal) {
+	if !hints.ShortNote && sectionTooThin(draft.KeyMoments, activityTotal) {
 		reasons = append(reasons, "keyMoments are too thin or too few for the amount of activity")
 	}
-	if problemsSolvedInsufficient(draft, activityTotal, hints, len(knownRepos)) {
+	if !hints.ShortNote && problemsSolvedInsufficient(draft, activityTotal, hints, len(knownRepos)) {
 		reasons = append(reasons, "problemsSolved are too thin or too few")
 	}
-	if learningsInsufficient(draft, activityTotal, hints, len(knownRepos)) {
+	if !hints.ShortNote && learningsInsufficient(draft, activityTotal, hints, len(knownRepos)) {
 		reasons = append(reasons, "learnings are too thin or too few")
 	}
-	if oneLinerMajority(draft.KeyMoments) || oneLinerMajoritySparse(draft.ProblemsSolved) || oneLinerMajoritySparse(draft.Learnings) {
+	if !hints.ShortNote && (oneLinerMajority(draft.KeyMoments) || oneLinerMajoritySparse(draft.ProblemsSolved) || oneLinerMajoritySparse(draft.Learnings)) {
 		reasons = append(reasons, "too many one-line bullets in key sections")
 	}
-	if minN := minNextChapterRequired(activityTotal, hints, len(knownRepos)); minN > 0 && len(draft.NextChapter) < minN {
+	if minN := minNextChapterRequired(activityTotal, hints, len(knownRepos)); !hints.ShortNote && minN > 0 && len(draft.NextChapter) < minN {
 		reasons = append(reasons, fmt.Sprintf("need at least %d next chapter item(s) for the amount of activity", minN))
 	}
 	rc := effectiveRepoCount(hints, len(knownRepos))
-	if minTP := MinTopProjectsRequired(activityTotal, rc); activityTotal >= 8 && rc > 0 && len(draft.TopProjects) < minTP {
+	if minTP := MinTopProjectsRequired(activityTotal, rc); !hints.ShortNote && activityTotal >= 8 && rc > 0 && len(draft.TopProjects) < minTP {
 		if rc == 1 {
 			reasons = append(reasons, fmt.Sprintf("topProjects must include the active repository for this range (need at least %d)", minTP))
 		} else {
@@ -306,7 +383,7 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		reasons = append(reasons, "topProjects must reference real repositories from the evidence")
 	}
 	ns := strings.TrimSpace(draft.NarrativeSummary)
-	if !storyBeatsComplete(&draft) {
+	if !storyBeatsCompleteFull(&draft) && !storyBeatsCompleteShortNote(&draft) {
 		if narrativeFieldHasConsecutiveNearDuplicates(opening) {
 			reasons = append(reasons, reasonOpeningConsecutiveDup)
 		}
@@ -315,6 +392,20 @@ func validateStoryQuality(draft finalStoryDraft, activityTotal int, knownRepos [
 		}
 		if narrativeCrossFieldEchoesOpening(opening, ns) {
 			reasons = append(reasons, reasonNarrativeEchoesOpening)
+		}
+	}
+	if !tinyActivityWindow(activityTotal, hints) && activityTotal >= 8 {
+		if ListHasStringNearDuplicates(draft.KeyMoments) {
+			reasons = append(reasons, "keyMoments contains duplicate or near-duplicate items")
+		}
+		if ListHasStringNearDuplicates(draft.ProblemsSolved) {
+			reasons = append(reasons, "problemsSolved contains duplicate or near-duplicate items")
+		}
+		if ListHasStringNearDuplicates(draft.Learnings) {
+			reasons = append(reasons, "learnings contains duplicate or near-duplicate items")
+		}
+		if ListHasStringNearDuplicates(draft.NextChapter) {
+			reasons = append(reasons, "nextChapter contains duplicate or near-duplicate items")
 		}
 	}
 	return reasons
@@ -382,7 +473,7 @@ func splitOpeningParagraphs(opening string) []string {
 // validateStoryNarrativePacing enforces paragraph breaks, sentence caps, length, and adjacent-paragraph distinctness.
 func validateStoryNarrativePacing(draft finalStoryDraft) []string {
 	var reasons []string
-	if !storyBeatsComplete(&draft) {
+	if storyBeatsCompleteShortNote(&draft) || !storyBeatsCompleteFull(&draft) {
 		return reasons
 	}
 	opening := strings.TrimSpace(draft.Opening)
@@ -877,7 +968,14 @@ const storySentenceSplitSoftWords = 35
 
 // RepairStoryBeatLongSentences splits long clauses at safe boundaries so pacing validation can stay lenient.
 func RepairStoryBeatLongSentences(d *finalStoryDraft) {
-	if d == nil || !storyBeatsComplete(d) {
+	if d == nil {
+		return
+	}
+	if storyBeatsCompleteShortNote(d) {
+		d.StoryHook = repairTextLongSentences(d.StoryHook)
+		return
+	}
+	if !storyBeatsCompleteFull(d) {
 		return
 	}
 	d.StoryHook = repairTextLongSentences(d.StoryHook)

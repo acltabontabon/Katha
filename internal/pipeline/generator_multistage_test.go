@@ -79,8 +79,8 @@ func TestStage1CacheKeyScopeByDateRange(t *testing.T) {
 	t.Parallel()
 
 	gen := NewOllamaJournalGenerator()
-	keyA := "acme/api|2026-01-01|2026-01-31|qwen2.5:7b|" + filterVersion
-	keyB := "acme/api|2026-02-01|2026-02-28|qwen2.5:7b|" + filterVersion
+	keyA := "acme/api|2026-01-01|2026-01-31|qwen3:8b|" + filterVersion
+	keyB := "acme/api|2026-02-01|2026-02-28|qwen3:8b|" + filterVersion
 	gen.stage1[keyA] = repoInterpretation{Repo: "acme/api", PlainEnglishSummary: "A"}
 	gen.stage1[keyB] = repoInterpretation{Repo: "acme/api", PlainEnglishSummary: "B"}
 	if gen.stage1[keyA].PlainEnglishSummary == gen.stage1[keyB].PlainEnglishSummary {

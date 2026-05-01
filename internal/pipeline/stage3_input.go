@@ -175,6 +175,17 @@ func DeterministicStoryHookFromSeed(seed StoryHookSeed) string {
 	return truncateRunes(s, 480)
 }
 
+type stage3NarrativePlanSnippet struct {
+	StoryType             string `json:"storyType,omitempty"`
+	MainThread            string `json:"mainThread,omitempty"`
+	TensionOrFriction     string `json:"tensionOrFriction,omitempty"`
+	WhatChanged           string `json:"whatChanged,omitempty"`
+	NarrativeWhyItMatters string `json:"narrativeWhyItMatters,omitempty"`
+	ConcreteEvidence      string `json:"concreteEvidence,omitempty"`
+	AvoidOverstating      string `json:"avoidOverstating,omitempty"`
+	ParagraphPlan         string `json:"paragraphPlan,omitempty"`
+}
+
 type stage3DistilledJSON struct {
 	DateRange struct {
 		From string `json:"from"`
@@ -187,9 +198,10 @@ type stage3DistilledJSON struct {
 		Issues       int `json:"issues"`
 		Repositories int `json:"repositories"`
 	} `json:"activityCounts"`
-	Themes          []string               `json:"themes"`
-	PeriodSummary   string                 `json:"periodSummary"`
-	TopRepositories []stage3TopRepoSnippet `json:"topRepositories"`
+	Themes          []string                    `json:"themes"`
+	PeriodSummary   string                      `json:"periodSummary"`
+	TopRepositories []stage3TopRepoSnippet      `json:"topRepositories"`
+	NarrativePlan   *stage3NarrativePlanSnippet `json:"narrativePlan,omitempty"`
 }
 
 type stage3TopRepoSnippet struct {
@@ -260,6 +272,19 @@ func buildStage3DistilledCore(prepared preparedInput, stage1 []repoInterpretatio
 	out.ActivityCounts.Repositories = prepared.ActivitySummary.RepoSize
 	out.Themes = capStrings(stage2.DominantThemes, stage3MaxThemes, 100)
 	out.PeriodSummary = truncateRunes(strings.TrimSpace(stage2.PeriodSummary), stage3PeriodSummaryMaxRunes)
+	plan := stage3NarrativePlanSnippet{
+		StoryType:             strings.TrimSpace(stage2.StoryType),
+		MainThread:            truncateRunes(strings.TrimSpace(stage2.MainThread), 400),
+		TensionOrFriction:     truncateRunes(strings.TrimSpace(stage2.TensionOrFriction), 400),
+		WhatChanged:           truncateRunes(strings.TrimSpace(stage2.WhatChanged), 400),
+		NarrativeWhyItMatters: truncateRunes(strings.TrimSpace(stage2.NarrativeWhyItMatters), 400),
+		ConcreteEvidence:      truncateRunes(strings.TrimSpace(stage2.ConcreteEvidence), 400),
+		AvoidOverstating:      truncateRunes(strings.TrimSpace(stage2.AvoidOverstating), 400),
+		ParagraphPlan:         truncateRunes(strings.TrimSpace(stage2.ParagraphPlan), 400),
+	}
+	if plan.StoryType != "" || plan.MainThread != "" || plan.ParagraphPlan != "" {
+		out.NarrativePlan = &plan
+	}
 
 	nTop := min(len(prepared.TopRepositories), stage3MaxTopRepos)
 	out.TopRepositories = make([]stage3TopRepoSnippet, 0, nTop)

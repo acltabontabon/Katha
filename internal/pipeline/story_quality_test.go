@@ -359,3 +359,39 @@ func TestValidateStoryQuality_PerfNotesThin(t *testing.T) {
 		t.Fatal("expected perf notes failure when notes-for-later empty for activity >= 8")
 	}
 }
+
+func TestReasonsAreOnlyStoryReflectionInsightReasons(t *testing.T) {
+	t.Parallel()
+	if !reasonsAreOnlyStoryReflectionInsightReasons([]string{reasonStoryReflectionInsight}) {
+		t.Fatal("expected true for single reflection reason")
+	}
+	if reasonsAreOnlyStoryReflectionInsightReasons([]string{reasonStoryReflectionInsight, reasonStoryMeaningTakeaway}) {
+		t.Fatal("expected false for mixed reasons")
+	}
+	if reasonsAreOnlyStoryReflectionInsightReasons(nil) {
+		t.Fatal("expected false for empty")
+	}
+}
+
+func TestReasonsAreOnlyStoryMeaningTakeawayReasons(t *testing.T) {
+	t.Parallel()
+	if !reasonsAreOnlyStoryMeaningTakeawayReasons([]string{reasonStoryMeaningTakeaway}) {
+		t.Fatal("expected true for single meaning reason")
+	}
+	if reasonsAreOnlyStoryMeaningTakeawayReasons([]string{reasonStoryHookConcrete}) {
+		t.Fatal("expected false for hook reason")
+	}
+}
+
+func TestReasonsAreOnlyReflectionOrMeaningFailures(t *testing.T) {
+	t.Parallel()
+	if !reasonsAreOnlyReflectionOrMeaningFailures([]string{reasonStoryReflectionInsight, reasonStoryMeaningTakeaway}) {
+		t.Fatal("expected true for both")
+	}
+	if !reasonsAreOnlyReflectionOrMeaningFailures([]string{reasonStoryReflectionInsight}) {
+		t.Fatal("expected true for reflection only")
+	}
+	if reasonsAreOnlyReflectionOrMeaningFailures([]string{reasonStoryReflectionInsight, reasonStoryHookConcrete}) {
+		t.Fatal("expected false when hook mixed in")
+	}
+}

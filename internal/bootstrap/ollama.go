@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	DefaultModel         = "qwen2.5:7b"
+	DefaultModel         = "qwen3:8b"
 	ollamaEndpoint       = "http://127.0.0.1:11434"
 	manualInstallURLMac  = "https://ollama.com/download/mac"
 	testPrompt           = "Write one short, grounded sentence about a productive coding day. Plain English. No filler."

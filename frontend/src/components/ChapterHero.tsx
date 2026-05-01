@@ -194,7 +194,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
             )}
             {entry.generation.provider === "ollama" ? (
               <p className="text-ink-400">
-                Drafted with local AI ({entry.generation.modelName || "qwen2.5:7b"}), then released.
+                Drafted with local AI ({entry.generation.modelName || "qwen3:8b"}), then released.
               </p>
             ) : (
               <p className="text-ink-400">Development mode generation.</p>
