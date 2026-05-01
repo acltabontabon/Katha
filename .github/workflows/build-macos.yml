@@ -1,4 +1,4 @@
-# Build Katha as a native macOS app (Wails) and upload a zip artifact.
+# Build Katha as a native macOS app (Wails) and attach the zip to the GitHub Release that triggered this run.
 #
 # Distribution notes (unsigned builds):
 # - macOS Gatekeeper may warn on first open. Users can right-click the app -> Open,
@@ -15,19 +15,13 @@
 name: Build macOS
 
 on:
-  push:
-    branches: [main]
-    tags:
-      - "v*"
-  pull_request:
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
-  # Required for softprops/action-gh-release when pushing version tags (same-repo pushes).
   contents: write
 
 env:
-  # Wails macOS builds use the native webview; CGO should stay enabled.
   CGO_ENABLED: "1"
 
 jobs:
@@ -38,14 +32,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Release tags must match repo VERSION (SemVer without "v", e.g. tag v0.1.0 ↔ VERSION 0.1.0).
-      - name: Verify version matches tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Release tag (e.g. v0.1.0) must match repo VERSION (SemVer without "v", e.g. 0.1.0).
+      - name: Verify version matches release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           v=$(tr -d '[:space:]' < VERSION)
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${RELEASE_TAG#v}"
           if [ "$v" != "$tag" ]; then
-            echo "::error::VERSION ($v) must match git tag $GITHUB_REF_NAME (SemVer after v should be $tag)"
+            echo "::error::VERSION ($v) must match release tag $RELEASE_TAG"
             exit 1
           fi
 
@@ -95,6 +90,8 @@ jobs:
 
       - name: Package app
         id: package
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           APP_PATH=$(find build/bin -maxdepth 1 -name "*.app" -type d | head -n 1)
           if [ -z "$APP_PATH" ]; then
@@ -102,24 +99,22 @@ jobs:
             find build -maxdepth 4 \( -type f -o -type d \)
             exit 1
           fi
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            ZIP="Katha-macos-${GITHUB_REF_NAME}.zip"
-          else
-            ZIP="Katha-macos.zip"
-          fi
+          ZIP="Katha-macos-${RELEASE_TAG}.zip"
+          ART="Katha-macos-${RELEASE_TAG}"
           echo "Packaging: $APP_PATH -> $ZIP"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP"
           echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ART" >> "$GITHUB_OUTPUT"
 
-      - name: Upload artifact
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Katha-macos-{0}', github.ref_name) || 'Katha-macos' }}
+          name: ${{ steps.package.outputs.artifact_name }}
           path: ${{ steps.package.outputs.zip_path }}
 
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ steps.package.outputs.zip_path }}
-          generate_release_notes: true
+      - name: Upload zip to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" "${{ steps.package.outputs.zip_path }}" --clobber

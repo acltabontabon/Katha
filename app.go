@@ -749,6 +749,11 @@ func (a *App) GetChapter(id string) (KathaDTO, error) {
 	return toDTO(k), nil
 }
 
+// GetAppVersion returns the SemVer from the VERSION file at the repository root (build-time embed).
+func (a *App) GetAppVersion() string {
+	return strings.TrimSpace(string(appVersionEmbedded))
+}
+
 // GetLocalDataPath returns the filesystem path of the SQLite chapter database.
 func (a *App) GetLocalDataPath() string {
 	if a.chapterRepo == nil {

@@ -70,14 +70,15 @@ Katha is built on a simple belief: work is more than commits.
 
 ### macOS builds
 
-GitHub Actions builds Katha for macOS on every push to `main`, on pull requests, and on demand ([workflow_dispatch](https://docs.github.com/en/actions/using-workflows/manually-running-a-workflow)).
+The [Build macOS](https://github.com/acltabontabon/Katha/actions/workflows/build-macos.yml) workflow runs **only when you publish a [GitHub Release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)** (`release` → **published**). It does not run on ordinary pushes, pull requests, or tags by themselves.
 
-- **Development builds:** open the latest [Build macOS](https://github.com/acltabontabon/Katha/actions/workflows/build-macos.yml) workflow run and download the **Katha-macos** artifact (`Katha-macos.zip`).
-- **Tagged releases:** push a tag matching `v*` (for example `v0.1.0`). The workflow attaches `Katha-macos.zip` to a [GitHub Release](https://github.com/acltabontabon/Katha/releases) for that tag.
+1. Bump **`VERSION`**, **`CHANGELOG.md`**, **`wails.json`** / **`frontend/package.json`** as in [Versioning and changelog](#versioning-and-changelog), commit, and push a tag (for example `v0.1.0`).
+2. On GitHub: **Releases** → **Draft a new release** → choose that tag → add notes → **Publish release**.
+3. The workflow builds **`Katha-macos-v0.1.0.zip`**, uploads it to that release (`gh release upload`), and also stores the same zip as a workflow artifact for that run.
+
+The release tag must match **`VERSION`** (e.g. tag `v0.1.0` and file `VERSION` containing `0.1.0`); otherwise the job fails. The in-app header shows **v** plus that SemVer from `VERSION`.
 
 These CI builds are **unsigned**. macOS may show a Gatekeeper warning; you can open the app via **right-click → Open** the first time. Code signing and notarization are planned for smoother distribution later.
-
-Tagged workflow runs upload **`Katha-macos-vX.Y.Z.zip`** (for example `Katha-macos-v0.1.0.zip`). Other runs use **`Katha-macos.zip`**.
 
 ### Versioning and changelog
 
@@ -86,7 +87,7 @@ Katha follows [Semantic Versioning](https://semver.org/). The canonical app vers
 - **`wails.json`** `info.productVersion` and **`frontend/package.json`** `version` should match **`VERSION`** when you cut a release.
 - Human-facing release notes live in **`CHANGELOG.md`** ([Keep a Changelog](https://keepachangelog.com/) style). GitHub Releases also get auto-generated notes from merged changes.
 
-**Cutting a release:** update `VERSION`, `CHANGELOG.md`, `wails.json` → `info.productVersion`, and `frontend/package.json` → `version`; run `npm install` in `frontend` so `package-lock.json` stays in sync; commit; then create and push tag `vX.Y.Z`. CI checks that the tag matches `VERSION` before publishing the release asset.
+**Cutting a release:** update `VERSION`, `CHANGELOG.md`, `wails.json` → `info.productVersion`, and `frontend/package.json` → `version`; run `npm install` in `frontend` so `package-lock.json` stays in sync; commit; push tag `vX.Y.Z`; then **publish** a GitHub Release for that tag. The macOS build workflow runs on publish and checks that the release tag matches `VERSION` before attaching **`Katha-macos-vX.Y.Z.zip`**.
 
 ## Status
 

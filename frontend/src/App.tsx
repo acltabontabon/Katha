@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   CheckLocalWriter,
+  GetAppVersion,
   GetChapter,
   GetSetupStatus,
   GetStartupContext,
@@ -348,6 +349,13 @@ function App() {
     endpoint: string;
   } | null>(null);
   const probingRef = useRef(false);
+  const [appSemVer, setAppSemVer] = useState("");
+
+  useEffect(() => {
+    void GetAppVersion()
+      .then((v) => setAppSemVer(typeof v === "string" ? v.trim() : ""))
+      .catch(() => setAppSemVer(""));
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1280px)");
@@ -1158,6 +1166,7 @@ function App() {
               >
                 <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-1">
                   <KathaHeader
+                    version={appSemVer}
                     trailing={
                       active && !showSetupScreen ? (
                         <ChapterJournalActions
