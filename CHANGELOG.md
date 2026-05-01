@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-05-01
+### Fixed
+- **GitLab activity:** generation no longer comes back empty for healthy projects. Commits are no longer filtered by profile email vs commit author (noreply / alternate emails). Merge requests and issues use project-wide listing with in-range filtering instead of **`created_by_me`** only.
+### Added
+- **GitLab:** per-project **Events** API and optional user **`/events`** (with deduplication), commit fallback when filtered project events are empty, structured **`EMPTY_ACTIVITY_RESPONSE`** / fetch logs (token-free URLs), and clearer empty-state copy when no activity is found.
+### Changed
+- **GitLab:** MR/issue fetch defaults (**`state=all`**, **`order_by=updated_at`**, **`sort=desc`**, **`per_page=50`**); commits try an unbounded recent fetch first, then **`since`/`until`** if needed.
+
 ## [0.1.4] - 2026-05-01
 ### Fixed
 - **Local AI (macOS release builds):** find the **`ollama` CLI** the same way as Homebrew install when the app’s **PATH is minimal** (Finder-launched apps). Katha now checks next to the resolved **`brew`** binary and standard **`/opt/homebrew/bin`** / **`/usr/local/bin`** locations, then runs **`serve`** and **`pull`** with that **absolute path**—fixing setup failures after `brew install ollama` where the UI reported it could not reach `127.0.0.1:11434` even though Ollama was installed.
@@ -40,7 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.5
 [0.1.4]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.4
 [0.1.3]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.3
 [0.1.2]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.2

@@ -858,6 +858,8 @@ func prepareModelInput(rangeActivity domain.RangeActivity, rawActivities []domai
 			prs++
 		case domain.ActivityIssue:
 			issues++
+		case domain.ActivityFeature:
+			commits++
 		}
 		item := preparedActivity{
 			Type:      string(activity.Type),

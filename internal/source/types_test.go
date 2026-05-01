@@ -57,3 +57,17 @@ func TestToRawActivitiesSetsSourceAndKinds(t *testing.T) {
 		t.Fatalf("types: %+v %+v %+v", raw[0].Type, raw[1].Type, raw[2].Type)
 	}
 }
+
+func TestToRawActivitiesAppendsExtraRaw(t *testing.T) {
+	ts := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	n := &source.NormalizedActivityResult{
+		Provider: source.IDGitLab,
+		ExtraRaw: []domain.RawActivity{
+			{ID: "x1", Source: source.IDGitLab, Type: domain.ActivityFeature, Title: "Extra", Timestamp: ts, Repo: "g/p"},
+		},
+	}
+	raw := n.ToRawActivities()
+	if len(raw) != 1 || raw[0].ID != "x1" {
+		t.Fatalf("got %+v", raw)
+	}
+}

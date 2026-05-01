@@ -80,7 +80,9 @@ type NormalizedActivityResult struct {
 	Commits      []NormalizedCommit
 	PullRequests []NormalizedPullRequest
 	Issues       []NormalizedIssue
-	Counts       ActivityCounts
+	// ExtraRaw is provider-specific activity not modeled as commit/PR/issue (e.g. GitLab Events API).
+	ExtraRaw []domain.RawActivity
+	Counts   ActivityCounts
 	// PartialFailures mirrors GitHub skipped repos (project path / repo name + reason).
 	PartialFailures []PartialFailure
 }
@@ -158,7 +160,7 @@ func (n *NormalizedActivityResult) ToRawActivities() []domain.RawActivity {
 	if src == "" {
 		src = IDGitHub
 	}
-	out := make([]domain.RawActivity, 0, len(n.Commits)+len(n.PullRequests)+len(n.Issues))
+	out := make([]domain.RawActivity, 0, len(n.Commits)+len(n.PullRequests)+len(n.Issues)+len(n.ExtraRaw))
 
 	for _, c := range n.Commits {
 		title := strings.TrimSpace(c.Title)
@@ -232,6 +234,8 @@ func (n *NormalizedActivityResult) ToRawActivities() []domain.RawActivity {
 			Tags: []string{src},
 		})
 	}
+
+	out = append(out, n.ExtraRaw...)
 
 	return out
 }

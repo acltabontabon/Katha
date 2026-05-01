@@ -672,7 +672,15 @@ function App() {
       } else if (text.includes("NO_GITHUB_ACTIVITY")) {
         setEmptyActivityMessage("GitHub is connected, but I couldn't find activity for this range.");
       } else if (text.includes("NO_GITLAB_ACTIVITY")) {
-        setEmptyActivityMessage("GitLab is connected, but I couldn't find activity for this range.");
+        if (preset === "custom" && (customFrom || customTo)) {
+          setEmptyActivityMessage(
+            "No recent activity detected. Try widening your date range, or pick a preset range.",
+          );
+        } else {
+          setEmptyActivityMessage(
+            "No recent activity detected. This project may not have recent events in GitLab for this period.",
+          );
+        }
       } else if (text.includes("GITHUB_RATE_LIMIT")) {
         setError("GitHub asked us to slow down. Try again later.");
       } else if (text.includes("GITLAB_RATE_LIMIT")) {

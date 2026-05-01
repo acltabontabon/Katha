@@ -14,11 +14,11 @@ import { SetupActionPanel } from "./SetupActionPanel";
 const OLLAMA_DOWNLOAD_MAC = "https://ollama.com/download/mac";
 
 const SETUP_TASK_LABELS = [
-  "Checking local setup",
-  "Preparing the writing space",
-  "Downloading the language pack",
+  "Checking this Mac",
+  "Setting up the writing space",
+  "Bringing in the language pack",
   "Warming up the local engine",
-  "Testing the first sentence",
+  "Testing a first response",
 ] as const;
 
 /** Download → load → test: hide auxiliary controls; show task list only. */
@@ -135,23 +135,23 @@ function inProgressDisplayCopy(phase: SetupProgressPhase): { headline: string; s
       };
     case "starting":
       return {
-        headline: "Preparing the writing space",
-        sub: "Katha is getting the local service ready to respond.",
+        headline: "Starting the local service",
+        sub: "Getting Ollama ready to answer.",
       };
     case "downloading":
       return {
         headline: "Downloading the language pack",
-        sub: "This can take a little while. Katha will continue once it is ready.",
+        sub: "This may take a few minutes. Katha will move on when it is ready.",
       };
     case "loading":
       return {
-        headline: "Warming up the local engine",
-        sub: "Katha is preparing the local setup for its first chapter.",
+        headline: "Loading the model",
+        sub: "Almost there—this part is usually quicker than the download.",
       };
     case "testing":
       return {
-        headline: "Testing the first sentence",
-        sub: "Katha is making sure the local setup can respond properly.",
+        headline: "Running a quick check",
+        sub: "Katha sends a short prompt to confirm everything works.",
       };
   }
 }
@@ -284,7 +284,6 @@ export function LocalAiSetupPanel({
   checkBusy,
 }: Props) {
   const { activityLabel } = useSourceProvider();
-  const [elapsedMs, setElapsedMs] = useState(0);
   const [localDataPath, setLocalDataPath] = useState("");
 
   const currentStep = status?.currentStep ?? "";
@@ -331,17 +330,6 @@ export function LocalAiSetupPanel({
       .catch(() => setLocalDataPath(""));
   }, []);
 
-  useEffect(() => {
-    if (!inProgress) {
-      setElapsedMs(0);
-      return;
-    }
-    const t0 = Date.now();
-    const id = window.setInterval(() => setElapsedMs(Date.now() - t0), 400);
-    return () => window.clearInterval(id);
-  }, [inProgress]);
-
-  const stalled = inProgress && elapsedMs > 90_000;
   const downloadTotal = status?.downloadTotal ?? 0;
   const downloadDone = status?.downloadCompleted ?? 0;
   const hasKnownDownloadSize = downloadTotal > 0;
@@ -388,7 +376,7 @@ export function LocalAiSetupPanel({
         Prepare for local writing
       </h1>
 
-      <div className="mt-4 flex shrink-0 items-start gap-3">
+      <div className="mt-3 flex shrink-0 items-start gap-3">
         <div className="mt-1.5 flex shrink-0">
           {showStatusSpinner ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600/90" aria-hidden />
@@ -402,7 +390,7 @@ export function LocalAiSetupPanel({
         </div>
       </div>
 
-      <div className="mt-2 shrink-0">
+      <div className="mt-1.5 shrink-0">
         <AnimatePresence>
           {onDownloadStep ? (
             <motion.div
@@ -448,15 +436,10 @@ export function LocalAiSetupPanel({
             </motion.div>
           ) : null}
         </AnimatePresence>
-        {stalled ? (
-          <p className="mt-2 text-[11px] leading-snug text-amber-900/90">
-            Large downloads can take several minutes. You can keep this window open.
-          </p>
-        ) : null}
       </div>
 
       {suppressAuxiliaryUI && taskRowStates ? (
-        <div className="mt-5 shrink-0 border-t border-parchment-200/70 pt-4">
+        <div className="mt-4 shrink-0 border-t border-parchment-200/70 pt-3">
           <p className="text-[11px] font-medium tracking-wide text-ink-500">What Katha is doing</p>
           <ul className="mt-2.5 space-y-2" aria-label="Setup progress">
             {SETUP_TASK_LABELS.map((label, i) => {
@@ -531,15 +514,12 @@ export function LocalAiSetupPanel({
       ) : null}
 
       <div
-        className={`mt-auto shrink-0 space-y-2 text-[11px] leading-snug text-ink-500 ${
-          suppressAuxiliaryUI ? "pt-14" : "pt-3"
+        className={`mt-auto shrink-0 text-[11px] leading-snug text-ink-500 ${
+          suppressAuxiliaryUI ? "pt-10" : "space-y-2 pt-3"
         }`}
       >
         {suppressAuxiliaryUI ? (
-          <>
-            <p>Your chapters stay on this device.</p>
-            <p>Katha processes your source activity locally.</p>
-          </>
+          <p>Your chapters stay on this device, and your source activity is processed locally.</p>
         ) : (
           <>
             {localDataPath ? (

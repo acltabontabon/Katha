@@ -35,6 +35,13 @@ const (
 	minWindowHeight     = 800
 )
 
+// wailsGitLabLogger forwards GitLab provider diagnostics to Wails (messages must stay token-free).
+type wailsGitLabLogger struct{ ctx context.Context }
+
+func (w wailsGitLabLogger) Debugf(format string, args ...any) {
+	wailsruntime.LogInfof(w.ctx, format, args...)
+}
+
 type App struct {
 	ctx            context.Context
 	provider       domain.ActivityProvider
@@ -460,6 +467,7 @@ func sourceCountsForPersist(k domain.Katha, s ActivitySummaryDTO) domain.SourceA
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.sourceGitLab.SetLogger(wailsGitLabLogger{ctx: ctx})
 	a.initChapterPersistence(ctx)
 	ollama.SetAppHostOverride("")
 	settings, err := a.settingsStore.Load(ctx)

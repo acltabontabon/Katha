@@ -186,7 +186,7 @@ func (a *App) mapFetchActivityError(providerID string, err error) error {
 	}
 	if providerID == source.IDGitLab {
 		if errors.Is(err, srcgitlab.ErrNoActivity) {
-			return errors.New("NO_GITLAB_ACTIVITY: GitLab is connected, but I couldn't find activity for this range.")
+			return errors.New("NO_GITLAB_ACTIVITY: No recent activity detected for GitLab in this range.")
 		}
 		if errors.Is(err, srcgitlab.ErrAuth) {
 			return errors.New("GITLAB_AUTH_FAILED: Your GitLab token is no longer valid. Reconnect GitLab to continue.")
