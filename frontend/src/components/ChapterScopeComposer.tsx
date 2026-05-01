@@ -139,7 +139,14 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
             <span className="inline-flex flex-wrap items-center justify-center gap-y-1">
               {segments.map((seg, i) => (
                 <span key={seg.value}>
-                  {i > 0 ? <span className="text-ink-300/90"> · </span> : null}
+                  {i > 0 ? (
+                    <span
+                      className="mx-2 select-none font-normal text-stone-400/80"
+                      aria-hidden
+                    >
+                      ·
+                    </span>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => onPresetChange(seg.value)}
@@ -253,21 +260,27 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
           ) : (
             <>
               <p className={helperClass}>
-                Uses your GitHub activity for the period you choose
-                {showPastChaptersLink && onOpenPastChapters ? (
-                  <>
-                    {" "}
-                    ·{" "}
-                    <button type="button" onClick={onOpenPastChapters} className={linkClass}>
-                      Earlier chapters
-                    </button>
-                  </>
-                ) : null}
-                {" "}
-                ·{" "}
-                <button type="button" onClick={onOpenSetup} className={linkClass}>
-                  Manage connection
-                </button>
+                {compact
+                  ? "Uses your GitHub activity for the period you choose."
+                  : (
+                    <>
+                      Uses your GitHub activity for the period you choose
+                      {showPastChaptersLink && onOpenPastChapters ? (
+                        <>
+                          {" "}
+                          ·{" "}
+                          <button type="button" onClick={onOpenPastChapters} className={linkClass}>
+                            Earlier chapters
+                          </button>
+                        </>
+                      ) : null}
+                      {" "}
+                      ·{" "}
+                      <button type="button" onClick={onOpenSetup} className={linkClass}>
+                        Manage connection
+                      </button>
+                    </>
+                  )}
               </p>
               {localWriterStatus ? (
                 <div className="mt-2 flex justify-center">
@@ -275,7 +288,7 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
                     status={localWriterStatus}
                     onRetry={onRetryLocalWriter}
                     onOpenSetup={onOpenSetup}
-                    showActions
+                    showActions={!compact}
                   />
                 </div>
               ) : null}

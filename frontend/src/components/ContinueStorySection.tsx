@@ -1,7 +1,6 @@
 import { forwardRef, type Ref } from "react";
 import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
-import { ChapterJournalActions } from "./ChapterJournalActions";
 import { ChapterScopeComposer } from "./ChapterScopeComposer";
 
 type Props = {
@@ -17,13 +16,6 @@ type Props = {
   onOpenSetup: () => void;
   onOpenPastChapters?: () => void;
   showPastChaptersLink?: boolean;
-  onCopy: () => void;
-  onExportMarkdown: () => void;
-  onToggleRaw: () => void;
-  rawOpen: boolean;
-  onToggleFocusMode: () => void;
-  focusMode: boolean;
-  onRegenerate: () => void;
   localWriterStatus?: LocalWriterStatus;
   onRetryLocalWriter?: () => void;
 };
@@ -43,13 +35,6 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
       onOpenSetup,
       onOpenPastChapters,
       showPastChaptersLink,
-      onCopy,
-      onExportMarkdown,
-      onToggleRaw,
-      rawOpen,
-      onToggleFocusMode,
-      focusMode,
-      onRegenerate,
       localWriterStatus,
       onRetryLocalWriter,
     },
@@ -87,19 +72,6 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
             onRetryLocalWriter={onRetryLocalWriter}
           />
         </div>
-
-        <ChapterJournalActions
-          loading={loading}
-          onCopy={onCopy}
-          onExport={onExportMarkdown}
-          onToggleRaw={onToggleRaw}
-          rawOpen={rawOpen}
-          onToggleFocus={onToggleFocusMode}
-          focusMode={focusMode}
-          onRegenerate={onRegenerate}
-          onOpenPastChapters={onOpenPastChapters}
-          showPastChaptersLink={showPastChaptersLink}
-        />
       </section>
     );
   },

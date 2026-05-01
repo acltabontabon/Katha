@@ -25,6 +25,7 @@ import {
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
+import { ChapterJournalActions } from "./components/ChapterJournalActions";
 import { ContinueStorySection } from "./components/ContinueStorySection";
 import { EmptyStoryState } from "./components/EmptyStoryState";
 import { KathaHeader } from "./components/KathaHeader";
@@ -1016,7 +1017,20 @@ function App() {
                 className={`grid items-start gap-x-10 gap-y-0 xl:gap-x-12 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_min(200px,18vw)]"}`}
               >
                 <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-1">
-                  <KathaHeader />
+                  <KathaHeader
+                    trailing={
+                      active && !showSetupScreen ? (
+                        <ChapterJournalActions
+                          onOpenSetup={() => setShowSetupScreen(true)}
+                          onCopy={copyKatha}
+                          onToggleRaw={() => setRawOpen((o) => !o)}
+                          rawOpen={rawOpen}
+                          onToggleFocus={() => setFocusMode((v) => !v)}
+                          focusMode={focusMode}
+                        />
+                      ) : null
+                    }
+                  />
                 </div>
 
                 <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-2">
@@ -1093,13 +1107,6 @@ function App() {
                         onOpenSetup={() => setShowSetupScreen(true)}
                         onOpenPastChapters={() => setPastDrawerOpen(true)}
                         showPastChaptersLink={!focusMode && !isXlViewport}
-                        onCopy={copyKatha}
-                        onExportMarkdown={exportMarkdown}
-                        onToggleRaw={() => setRawOpen((o) => !o)}
-                        rawOpen={rawOpen}
-                        onToggleFocusMode={() => setFocusMode((v) => !v)}
-                        focusMode={focusMode}
-                        onRegenerate={() => void write()}
                         localWriterStatus={localWriterStatus}
                         onRetryLocalWriter={() => void runReadinessProbe()}
                       />
