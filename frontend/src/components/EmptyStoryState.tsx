@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { BookMarked } from "lucide-react";
+import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
 import { ChapterScopeComposer } from "./ChapterScopeComposer";
 
@@ -16,6 +17,8 @@ type Props = {
   onOpenSetup: () => void;
   onOpenPastChapters: () => void;
   showPastChaptersLink: boolean;
+  localWriterStatus?: LocalWriterStatus;
+  onRetryLocalWriter?: () => void;
 };
 
 export function EmptyStoryState({
@@ -31,6 +34,8 @@ export function EmptyStoryState({
   onOpenSetup,
   onOpenPastChapters,
   showPastChaptersLink,
+  localWriterStatus,
+  onRetryLocalWriter,
 }: Props) {
   return (
     <motion.div
@@ -71,6 +76,8 @@ export function EmptyStoryState({
           onOpenSetup={onOpenSetup}
           onOpenPastChapters={onOpenPastChapters}
           showPastChaptersLink={showPastChaptersLink}
+          localWriterStatus={localWriterStatus}
+          onRetryLocalWriter={onRetryLocalWriter}
         />
       </div>
     </motion.div>

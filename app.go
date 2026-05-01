@@ -260,6 +260,30 @@ type GitHubVerificationDTO struct {
 	Details              string `json:"details"`
 }
 
+type StartupContextDTO struct {
+	SetupCompleted        bool   `json:"setupCompleted"`
+	GitHubConnected       bool   `json:"githubConnected"`
+	GitHubUsername        string `json:"githubUsername"`
+	GitHubAvatarURL       string `json:"githubAvatarUrl"`
+	SelectedDefaultRange  string `json:"selectedDefaultRange"`
+	ModelName             string `json:"modelName"`
+	OllamaEndpoint        string `json:"ollamaEndpoint"`
+	LastKnownLocalAIReady bool   `json:"lastKnownLocalAIReady"`
+	LastLocalAIReadyAt    string `json:"lastLocalAIReadyAt"`
+	HasSavedChapters      bool   `json:"hasSavedChapters"`
+}
+
+type LocalWriterStatusDTO struct {
+	Status       string `json:"status"`
+	Installed    bool   `json:"installed"`
+	Running      bool   `json:"running"`
+	ModelPresent bool   `json:"modelPresent"`
+	ModelName    string `json:"modelName"`
+	Endpoint     string `json:"endpoint"`
+	ErrorMessage string `json:"errorMessage"`
+	CheckedAt    string `json:"checkedAt"`
+}
+
 func NewApp() *App {
 	settingsPath := defaultSettingsPath()
 	configDir, _ := os.UserConfigDir()
@@ -564,8 +588,66 @@ func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
 	return dto, nil
+}
+
+// GetStartupContext returns a fast snapshot used by the frontend on launch.
+// It does not run any model test or attempt to start Ollama, so the UI can
+// paint immediately while a background readiness probe runs separately.
+func (a *App) GetStartupContext() (StartupContextDTO, error) {
+	hasChapters := false
+	if a.journalStore != nil {
+		if stories, err := a.journalStore.List(a.ctx); err == nil && len(stories) > 0 {
+			hasChapters = true
+		}
+	}
+	return StartupContextDTO{
+		SetupCompleted:        a.setupCompleted,
+		GitHubConnected:       a.settings.GitHubConnected,
+		GitHubUsername:        a.settings.GitHubUsername,
+		GitHubAvatarURL:       a.settings.GitHubAvatarURL,
+		SelectedDefaultRange:  a.selectedRange(),
+		ModelName:             a.defaultModelName,
+		OllamaEndpoint:        bootstrap.DefaultEndpoint,
+		LastKnownLocalAIReady: a.settings.LastLocalAIReadyAt != "" && a.settings.LastLocalAIReadyModel == a.defaultModelName,
+		LastLocalAIReadyAt:    a.settings.LastLocalAIReadyAt,
+		HasSavedChapters:      hasChapters,
+	}, nil
+}
+
+// CheckLocalWriter runs the lightweight readiness probe (no generation) and
+// updates the persisted "last known ready" timestamp when the writer is ready.
+func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
+	modelName := a.defaultModelName
+	probe := a.bootstrapper.Probe(a.ctx, modelName)
+	now := time.Now().UTC().Format(time.RFC3339)
+	dto := LocalWriterStatusDTO{
+		Status:       probe.Status,
+		Installed:    probe.Installed,
+		Running:      probe.Running,
+		ModelPresent: probe.ModelPresent,
+		ModelName:    probe.ModelName,
+		Endpoint:     probe.Endpoint,
+		ErrorMessage: probe.ErrorMessage,
+		CheckedAt:    now,
+	}
+	if probe.Status == bootstrap.ProbeStatusReady {
+		a.settings.LastLocalAIReadyAt = now
+		a.settings.LastLocalAIReadyModel = probe.ModelName
+		_ = a.settingsStore.Save(a.ctx, a.settings)
+	}
+	return dto, nil
+}
+
+// computeNeedsOnboarding decides whether the legacy SetupStatusDTO should
+// flag onboarding. We only treat true first-time users as needing onboarding;
+// returning users whose Ollama happens to be off should reach the main UI.
+func (a *App) computeNeedsOnboarding(localAIReady, githubConnected bool) bool {
+	if a.setupCompleted {
+		return false
+	}
+	return !localAIReady || !githubConnected
 }
 
 func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
@@ -579,13 +661,15 @@ func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
 	if status.TestPassed {
 		a.setupCompleted = true
 		a.defaultModelName = resolvedModel
 		a.settings.SetupCompleted = true
 		a.settings.LocalAIReady = true
 		a.settings.ModelName = resolvedModel
+		a.settings.LastLocalAIReadyAt = time.Now().UTC().Format(time.RFC3339)
+		a.settings.LastLocalAIReadyModel = resolvedModel
 		if saveErr := a.settingsStore.Save(a.ctx, a.settings); saveErr != nil {
 			dto.ErrorMessage = "Setup finished, but I couldn't save your preferences."
 			dto.ActionableMessage = "You can continue, but this app may ask to re-check setup next launch."
@@ -604,7 +688,12 @@ func (a *App) RunModelTest() (SetupStatusDTO, error) {
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
+	if status.TestPassed {
+		a.settings.LastLocalAIReadyAt = time.Now().UTC().Format(time.RFC3339)
+		a.settings.LastLocalAIReadyModel = modelName
+		_ = a.settingsStore.Save(a.ctx, a.settings)
+	}
 	return dto, nil
 }
 
@@ -817,7 +906,7 @@ func (a *App) emitSetupProgress(status bootstrap.SetupStatus, modelName string) 
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = !dto.LocalAIReady || !dto.GitHubConnected
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
 	wailsruntime.EventsEmit(a.ctx, "katha:setup-progress", dto)
 }
 

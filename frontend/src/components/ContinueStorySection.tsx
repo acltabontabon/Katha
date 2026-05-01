@@ -1,4 +1,5 @@
 import { forwardRef, type Ref } from "react";
+import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
 import { ChapterJournalActions } from "./ChapterJournalActions";
 import { ChapterScopeComposer } from "./ChapterScopeComposer";
@@ -23,6 +24,8 @@ type Props = {
   onToggleFocusMode: () => void;
   focusMode: boolean;
   onRegenerate: () => void;
+  localWriterStatus?: LocalWriterStatus;
+  onRetryLocalWriter?: () => void;
 };
 
 export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
@@ -47,6 +50,8 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
       onToggleFocusMode,
       focusMode,
       onRegenerate,
+      localWriterStatus,
+      onRetryLocalWriter,
     },
     ref,
   ) {
@@ -78,6 +83,8 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
             onOpenSetup={onOpenSetup}
             onOpenPastChapters={onOpenPastChapters}
             showPastChaptersLink={showPastChaptersLink}
+            localWriterStatus={localWriterStatus}
+            onRetryLocalWriter={onRetryLocalWriter}
           />
         </div>
 

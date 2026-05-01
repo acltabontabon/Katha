@@ -2,7 +2,9 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { formatNarrativeCustomPill, rangePhraseForCta } from "../lib/rangeCtaLabel";
+import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
+import { LocalWriterStatusDot } from "./LocalWriterStatusDot";
 import { NarrativeDateRangePopover } from "./NarrativeDateRangePopover";
 import { ProgressAwareLoadingCopy } from "./ProgressAwareLoadingCopy";
 
@@ -26,6 +28,8 @@ type Props = {
   onOpenSetup: () => void;
   onOpenPastChapters?: () => void;
   showPastChaptersLink?: boolean;
+  localWriterStatus?: LocalWriterStatus;
+  onRetryLocalWriter?: () => void;
 };
 
 const segments: { value: RangePreset; label: string }[] = [
@@ -51,6 +55,8 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
       onOpenSetup,
       onOpenPastChapters,
       showPastChaptersLink = false,
+      localWriterStatus,
+      onRetryLocalWriter,
     },
     ref,
   ) {
@@ -245,23 +251,35 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
               </motion.div>
             </>
           ) : (
-            <p className={helperClass}>
-              Uses your GitHub activity for the period you choose
-              {showPastChaptersLink && onOpenPastChapters ? (
-                <>
-                  {" "}
-                  ·{" "}
-                  <button type="button" onClick={onOpenPastChapters} className={linkClass}>
-                    Earlier chapters
-                  </button>
-                </>
+            <>
+              <p className={helperClass}>
+                Uses your GitHub activity for the period you choose
+                {showPastChaptersLink && onOpenPastChapters ? (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <button type="button" onClick={onOpenPastChapters} className={linkClass}>
+                      Earlier chapters
+                    </button>
+                  </>
+                ) : null}
+                {" "}
+                ·{" "}
+                <button type="button" onClick={onOpenSetup} className={linkClass}>
+                  Manage connection
+                </button>
+              </p>
+              {localWriterStatus ? (
+                <div className="mt-2 flex justify-center">
+                  <LocalWriterStatusDot
+                    status={localWriterStatus}
+                    onRetry={onRetryLocalWriter}
+                    onOpenSetup={onOpenSetup}
+                    showActions
+                  />
+                </div>
               ) : null}
-              {" "}
-              ·{" "}
-              <button type="button" onClick={onOpenSetup} className={linkClass}>
-                Manage connection
-              </button>
-            </p>
+            </>
           )}
         </div>
       </div>

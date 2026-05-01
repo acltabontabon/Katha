@@ -18,7 +18,8 @@ import (
 
 const (
 	DefaultModel         = "qwen3:8b"
-	ollamaEndpoint       = "http://127.0.0.1:11434"
+	DefaultEndpoint      = "http://127.0.0.1:11434"
+	ollamaEndpoint       = DefaultEndpoint
 	manualInstallURLMac  = "https://ollama.com/download/mac"
 	testPrompt           = "Write one short, grounded sentence about a productive coding day. Plain English. No filler."
 	defaultHTTPTimeout   = 25 * time.Second
@@ -65,12 +66,32 @@ type OllamaBootstrapper interface {
 	CheckStatus(ctx context.Context, modelName string) SetupStatus
 	Bootstrap(ctx context.Context, modelName string, onProgress func(SetupStatus)) SetupStatus
 	RunModelTest(ctx context.Context, modelName string) SetupStatus
+	Probe(ctx context.Context, modelName string) ReadinessProbe
 	IsInstalled(ctx context.Context) bool
 	IsRunning(ctx context.Context) bool
 	Start(ctx context.Context) error
 	EnsureModel(ctx context.Context, modelName string) error
 	TestModel(ctx context.Context, modelName string) error
 }
+
+// ReadinessProbe is a lightweight, non-generating snapshot of local-AI health.
+// Status is one of: "ready", "not_running", "model_missing", "error".
+type ReadinessProbe struct {
+	Status       string `json:"status"`
+	Installed    bool   `json:"installed"`
+	Running      bool   `json:"running"`
+	ModelPresent bool   `json:"modelPresent"`
+	ModelName    string `json:"modelName"`
+	Endpoint     string `json:"endpoint"`
+	ErrorMessage string `json:"errorMessage"`
+}
+
+const (
+	ProbeStatusReady        = "ready"
+	ProbeStatusNotRunning   = "not_running"
+	ProbeStatusModelMissing = "model_missing"
+	ProbeStatusError        = "error"
+)
 
 type DefaultOllamaBootstrapper struct {
 	httpClient *http.Client
@@ -136,6 +157,37 @@ func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName s
 	status.CurrentStep = string(StepCompleted)
 	status.ProgressMessage = "Local writer is ready."
 	return status
+}
+
+// Probe runs a lightweight local-AI readiness check that does not generate.
+// It only inspects whether Ollama is installed, reachable, and whether the
+// requested model is present in the local model list.
+func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string) ReadinessProbe {
+	model := resolveModel(modelName)
+	probe := ReadinessProbe{
+		ModelName: model,
+		Endpoint:  ollamaEndpoint,
+	}
+	probe.Installed = b.IsInstalled(ctx)
+	probe.Running = b.IsRunning(ctx)
+	if !probe.Running {
+		if probe.Installed {
+			probe.Status = ProbeStatusNotRunning
+			probe.ErrorMessage = "Ollama is installed but not reachable."
+		} else {
+			probe.Status = ProbeStatusNotRunning
+			probe.ErrorMessage = "Ollama is not installed or not reachable."
+		}
+		return probe
+	}
+	probe.ModelPresent = b.isModelAvailable(ctx, model)
+	if !probe.ModelPresent {
+		probe.Status = ProbeStatusModelMissing
+		probe.ErrorMessage = fmt.Sprintf("Model %s is not available locally.", model)
+		return probe
+	}
+	probe.Status = ProbeStatusReady
+	return probe
 }
 
 func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName string, onProgress func(SetupStatus)) SetupStatus {

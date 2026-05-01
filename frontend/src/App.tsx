@@ -9,7 +9,9 @@ import {
   useState,
 } from "react";
 import {
+  CheckLocalWriter,
   GetSetupStatus,
+  GetStartupContext,
   History,
   OpenGitHubTokenSettings,
   RemoveGitHubToken,
@@ -37,6 +39,12 @@ import { StorySections } from "./components/StorySections";
 import { SetupScreen } from "./components/setup/SetupScreen";
 import { WriteNextChapterSticky } from "./components/WriteNextChapterSticky";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
+import {
+  isCacheFresh,
+  type LocalWriterStatus,
+  readReadyCache,
+  writeReadyCache,
+} from "./lib/localWriterStatus";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
   GenerationDiagnostics,
@@ -301,7 +309,6 @@ function App() {
   const [revealStage, setRevealStage] = useState(4);
   const [revealToken, setRevealToken] = useState(0);
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
-  const [setupGateLoading, setSetupGateLoading] = useState(true);
   const [showSetupScreen, setShowSetupScreen] = useState(false);
   const [setupInProgress, setSetupInProgress] = useState(false);
   const [setupStepIndex, setSetupStepIndex] = useState(0);
@@ -312,8 +319,24 @@ function App() {
     useState<GitHubVerificationResult | null>(null);
   const [githubVerifying, setGitHubVerifying] = useState(false);
   const [isXlViewport, setIsXlViewport] = useState(false);
+  const [localWriterStatus, setLocalWriterStatus] =
+    useState<LocalWriterStatus>("checking");
+  const [localWriterMeta, setLocalWriterMeta] = useState<{
+    modelName: string;
+    endpoint: string;
+    lastCheckedAt: string | null;
+    errorMessage?: string;
+  } | null>(null);
+  const [showLocalWriterBlocker, setShowLocalWriterBlocker] = useState(false);
   const chapterTopRef = useRef<HTMLDivElement>(null);
   const continueSectionRef = useRef<HTMLElement | null>(null);
+  const startupContextRef = useRef<{
+    setupCompleted: boolean;
+    githubConnected: boolean;
+    modelName: string;
+    endpoint: string;
+  } | null>(null);
+  const probingRef = useRef(false);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1280px)");
@@ -342,30 +365,106 @@ function App() {
     if (result.length > 0) {
       setActive((prev) => prev ?? normalized[0]);
     }
+    return normalized;
   }, []);
 
+  const runReadinessProbe = useCallback(async () => {
+    if (probingRef.current) return localWriterStatus;
+    probingRef.current = true;
+    try {
+      const probe = await CheckLocalWriter();
+      const next = (probe?.status as LocalWriterStatus) ?? "error";
+      setLocalWriterStatus(next);
+      setLocalWriterMeta({
+        modelName: probe?.modelName ?? "",
+        endpoint: probe?.endpoint ?? "",
+        lastCheckedAt: probe?.checkedAt ?? null,
+        errorMessage: probe?.errorMessage || undefined,
+      });
+      if (next === "ready" && probe?.checkedAt) {
+        writeReadyCache({
+          ready: true,
+          checkedAt: probe.checkedAt,
+          modelName: probe.modelName ?? "",
+          endpoint: probe.endpoint ?? "",
+        });
+      }
+      return next;
+    } catch (e) {
+      setLocalWriterStatus("error");
+      setLocalWriterMeta({
+        modelName: startupContextRef.current?.modelName ?? "",
+        endpoint: startupContextRef.current?.endpoint ?? "",
+        lastCheckedAt: new Date().toISOString(),
+        errorMessage: `${e}`,
+      });
+      return "error" as LocalWriterStatus;
+    } finally {
+      probingRef.current = false;
+    }
+  }, [localWriterStatus]);
+
   useEffect(() => {
-    const checkSetup = async () => {
-      setSetupGateLoading(true);
-      try {
-        const status = (await GetSetupStatus()) as SetupStatus;
-        setSetupStatus(status);
-        if (status.selectedDefaultRange) {
-          setPreset(status.selectedDefaultRange as RangePreset);
+    let cancelled = false;
+    const bootstrap = async () => {
+      const historyPromise = reloadHistory().catch((e) => {
+        if (!cancelled) setError(`${e}`);
+        return [] as KathaEntry[];
+      });
+      const ctxPromise = GetStartupContext().catch((e) => {
+        if (!cancelled) setError(`${e}`);
+        return null;
+      });
+      const [history, ctx] = await Promise.all([historyPromise, ctxPromise]);
+      if (cancelled) return;
+
+      if (ctx) {
+        startupContextRef.current = {
+          setupCompleted: ctx.setupCompleted,
+          githubConnected: ctx.githubConnected,
+          modelName: ctx.modelName ?? "",
+          endpoint: ctx.ollamaEndpoint ?? "",
+        };
+        if (ctx.selectedDefaultRange) {
+          setPreset(ctx.selectedDefaultRange as RangePreset);
         }
-        setShowSetupScreen(status.needsOnboarding);
-        if (!status.needsOnboarding) {
-          await reloadHistory();
+
+        const isFirstTime =
+          !ctx.setupCompleted &&
+          !ctx.githubConnected &&
+          (history?.length ?? 0) === 0;
+        setShowSetupScreen(isFirstTime);
+
+        const cache = readReadyCache();
+        const optimistic = isCacheFresh(
+          cache,
+          ctx.modelName ?? "",
+          ctx.ollamaEndpoint ?? "",
+        );
+        if (optimistic) {
+          setLocalWriterStatus("ready");
+          setLocalWriterMeta({
+            modelName: ctx.modelName ?? "",
+            endpoint: ctx.ollamaEndpoint ?? "",
+            lastCheckedAt: cache?.checkedAt ?? null,
+          });
+        } else {
+          setLocalWriterStatus("checking");
         }
-      } catch (e) {
-        setError(`${e}`);
-        setShowSetupScreen(true);
-      } finally {
-        setSetupGateLoading(false);
       }
     };
-    void checkSetup();
+    void bootstrap();
+    return () => {
+      cancelled = true;
+    };
   }, [reloadHistory]);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      void runReadinessProbe();
+    }, 50);
+    return () => window.clearTimeout(handle);
+  }, [runReadinessProbe]);
 
   useEffect(() => {
     if (!active) return;
@@ -396,6 +495,14 @@ function App() {
   }, [focusMode]);
 
   const write = async () => {
+    setShowLocalWriterBlocker(false);
+    if (localWriterStatus !== "ready") {
+      const refreshed = await runReadinessProbe();
+      if (refreshed !== "ready") {
+        setShowLocalWriterBlocker(true);
+        return;
+      }
+    }
     setLoading(true);
     genEventsReceivedRef.current = false;
     setGenProgress(INITIAL_GENERATION_PROGRESS);
@@ -500,6 +607,28 @@ function App() {
       if (status.progressMessage) {
         setSetupActiveMessage(status.progressMessage);
       }
+      if (status.testPassed) {
+        setLocalWriterStatus("ready");
+        const checkedAt = new Date().toISOString();
+        setLocalWriterMeta({
+          modelName: status.modelName ?? "",
+          endpoint: localWriterMeta?.endpoint ?? "",
+          lastCheckedAt: checkedAt,
+        });
+        writeReadyCache({
+          ready: true,
+          checkedAt,
+          modelName: status.modelName ?? "",
+          endpoint: localWriterMeta?.endpoint ?? "",
+        });
+        setShowLocalWriterBlocker(false);
+        if (startupContextRef.current) {
+          startupContextRef.current = {
+            ...startupContextRef.current,
+            setupCompleted: true,
+          };
+        }
+      }
       if (!status.needsOnboarding && status.testPassed) {
         await reloadHistory();
       }
@@ -539,7 +668,7 @@ function App() {
       setSetupStepIndex(5);
       setSetupInProgress(false);
     }
-  }, [reloadHistory]);
+  }, [localWriterMeta?.endpoint, reloadHistory]);
 
   const runModelTest = useCallback(async () => {
     setSetupModelTesting(true);
@@ -550,6 +679,22 @@ function App() {
       if (status.progressMessage) {
         setSetupActiveMessage(status.progressMessage);
       }
+      if (status.testPassed) {
+        setLocalWriterStatus("ready");
+        const checkedAt = new Date().toISOString();
+        setLocalWriterMeta((prev) => ({
+          modelName: status.modelName ?? prev?.modelName ?? "",
+          endpoint: prev?.endpoint ?? "",
+          lastCheckedAt: checkedAt,
+        }));
+        writeReadyCache({
+          ready: true,
+          checkedAt,
+          modelName: status.modelName ?? "",
+          endpoint: localWriterMeta?.endpoint ?? "",
+        });
+        setShowLocalWriterBlocker(false);
+      }
       if (!status.needsOnboarding && status.testPassed) {
         await reloadHistory();
       }
@@ -558,7 +703,7 @@ function App() {
     } finally {
       setSetupModelTesting(false);
     }
-  }, [reloadHistory]);
+  }, [localWriterMeta?.endpoint, reloadHistory]);
 
   const verifyGitHub = useCallback(async (token: string) => {
     setGitHubVerifying(true);
@@ -621,6 +766,48 @@ function App() {
 
   const storyAlerts = (
     <>
+      {showLocalWriterBlocker && !loading ? (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          role="alert"
+          className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <p className="font-semibold">
+            {localWriterStatus === "model_missing"
+              ? "The storytelling model isn't on this Mac yet."
+              : "Local writer is not ready yet."}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-amber-900/90">
+            {localWriterStatus === "model_missing"
+              ? "Open Local AI setup to download the model, or try again once it's installed."
+              : "Open setup or try again once Ollama is running."}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowSetupScreen(true)}
+              className="rounded-xl bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Open Local AI setup
+            </button>
+            <button
+              type="button"
+              onClick={() => void runReadinessProbe()}
+              className="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800"
+            >
+              Retry check
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLocalWriterBlocker(false)}
+              className="rounded-xl border border-amber-200 bg-transparent px-3 py-1.5 text-xs font-semibold text-amber-800/80"
+            >
+              Dismiss
+            </button>
+          </div>
+        </motion.div>
+      ) : null}
       {error && (
         <motion.div
           initial={{ opacity: 0, y: -6 }}
@@ -787,22 +974,8 @@ function App() {
 
   return (
     <AppShell>
-      {setupGateLoading ? (
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mx-auto max-w-2xl rounded-3xl border border-parchment-200/90 bg-parchment-50/90 p-6 text-center shadow-paper"
-        >
-          <p className="text-base font-medium text-ink-700">
-            Checking your local writer...
-          </p>
-          <p className="mt-2 text-sm text-ink-500">
-            Katha is making sure local AI is ready.
-          </p>
-        </motion.div>
-      ) : (
-        <AnimatePresence mode="wait" initial={false}>
-          {showSetupScreen ? (
+      <AnimatePresence mode="wait" initial={false}>
+        {showSetupScreen ? (
             <motion.div
               key="setup-screen"
               initial={{ opacity: 0 }}
@@ -840,12 +1013,13 @@ function App() {
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
               <div
-                className={`grid items-start gap-x-10 gap-y-8 xl:gap-x-12 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_min(200px,18vw)]"}`}
+                className={`grid items-start gap-x-10 gap-y-0 xl:gap-x-12 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_min(200px,18vw)]"}`}
               >
-                <div
-                  className={`min-w-0 self-start ${focusMode ? "mx-auto w-full max-w-4xl" : "mx-auto w-full max-w-4xl"}`}
-                >
+                <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-1">
                   <KathaHeader />
+                </div>
+
+                <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-2">
                   {storyAlerts}
                   {loading && active ? (
                     <GenerationLoadingCard
@@ -869,6 +1043,8 @@ function App() {
                           onOpenSetup={() => setShowSetupScreen(true)}
                           onOpenPastChapters={() => setPastDrawerOpen(true)}
                           showPastChaptersLink={entries.length > 0}
+                          localWriterStatus={localWriterStatus}
+                          onRetryLocalWriter={() => void runReadinessProbe()}
                         />
                       </motion.div>
                     </AnimatePresence>
@@ -924,13 +1100,15 @@ function App() {
                         onToggleFocusMode={() => setFocusMode((v) => !v)}
                         focusMode={focusMode}
                         onRegenerate={() => void write()}
+                        localWriterStatus={localWriterStatus}
+                        onRetryLocalWriter={() => void runReadinessProbe()}
                       />
                     </>
                   ) : null}
                 </div>
 
                 <aside
-                  className={`min-w-0 self-start pt-1 ${focusMode ? "hidden" : "hidden xl:block"}`}
+                  className={`min-w-0 self-start ${focusMode ? "hidden" : "hidden xl:block xl:col-start-2 xl:row-start-2"}`}
                 >
                   <div className="xl:sticky xl:top-8">
                     <PastChapters
@@ -946,8 +1124,7 @@ function App() {
               </div>
             </motion.div>
           )}
-        </AnimatePresence>
-      )}
+      </AnimatePresence>
 
       <PastChaptersDrawer
         open={!focusMode && pastDrawerOpen}
@@ -967,7 +1144,7 @@ function App() {
       />
 
       <WriteNextChapterSticky
-        show={Boolean(active) && !loading && !showSetupScreen && !setupGateLoading}
+        show={Boolean(active) && !loading && !showSetupScreen}
         sectionRef={continueSectionRef}
         observeKey={active?.id}
       />
