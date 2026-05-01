@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -208,7 +210,10 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 		status.CurrentStep = string(StepInstalling)
 		status.ProgressMessage = "Installing Ollama via Homebrew…"
 		emit()
-		if err := b.installOllama(ctx); err != nil {
+		if err := b.installOllama(ctx, func(msg string) {
+			status.ProgressMessage = msg
+			emit()
+		}); err != nil {
 			return withError(status, err)
 		}
 		status.Installed = b.IsInstalled(ctx)
@@ -547,18 +552,37 @@ func (b *DefaultOllamaBootstrapper) isModelAvailable(ctx context.Context, modelN
 	return false
 }
 
-func (b *DefaultOllamaBootstrapper) installOllama(ctx context.Context) error {
+func (b *DefaultOllamaBootstrapper) installOllama(ctx context.Context, onFoundOffPATH func(msg string)) error {
 	if runtime.GOOS != "darwin" {
 		return newBootstrapError(ErrCodeInstallUnsupported, errors.New("automatic installation is currently available on macOS only"))
 	}
-	brewPath, err := exec.LookPath("brew")
-	if err != nil {
-		return newBootstrapError(ErrCodeHomebrewMissing, fmt.Errorf("homebrew missing: %w", err))
+	pathSeen := os.Getenv("PATH")
+	log.Printf("katha bootstrap: local AI setup PATH seen by app: %q", pathSeen)
+
+	res := ResolveHomebrew()
+	log.Printf("katha bootstrap: brew resolution found=%v path=%q detectionReason=%s", res.Found, res.Path, res.DetectionReason)
+
+	if !res.Found {
+		log.Printf("katha bootstrap: brew not found after PATH and default install location checks")
+		return newBootstrapError(ErrCodeHomebrewMissing, errors.New("homebrew not found after resolver checks"))
 	}
-	cmd := exec.CommandContext(ctx, brewPath, "install", "ollama")
-	if output, runErr := cmd.CombinedOutput(); runErr != nil {
-		return newBootstrapError(ErrCodeInstallFailed, fmt.Errorf("homebrew install failed: %w (%s)", runErr, strings.TrimSpace(string(output))))
+
+	if res.DetectionReason != HomebrewReasonPATH && onFoundOffPATH != nil {
+		onFoundOffPATH("Homebrew is installed, but Katha could not access it through the app environment. I found it at " + res.Path + " and will use that directly.")
 	}
+
+	cmd := newBrewInstallOllamaCommand(ctx, res.Path)
+	output, runErr := cmd.CombinedOutput()
+	exitCode := -1
+	var exitErr *exec.ExitError
+	if errors.As(runErr, &exitErr) {
+		exitCode = exitErr.ExitCode()
+	}
+	if runErr != nil {
+		log.Printf("katha bootstrap: brew install failed brewPath=%q exitCode=%d err=%v stdout_stderr=%q", res.Path, exitCode, runErr, strings.TrimSpace(string(output)))
+		return newBootstrapError(ErrCodeInstallFailed, fmt.Errorf("homebrew install failed (exit %d): %w (%s)", exitCode, runErr, strings.TrimSpace(string(output))))
+	}
+	log.Printf("katha bootstrap: brew install succeeded brewPath=%q exitCode=0 stdout_stderr=%q", res.Path, strings.TrimSpace(string(output)))
 	return nil
 }
 
@@ -627,9 +651,9 @@ func friendlyError(err error) (string, string, BootstrapErrorCode, []string) {
 	code := classifyErrorCode(err)
 	switch code {
 	case ErrCodeHomebrewMissing:
-		return "I couldn't find Homebrew, so I can't install Ollama automatically yet.", "Install Ollama manually from " + manualInstallURLMac + ", or install Homebrew first (`/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"`) and then run `brew install ollama`.", code, []string{
-			"Install Ollama manually and retry.",
-			"If you prefer automation, install Homebrew and run setup again.",
+		return "I couldn't find Homebrew.", "Install Ollama manually, or install Homebrew and retry setup.", code, []string{
+			"Install Ollama from " + manualInstallURLMac + ".",
+			"Or install Homebrew, then retry local AI setup.",
 		}
 	case ErrCodeTimeout:
 		return "I couldn't reach your local AI yet. It may still be starting.", "Please wait a moment and click Retry.", code, []string{
