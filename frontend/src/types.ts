@@ -1,5 +1,8 @@
 export type RangePreset = "weekly" | "monthly" | "ytd" | "custom";
 
+/** Local AI narrative voice for Stage 3 journal JSON (matches backend domain.ToneMode). */
+export type WritingTone = "clear" | "reflective" | "casual" | "playful";
+
 export interface ActivitySummary {
   commitCount: number;
   pullRequestCount: number;
@@ -38,6 +41,7 @@ export interface TopProject {
 export interface GenerationInfo {
   provider: "ollama" | "template" | string;
   modelName: string;
+  tone?: string;
   diagnostics?: GenerationDiagnostics;
 }
 

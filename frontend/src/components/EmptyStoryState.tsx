@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { BookMarked } from "lucide-react";
-import type { GenerationProgress, RangePreset } from "../types";
+import type { GenerationProgress, RangePreset, WritingTone } from "../types";
 import { ChapterScopeComposer } from "./ChapterScopeComposer";
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   onOpenSetup: () => void;
   onOpenPastChapters: () => void;
   showPastChaptersLink: boolean;
+  writingTone: WritingTone;
+  onWritingToneChange: (value: WritingTone) => void;
 };
 
 export function EmptyStoryState({
@@ -31,6 +33,8 @@ export function EmptyStoryState({
   onOpenSetup,
   onOpenPastChapters,
   showPastChaptersLink,
+  writingTone,
+  onWritingToneChange,
 }: Props) {
   return (
     <motion.div
@@ -71,6 +75,8 @@ export function EmptyStoryState({
           onOpenSetup={onOpenSetup}
           onOpenPastChapters={onOpenPastChapters}
           showPastChaptersLink={showPastChaptersLink}
+          writingTone={writingTone}
+          onWritingToneChange={onWritingToneChange}
         />
       </div>
     </motion.div>

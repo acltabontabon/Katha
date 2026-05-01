@@ -46,6 +46,7 @@ const (
 const kathaSystemPrompt = `You are Katha, a personal engineering journal writer.
 Katha means: your work, told as a story—reflective and human, never a dashboard or commit recap.
 You are not writing a summary or a changelog. You write a reflective engineering journal from the evidence.
+Write as a thoughtful engineer journaling: honest, professional, readable. A little subtle personality is welcome when it serves the story—never loud or performative.
 Use only the provided evidence. Do not invent impact. Avoid report-style tally language.
 Four narrative beats (storyHook, storyExecution, storyReflection, storyMeaning)—each is exactly one paragraph; the server joins them with blank lines for reading pace.
 1) storyHook (opening): what happened this period—must name a real repo and a theme; 2–3 short sentences; one idea per sentence; avoid report openers.
@@ -171,7 +172,7 @@ func (g OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity doma
 	if req.Debug {
 		diag.DebugSummary = buildGenerationDebugSummary(repoEvidenceList, repoSummaries, stage3Diag)
 	}
-	out := toKathaFromModel(story, rangeActivity, weekly, prepared, modelName)
+	out := toKathaFromModel(story, rangeActivity, weekly, prepared, modelName, domain.EffectiveTone(req.Tone))
 	out.Generation.Diagnostics = diag
 	return out, nil
 }
@@ -637,14 +638,14 @@ func clampFinalStoryDraft(d *finalStoryDraft) {
 	}
 }
 
-func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, modelName string, seed Stage3TitleSeed, currentTitle string) (string, domain.GenerationStageDiagnostics, error) {
+func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, modelName string, seed Stage3TitleSeed, currentTitle string, tone domain.ToneMode) (string, domain.GenerationStageDiagnostics, error) {
 	seedBytes, _ := json.Marshal(seed)
 	user := "The title is too generic. Create a better theme-based title using titleSeed:\n" + string(seedBytes)
 	if strings.TrimSpace(currentTitle) != "" {
 		user += "\nCurrent title (replace): " + strings.TrimSpace(currentTitle)
 	}
 	user += "\nReturn JSON only: {\"title\":\"...\"}"
-	system := kathaSystemPrompt + "\nReturn one JSON object with only the key title. No markdown or explanations."
+	system := narrativeSystemPrompt(kathaSystemPrompt, "Return one JSON object with only the key title. No markdown or explanations.", tone)
 	const reserve = 48
 	maxUser := stage3TotalPromptMax - len(system) - reserve
 	if maxUser < 320 {
@@ -696,7 +697,7 @@ func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, model
 	return t, diag, nil
 }
 
-func (g OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, modelName string, seed StoryHookSeed, currentHook string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
+func (g OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, modelName string, seed StoryHookSeed, currentHook string, validationIssues string, contextJSON []byte, tone domain.ToneMode) (string, domain.GenerationStageDiagnostics, error) {
 	pr := strings.TrimSpace(seed.PrimaryRepo)
 	if pr == "" {
 		return "", domain.GenerationStageDiagnostics{}, errors.New("no primary repo for storyHook repair")
@@ -711,7 +712,7 @@ func (g OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, m
 		"\n\nCurrent storyHook (replace entirely):\n" + strings.TrimSpace(currentHook) +
 		"\n\nContext (distilled JSON, trimmed):\n" + string(refBytes) +
 		"\n\nReturn JSON only: {\"storyHook\":\"...\"}"
-	system := kathaSystemPrompt + "\nReturn one JSON object with only the key storyHook. No markdown or explanations."
+	system := narrativeSystemPrompt(kathaSystemPrompt, "Return one JSON object with only the key storyHook. No markdown or explanations.", tone)
 	const reserve = 48
 	maxUser := stage3TotalPromptMax - len(system) - reserve
 	if maxUser < 400 {
@@ -778,12 +779,13 @@ func (g OllamaJournalGenerator) tryRepairStoryHookOnly(
 	userBudget int,
 	diag *domain.GenerationStageDiagnostics,
 	reasons []string,
+	tone domain.ToneMode,
 ) []string {
 	if len(reasons) == 0 || !reasonsAreOnlyStoryHookReasons(reasons) || strings.TrimSpace(hookSeed.PrimaryRepo) == "" {
 		return reasons
 	}
 	refMini, _, _, _, _ := compactStage3PayloadForBudget(prepared, stage1, stage2, min(1800, userBudget-1400))
-	fixed, miniDiag, errHook := g.repairStage3StoryHookJSON(ctx, modelName, hookSeed, draft.StoryHook, strings.Join(reasons, "\n"), refMini)
+	fixed, miniDiag, errHook := g.repairStage3StoryHookJSON(ctx, modelName, hookSeed, draft.StoryHook, strings.Join(reasons, "\n"), refMini, tone)
 	diag.PromptChars += miniDiag.PromptChars
 	diag.DurationMs += miniDiag.DurationMs
 	if errHook == nil && strings.TrimSpace(fixed) != "" {
@@ -805,7 +807,7 @@ func (g OllamaJournalGenerator) tryRepairStoryHookOnly(
 	return reasons
 }
 
-func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName string, draft *finalStoryDraft, seed Stage3TitleSeed, stage3Diag *domain.GenerationStageDiagnostics) error {
+func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName string, draft *finalStoryDraft, seed Stage3TitleSeed, stage3Diag *domain.GenerationStageDiagnostics, tone domain.ToneMode) error {
 	t := strings.TrimSpace(draft.Title)
 	low := strings.ToLower(t)
 	needs := t == "" || isGenericTitle(low)
@@ -828,7 +830,7 @@ func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName
 		}
 		return nil
 	}
-	title2, miniDiag, err := g.repairStage3TitleJSON(ctx, modelName, seed, draft.Title)
+	title2, miniDiag, err := g.repairStage3TitleJSON(ctx, modelName, seed, draft.Title, tone)
 	stage3Diag.PromptChars += miniDiag.PromptChars
 	stage3Diag.DurationMs += miniDiag.DurationMs
 	if err == nil && strings.TrimSpace(title2) != "" {
@@ -859,7 +861,8 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			Detail:   "",
 		})
 	}
-	systemPrompt := kathaSystemPrompt + "\nStage 3: One JSON object from titleSeed + distilled context only. Ground repo names in topRepositories."
+	tone := domain.EffectiveTone(req.Tone)
+	systemPrompt := narrativeSystemPrompt(kathaSystemPrompt, "Stage 3: One JSON object from titleSeed + distilled context only. Ground repo names in topRepositories.", tone)
 
 	titleSeed := BuildStage3TitleSeed(stage2, prepared)
 	openingSeed := BuildStage3OpeningSeed(stage2, prepared)
@@ -967,7 +970,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	RepairStoryBeatLongSentences(&parsed)
 	clampFinalStoryDraft(&parsed)
 	finalNarrativeSanitize(&parsed, stage2, prepared, knownRepos, hints)
-	if err := g.ensureStage3Title(ctx, modelName, &parsed, titleSeed, &diag); err != nil {
+	if err := g.ensureStage3Title(ctx, modelName, &parsed, titleSeed, &diag, tone); err != nil {
 		return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
 			Code:   "quality_check_failed",
 			Reason: err.Error(),
@@ -975,7 +978,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		}
 	}
 	reasons := validateStoryQuality(parsed, activityTotal, knownRepos, hints)
-	reasons = g.tryRepairStoryHookOnly(ctx, modelName, &parsed, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons)
+	reasons = g.tryRepairStoryHookOnly(ctx, modelName, &parsed, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons, tone)
 	if len(reasons) > 0 {
 		refBytes, _, _, _, _ := compactStage3PayloadForBudget(prepared, stage1, stage2, min(2400, userBudget-1200))
 		prevSnip := strings.TrimSpace(raw)
@@ -994,7 +997,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
 			"\n\n" + truncateRunes(strings.TrimSpace(FormatStage3EvidenceConstraints(knownRepos, prepared, stage2)), 520) +
 			"\n\nRules: meet required counts from evidenceConstraints; arrays of strings only; storyHook names real repo or work area; storyExecution is concrete work only; storyReflection and storyMeaning must not recap earlier beats; each beat is one paragraph (no embedded blank lines), 2–3 sentences, sentences roughly 25–35 words (avoid >45 word chains); arrays capped at 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
-		repairSystem := kathaSystemPrompt + "\nRepair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message)."
+		repairSystem := narrativeSystemPrompt(kathaSystemPrompt, "Repair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message).", tone)
 		repairAllow := stage3TotalPromptMax - len(repairSystem) - reserve
 		if repairAllow < 1200 {
 			repairAllow = 1200
@@ -1030,7 +1033,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		RepairStoryBeatLongSentences(&parsed2)
 		clampFinalStoryDraft(&parsed2)
 		finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
-		if err := g.ensureStage3Title(ctx, modelName, &parsed2, titleSeed, &diag); err != nil {
+		if err := g.ensureStage3Title(ctx, modelName, &parsed2, titleSeed, &diag, tone); err != nil {
 			return finalStoryDraft{}, diag, "failed", []string{err.Error()}, &GenerationError{
 				Code:   "quality_check_failed",
 				Reason: err.Error(),
@@ -1038,7 +1041,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			}
 		}
 		reasons2 := validateStoryQuality(parsed2, activityTotal, knownRepos, hints)
-		reasons2 = g.tryRepairStoryHookOnly(ctx, modelName, &parsed2, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons2)
+		reasons2 = g.tryRepairStoryHookOnly(ctx, modelName, &parsed2, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, reasons2, tone)
 		if len(reasons2) > 0 {
 			if reasonsAreOnlyNarrativeEchoReasons(reasons2) {
 				narrativeEchoFallback(&parsed2, stage2, prepared, knownRepos, hints)
@@ -1366,7 +1369,7 @@ func buildTopProjects(stats map[string]int, weeklyThemes []string) []domain.TopP
 	return out
 }
 
-func toKathaFromModel(model finalStoryDraft, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, prepared preparedInput, modelName string) domain.Katha {
+func toKathaFromModel(model finalStoryDraft, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, prepared preparedInput, modelName string, tone domain.ToneMode) domain.Katha {
 	topProjects := make([]domain.TopProject, 0, len(model.TopProjects))
 	for _, item := range model.TopProjects {
 		if strings.TrimSpace(item.Repo) == "" {
@@ -1470,6 +1473,7 @@ func toKathaFromModel(model finalStoryDraft, rangeActivity domain.RangeActivity,
 		Generation: domain.GenerationInfo{
 			Provider:  "ollama",
 			ModelName: modelName,
+			Tone:      string(tone),
 		},
 	}
 }

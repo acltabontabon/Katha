@@ -79,6 +79,7 @@ type EvidenceDTO struct {
 type GenerationDTO struct {
 	Provider    string                   `json:"provider"`
 	ModelName   string                   `json:"modelName"`
+	Tone        string                   `json:"tone,omitempty"`
 	Diagnostics GenerationDiagnosticsDTO `json:"diagnostics"`
 }
 
@@ -289,7 +290,7 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 }
 
-func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme string) (KathaDTO, error) {
+func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme string, tone string) (KathaDTO, error) {
 	_ = mockTheme
 	tr, err := parseTimeRange(preset, fromISO, toISO)
 	if err != nil {
@@ -316,7 +317,7 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			Progress: 15,
 			Detail:   fmt.Sprintf("Loaded %d activities (dev mock)", len(raw)),
 		})
-		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."})
+		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."}, tone)
 	}
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -360,10 +361,10 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			summary.Details = strings.Join(summary.SkippedRepoDetails, "\n")
 		}
 	}
-	return a.generateFromRaw(tr, raw, summary)
+	return a.generateFromRaw(tr, raw, summary, tone)
 }
 
-func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO) (KathaDTO, error) {
+func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO, tone string) (KathaDTO, error) {
 	modelName := resolveModelName("", a.defaultModelName)
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -398,6 +399,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 	req := domain.GenerationRequest{
 		PreferOllama: true,
 		ModelName:    modelName,
+		Tone:         domain.NormalizeTone(tone),
 		Debug:        generationDebugEnabled(),
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
@@ -937,6 +939,7 @@ func toDTO(story domain.Katha) KathaDTO {
 		Generation: GenerationDTO{
 			Provider:    story.Generation.Provider,
 			ModelName:   story.Generation.ModelName,
+			Tone:        story.Generation.Tone,
 			Diagnostics: toGenerationDiagnosticsDTO(story.Generation.Diagnostics),
 		},
 	}

@@ -45,6 +45,7 @@ import type {
   KathaEntry,
   RangePreset,
   SetupStatus,
+  WritingTone,
 } from "./types";
 
 const KATHA_GENERATION_PROGRESS = "katha:generation-progress";
@@ -110,6 +111,7 @@ function toEntry(input: unknown): KathaEntry {
         typeof generationSource.modelName === "string"
           ? generationSource.modelName
           : "",
+      tone: typeof generationSource.tone === "string" ? generationSource.tone : undefined,
       diagnostics:
         generationSource.diagnostics && typeof generationSource.diagnostics === "object"
           ? (generationSource.diagnostics as KathaEntry["generation"]["diagnostics"])
@@ -247,6 +249,7 @@ class ChapterRenderBoundary extends Component<
 
 function App() {
   const [preset, setPreset] = useState<RangePreset>("weekly");
+  const [writingTone, setWritingTone] = useState<WritingTone>("clear");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -392,7 +395,7 @@ function App() {
       });
       const fromISO = customFrom ? new Date(customFrom).toISOString() : "";
       const toISO = customTo ? new Date(customTo).toISOString() : "";
-      const result = toEntry(await WriteKatha(preset, fromISO, toISO, ""));
+      const result = toEntry(await WriteKatha(preset, fromISO, toISO, "", writingTone));
       setRevealStage(1);
       setRevealToken((n) => n + 1);
       setActive(result);
@@ -799,6 +802,8 @@ function App() {
                           onOpenSetup={() => setShowSetupScreen(true)}
                           onOpenPastChapters={() => setPastDrawerOpen(true)}
                           showPastChaptersLink={entries.length > 0}
+                          writingTone={writingTone}
+                          onWritingToneChange={setWritingTone}
                         />
                       </motion.div>
                     </AnimatePresence>
@@ -854,6 +859,8 @@ function App() {
                         onToggleFocusMode={() => setFocusMode((v) => !v)}
                         focusMode={focusMode}
                         onRegenerate={() => void write()}
+                        writingTone={writingTone}
+                        onWritingToneChange={setWritingTone}
                       />
                     </>
                   ) : null}

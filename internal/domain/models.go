@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type RangePreset string
 
@@ -21,6 +24,42 @@ const (
 	ActivityRefactor ActivityKind = "refactor"
 	ActivityFeature  ActivityKind = "feature"
 )
+
+// ToneMode selects how much personality the narrative writer uses in Stage 3 (journal JSON).
+type ToneMode string
+
+const (
+	ToneClear      ToneMode = "clear"
+	ToneReflective ToneMode = "reflective"
+	ToneCasual     ToneMode = "casual"
+	TonePlayful    ToneMode = "playful"
+)
+
+// NormalizeTone maps API/UI strings to a supported mode; empty or unknown values become clear.
+func NormalizeTone(s string) ToneMode {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case string(ToneReflective):
+		return ToneReflective
+	case string(ToneCasual):
+		return ToneCasual
+	case string(TonePlayful):
+		return TonePlayful
+	case string(ToneClear), "":
+		return ToneClear
+	default:
+		return ToneClear
+	}
+}
+
+// EffectiveTone returns a supported ToneMode for programmatic use (e.g. GenerationRequest); empty defaults to clear.
+func EffectiveTone(t ToneMode) ToneMode {
+	switch t {
+	case ToneReflective, ToneCasual, TonePlayful, ToneClear:
+		return t
+	default:
+		return ToneClear
+	}
+}
 
 type MockTheme string
 
@@ -140,6 +179,7 @@ type EvidenceItem struct {
 type GenerationInfo struct {
 	Provider    string                `json:"provider"`
 	ModelName   string                `json:"modelName"`
+	Tone        string                `json:"tone,omitempty"`
 	Diagnostics GenerationDiagnostics `json:"diagnostics"`
 }
 
@@ -173,6 +213,7 @@ func RepoSummaryProgressComplete() int { return 55 }
 type GenerationRequest struct {
 	PreferOllama         bool
 	ModelName            string
+	Tone                 ToneMode
 	Debug                bool
 	OnGenerationProgress func(GenerationProgress)
 }

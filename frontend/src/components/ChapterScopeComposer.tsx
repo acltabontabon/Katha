@@ -2,7 +2,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { formatNarrativeCustomPill, rangePhraseForCta } from "../lib/rangeCtaLabel";
-import type { GenerationProgress, RangePreset } from "../types";
+import type { GenerationProgress, RangePreset, WritingTone } from "../types";
 import { NarrativeDateRangePopover } from "./NarrativeDateRangePopover";
 import { ProgressAwareLoadingCopy } from "./ProgressAwareLoadingCopy";
 
@@ -26,7 +26,16 @@ type Props = {
   onOpenSetup: () => void;
   onOpenPastChapters?: () => void;
   showPastChaptersLink?: boolean;
+  writingTone: WritingTone;
+  onWritingToneChange: (value: WritingTone) => void;
 };
+
+const toneSegments: { value: WritingTone; label: string }[] = [
+  { value: "clear", label: "Clear" },
+  { value: "reflective", label: "Reflective" },
+  { value: "casual", label: "Casual" },
+  { value: "playful", label: "Playful" },
+];
 
 const segments: { value: RangePreset; label: string }[] = [
   { value: "weekly", label: "this week" },
@@ -51,6 +60,8 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
       onOpenSetup,
       onOpenPastChapters,
       showPastChaptersLink = false,
+      writingTone,
+      onWritingToneChange,
     },
     ref,
   ) {
@@ -202,6 +213,49 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
               </motion.div>
             )
           ) : null}
+
+          <div
+            className={
+              compact
+                ? "mt-6 w-full max-w-md text-center"
+                : "mt-8 w-full max-w-lg text-center sm:mt-9"
+            }
+          >
+            <p
+              className={
+                compact
+                  ? "font-sans text-[11px] font-normal text-ink-500/[0.68]"
+                  : "font-sans text-xs font-normal text-ink-500/[0.72] sm:text-sm"
+              }
+            >
+              Writing tone
+            </p>
+            <div
+              className={
+                compact
+                  ? "mt-1.5 inline-flex flex-wrap items-center justify-center gap-x-1 gap-y-1"
+                  : "mt-2 inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1.5"
+              }
+            >
+              {toneSegments.map((seg, i) => (
+                <span key={seg.value}>
+                  {i > 0 ? <span className="text-ink-300/80">·</span> : null}{" "}
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onWritingToneChange(seg.value)}
+                    className={`border-0 bg-transparent p-0 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/35 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50/0 disabled:opacity-50 ${
+                      writingTone === seg.value
+                        ? "font-medium text-ink-800"
+                        : "font-normal text-ink-400 hover:text-ink-600"
+                    }`}
+                  >
+                    {seg.label}
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
 
           <button
             type="button"
