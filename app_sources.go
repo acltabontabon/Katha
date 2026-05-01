@@ -39,6 +39,17 @@ func mapGitLabScopeSetting(s string) source.GitLabScope {
 	}
 }
 
+func parseCommitEmailAliasesMultiline(block string) []string {
+	var out []string
+	for _, line := range strings.Split(block, "\n") {
+		e := strings.TrimSpace(strings.ToLower(line))
+		if e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 func parseProjectPathsMultiline(block string) []string {
 	var out []string
 	for _, line := range strings.Split(block, "\n") {
@@ -94,6 +105,14 @@ func activitySummaryFromNormalized(n *source.NormalizedActivityResult) ActivityS
 	if s.HasPartialFailures {
 		s.UserMessage = fmt.Sprintf("I couldn't read %d repositories or resources. The rest were processed.", s.SkippedRepoCount)
 		s.Details = strings.Join(s.SkippedRepoDetails, "\n")
+	}
+	if n.GitLabOwnership != nil {
+		if own := srcgitlab.OwnershipDetailsParagraph(n.GitLabOwnership); own != "" {
+			if s.Details != "" {
+				s.Details += "\n\n"
+			}
+			s.Details += own
+		}
 	}
 	return s
 }
@@ -155,6 +174,7 @@ func (a *App) buildSourceConfig(providerID string) (source.Config, error) {
 			IncludeMergeRequests:    !a.settings.GitLabSkipMergeRequests,
 			IncludeIssues:           !a.settings.GitLabSkipIssues,
 			IncludePersonalProjects: mapGitLabScopeSetting(a.settings.GitLabScope) == source.GitLabScopeUser,
+			CommitEmailAliases:      parseCommitEmailAliasesMultiline(a.settings.GitLabCommitEmailAliases),
 		}
 		return source.Config{
 			Provider: source.IDGitLab,
@@ -187,6 +207,9 @@ func (a *App) mapFetchActivityError(providerID string, err error) error {
 	if providerID == source.IDGitLab {
 		if errors.Is(err, srcgitlab.ErrNoActivity) {
 			return errors.New("NO_GITLAB_ACTIVITY: No recent activity detected for GitLab in this range.")
+		}
+		if errors.Is(err, srcgitlab.ErrNoOwnedGitLabActivity) {
+			return errors.New("NO_GITLAB_OWNED_ACTIVITY: Katha found activity in these projects, but none of it was clearly authored by your GitLab identity.")
 		}
 		if errors.Is(err, srcgitlab.ErrAuth) {
 			return errors.New("GITLAB_AUTH_FAILED: Your GitLab token is no longer valid. Reconnect GitLab to continue.")
@@ -227,7 +250,7 @@ func (a *App) reconcileActiveProviderAfterDisconnect(disconnected string) {
 }
 
 // VerifyGitLabToken verifies a GitLab PAT and optional discovery scope (setup wizard).
-func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV string, includeArchived, includeMRs, includeIssues bool) (GitLabVerificationDTO, error) {
+func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV string, includeArchived, includeMRs, includeIssues bool, commitEmailAliases string) (GitLabVerificationDTO, error) {
 	paths := parseProjectPathsMultiline(projectPathsCSV)
 	gl := source.GitLabConfig{
 		BaseURL:                 strings.TrimSpace(host),
@@ -239,6 +262,7 @@ func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV s
 		IncludeMergeRequests:    includeMRs,
 		IncludeIssues:           includeIssues,
 		IncludePersonalProjects: mapGitLabScopeSetting(scope) == source.GitLabScopeUser,
+		CommitEmailAliases:      parseCommitEmailAliasesMultiline(commitEmailAliases),
 	}
 	if gl.Token == "" {
 		return GitLabVerificationDTO{ErrorMessage: "GitLab token is required."}, nil
@@ -290,6 +314,7 @@ func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV s
 	a.settings.GitLabIncludeArchived = includeArchived
 	a.settings.GitLabSkipMergeRequests = !includeMRs
 	a.settings.GitLabSkipIssues = !includeIssues
+	a.settings.GitLabCommitEmailAliases = strings.TrimSpace(commitEmailAliases)
 	a.settings.ActiveSourceProvider = source.IDGitLab
 
 	if err := a.settingsStore.Save(a.ctx, a.settings); err != nil {
@@ -301,7 +326,7 @@ func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV s
 	sample := 0
 	if res, ferr := a.sourceGitLab.FetchActivity(a.ctx, cfg, q); res != nil {
 		sample = len(res.ToRawActivities())
-		if ferr != nil && !errors.Is(ferr, srcgitlab.ErrNoActivity) {
+		if ferr != nil && !errors.Is(ferr, srcgitlab.ErrNoActivity) && !errors.Is(ferr, srcgitlab.ErrNoOwnedGitLabActivity) {
 			wailsruntime.LogWarningf(a.ctx, "GitLab sample fetch: %v", ferr)
 		}
 	}
@@ -325,6 +350,7 @@ func (a *App) RemoveGitLabToken() error {
 	a.settings.GitLabScope = ""
 	a.settings.GitLabGroupPath = ""
 	a.settings.GitLabProjectPaths = nil
+	a.settings.GitLabCommitEmailAliases = ""
 	a.reconcileActiveProviderAfterDisconnect(source.IDGitLab)
 	return a.settingsStore.Save(a.ctx, a.settings)
 }
@@ -360,17 +386,18 @@ func (a *App) GetSourceProviderState() (SourceProviderStateDTO, error) {
 		active = a.resolveActiveSourceProvider()
 	}
 	return SourceProviderStateDTO{
-		Active:                active,
-		Configured:            configured,
-		GitHubConnected:       a.settings.GitHubConnected,
-		GitLabConnected:       a.settings.GitLabConnected,
-		GitLabHost:            a.settings.GitLabHost,
-		GitLabScope:           a.settings.GitLabScope,
-		GitLabGroupPath:       a.settings.GitLabGroupPath,
-		GitLabProjectPaths:    append([]string(nil), a.settings.GitLabProjectPaths...),
-		GitLabSkipMRs:         a.settings.GitLabSkipMergeRequests,
-		GitLabSkipIssues:      a.settings.GitLabSkipIssues,
-		GitLabIncludeArchived: a.settings.GitLabIncludeArchived,
+		Active:                   active,
+		Configured:               configured,
+		GitHubConnected:          a.settings.GitHubConnected,
+		GitLabConnected:          a.settings.GitLabConnected,
+		GitLabHost:               a.settings.GitLabHost,
+		GitLabScope:              a.settings.GitLabScope,
+		GitLabGroupPath:          a.settings.GitLabGroupPath,
+		GitLabProjectPaths:       append([]string(nil), a.settings.GitLabProjectPaths...),
+		GitLabSkipMRs:            a.settings.GitLabSkipMergeRequests,
+		GitLabSkipIssues:         a.settings.GitLabSkipIssues,
+		GitLabIncludeArchived:    a.settings.GitLabIncludeArchived,
+		GitLabCommitEmailAliases: a.settings.GitLabCommitEmailAliases,
 	}, nil
 }
 

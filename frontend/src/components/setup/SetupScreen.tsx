@@ -30,6 +30,7 @@ type Props = {
     includeArchived: boolean;
     includeMergeRequests: boolean;
     includeIssues: boolean;
+    commitEmailAliases: string;
   }) => void;
   onOpenGitLabTokenSettings: (host: string) => void;
   onRemoveGitLabToken: () => void;

@@ -1,9 +1,11 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { GetSourceProviderState } from "../../../wailsjs/go/main/App";
 import type {
   GitHubVerificationResult,
   GitLabVerificationResult,
   SetupStatus,
+  SourceProviderState,
 } from "../../types";
 
 export type SourceProviderChoice = "github" | "gitlab";
@@ -28,6 +30,7 @@ type Props = {
     includeArchived: boolean;
     includeMergeRequests: boolean;
     includeIssues: boolean;
+    commitEmailAliases: string;
   }) => void;
   onOpenGitLabTokenSettings: (host: string) => void;
   showTokenHint: boolean;
@@ -61,6 +64,7 @@ export function ConnectSourcePanel({
   const [glArchived, setGlArchived] = useState(false);
   const [glMRs, setGlMRs] = useState(true);
   const [glIssues, setGlIssues] = useState(true);
+  const [glCommitEmails, setGlCommitEmails] = useState("");
 
   useEffect(() => {
     if (gitlabVerification?.connected && gitlabVerification.host) {
@@ -71,6 +75,28 @@ export function ConnectSourcePanel({
       );
     }
   }, [gitlabVerification?.connected, gitlabVerification?.host]);
+
+  useEffect(() => {
+    if (provider !== "gitlab") {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const sp = (await GetSourceProviderState()) as unknown as SourceProviderState;
+        if (cancelled) return;
+        const saved = typeof sp.gitlabCommitEmailAliases === "string" ? sp.gitlabCommitEmailAliases : "";
+        if (saved.trim()) {
+          setGlCommitEmails(saved);
+        }
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [provider, gitlabVerification?.connected]);
 
   return (
     <>
@@ -211,6 +237,9 @@ export function ConnectSourcePanel({
             to GitLab. Suggested scopes: <code className="rounded bg-parchment-100 px-1">read_api</code>,{" "}
             <code className="rounded bg-parchment-100 px-1">read_repository</code>.
           </p>
+          <p className="mt-2 text-xs text-ink-500/90">
+            Katha only writes about activity tied to your GitLab identity.
+          </p>
 
           <fieldset className="mt-4 space-y-2">
             <legend className="text-xs font-medium uppercase tracking-wide text-ink-500">
@@ -274,6 +303,20 @@ export function ConnectSourcePanel({
             </label>
           ) : null}
 
+          <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-ink-500">
+            Additional commit emails
+            <textarea
+              value={glCommitEmails}
+              onChange={(e) => setGlCommitEmails(e.target.value)}
+              placeholder={"you@company.com\nalias@other.org"}
+              rows={3}
+              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
+            />
+            <span className="mt-1 block font-normal normal-case tracking-normal text-ink-500/85">
+              Use this if your Git commits use a different company email. One address per line.
+            </span>
+          </label>
+
           <div className="mt-4 space-y-2 rounded-2xl border border-parchment-200/80 bg-white/60 px-3 py-3 text-sm">
             <label className="flex cursor-pointer items-center gap-2">
               <input
@@ -321,6 +364,7 @@ export function ConnectSourcePanel({
                   includeArchived: glArchived,
                   includeMergeRequests: glMRs,
                   includeIssues: glIssues,
+                  commitEmailAliases: glCommitEmails,
                 });
               }}
               disabled={gitlabVerifying}

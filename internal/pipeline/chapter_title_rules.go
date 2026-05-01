@@ -9,7 +9,7 @@ import (
 const (
 	chapterTitleMaxRunes     = 70
 	chapterTitleMaxWordsAbs  = 12
-	chapterTitleMaxWordsPref = 8
+	chapterTitleMaxWordsPref = 9
 )
 
 var bannedChapterTitleSubstrings = []string{
@@ -65,6 +65,37 @@ func chapterTitleHardRuleFailures(title string, recent []string) []string {
 		}
 	}
 	return out
+}
+
+// titleKnownRepoLaundryListFailures returns a repair hint when the title strings together multiple
+// evidence repository paths (discourages checklist-style chapter titles in multi-repo ranges).
+func titleKnownRepoLaundryListFailures(title string, knownRepos []string) []string {
+	t := strings.TrimSpace(title)
+	if t == "" || len(knownRepos) == 0 {
+		return nil
+	}
+	low := strings.ToLower(t)
+	var hits []string
+	seen := make(map[string]struct{})
+	for _, r := range knownRepos {
+		r = strings.TrimSpace(r)
+		if len(r) < 3 {
+			continue
+		}
+		rl := strings.ToLower(r)
+		if !strings.Contains(low, rl) {
+			continue
+		}
+		if _, ok := seen[rl]; ok {
+			continue
+		}
+		seen[rl] = struct{}{}
+		hits = append(hits, r)
+		if len(hits) >= 2 {
+			return []string{"title: do not list multiple repository paths; keep the title short and thematic"}
+		}
+	}
+	return nil
 }
 
 func isAutomatedTitleRepairReason(r string) bool {

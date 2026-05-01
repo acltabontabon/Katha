@@ -45,6 +45,25 @@ export interface TopProject {
   themes: string[];
 }
 
+/** Repositories beyond topProjects (max five) for multi-repo chapters. */
+export interface OtherRepositoriesSummary {
+  count: number;
+  repositories?: string[];
+  summary?: string;
+}
+
+export interface Stage3ValidationDebug {
+  allowedRepositories?: string[];
+  topProjectsReturned?: string[];
+  invalidTopProjects?: string[];
+  syntheticRollupsDetected?: string[];
+  movedSyntheticRollupsToSummary?: boolean;
+  topProjectsCount?: number;
+  otherRepositoriesSummaryCount?: number;
+  optionalWarnings?: string[];
+  fatalErrors?: string[];
+}
+
 export interface GenerationInfo {
   provider: "ollama" | "template" | string;
   modelName: string;
@@ -117,6 +136,7 @@ export interface GenerationStageDiagnostics {
   missingOptionalSections?: string[];
   coreStoryValid?: boolean;
   generationSucceededWithWarnings?: boolean;
+  stage3ValidationDebug?: Stage3ValidationDebug;
 }
 
 export interface Stage3StoryIncompleteDiagnostics {
@@ -196,6 +216,8 @@ export interface SourceProviderState {
   gitlabSkipMergeRequests: boolean;
   gitlabSkipIssues: boolean;
   gitlabIncludeArchived: boolean;
+  /** Multiline commit email aliases (local only); from GetSourceProviderState when connected. */
+  gitlabCommitEmailAliases?: string;
 }
 
 export interface KathaEntry {
@@ -215,6 +237,7 @@ export interface KathaEntry {
   openingEvidence?: string[];
   workstreams: string[];
   topProjects: TopProject[];
+  otherRepositoriesSummary?: OtherRepositoriesSummary;
   keyMoments: string[];
   keyMomentsEvidence?: string[][];
   problemsSolved: string[];

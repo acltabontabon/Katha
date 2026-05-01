@@ -24,6 +24,8 @@ type StoryCanonicalJSON struct {
 	NotesForLater   []string             `json:"notesForLater"`
 	NextChapter     []string             `json:"nextChapter"`
 	FrictionPoints  []string             `json:"frictionPoints"`
+	// OtherRepositoriesSummary lists repos beyond topProjects for multi-repo ranges.
+	OtherRepositoriesSummary *domain.OtherRepositoriesSummary `json:"otherRepositoriesSummary,omitempty"`
 }
 
 // SupportingSectionsJSON holds additional chapter fields for UI round-trip.
@@ -141,21 +143,33 @@ func notesForLater(k domain.Katha) []string {
 
 func buildStoryJSON(k domain.Katha) ([]byte, error) {
 	st := StoryCanonicalJSON{
-		Title:           k.Title,
-		DateLabel:       formatDateLabel(k.Range),
-		StoryType:       k.StoryType,
-		StoryParagraphs: append([]string(nil), k.StoryParagraphs...),
-		Tags:            append([]string(nil), k.Tags...),
-		RepoMentions:    append([]domain.RepoMention(nil), k.RepoMentions...),
-		TopProjects:     append([]domain.TopProject(nil), k.TopProjects...),
-		Highlights:      append([]string(nil), k.Highlights...),
-		ProblemsSolved:  append([]string(nil), k.ProblemsSolved...),
-		Learnings:       append([]string(nil), k.Learnings...),
-		NotesForLater:   append([]string(nil), notesForLater(k)...),
-		NextChapter:     append([]string(nil), k.NextChapter...),
-		FrictionPoints:  append([]string(nil), k.FrictionPoints...),
+		Title:                    k.Title,
+		DateLabel:                formatDateLabel(k.Range),
+		StoryType:                k.StoryType,
+		StoryParagraphs:          append([]string(nil), k.StoryParagraphs...),
+		Tags:                     append([]string(nil), k.Tags...),
+		RepoMentions:             append([]domain.RepoMention(nil), k.RepoMentions...),
+		TopProjects:              append([]domain.TopProject(nil), k.TopProjects...),
+		Highlights:               append([]string(nil), k.Highlights...),
+		ProblemsSolved:           append([]string(nil), k.ProblemsSolved...),
+		Learnings:                append([]string(nil), k.Learnings...),
+		NotesForLater:            append([]string(nil), notesForLater(k)...),
+		NextChapter:              append([]string(nil), k.NextChapter...),
+		FrictionPoints:           append([]string(nil), k.FrictionPoints...),
+		OtherRepositoriesSummary: cloneOtherRepositoriesSummary(k.OtherRepositoriesSummary),
 	}
 	return json.Marshal(st)
+}
+
+func cloneOtherRepositoriesSummary(s *domain.OtherRepositoriesSummary) *domain.OtherRepositoriesSummary {
+	if s == nil {
+		return nil
+	}
+	cp := *s
+	if len(s.Repositories) > 0 {
+		cp.Repositories = append([]string(nil), s.Repositories...)
+	}
+	return &cp
 }
 
 func trimGenerationForPersist(d domain.GenerationDiagnostics) generationDiagnosticsPersist {
@@ -221,6 +235,13 @@ func buildEvidenceSnapshot(k domain.Katha, counts domain.SourceActivityCounts) (
 	for _, p := range k.TopProjects {
 		if strings.TrimSpace(p.Repo) != "" {
 			repoSet[p.Repo] = struct{}{}
+		}
+	}
+	if k.OtherRepositoriesSummary != nil {
+		for _, r := range k.OtherRepositoriesSummary.Repositories {
+			if strings.TrimSpace(r) != "" {
+				repoSet[r] = struct{}{}
+			}
 		}
 	}
 	for _, m := range k.RepoMentions {
@@ -305,40 +326,41 @@ func kathaFromRow(
 	}
 
 	k := domain.Katha{
-		ID:                     id,
-		CreatedAt:              created,
-		Range:                  domain.TimeRange{Preset: domain.RangePreset(rangeType), From: from, To: to},
-		Title:                  st.Title,
-		StoryParagraphs:        st.StoryParagraphs,
-		StoryType:              st.StoryType,
-		Tags:                   st.Tags,
-		RepoMentions:           st.RepoMentions,
-		TopProjects:            st.TopProjects,
-		Highlights:             st.Highlights,
-		ProblemsSolved:         st.ProblemsSolved,
-		Learnings:              st.Learnings,
-		FrictionPoints:         st.FrictionPoints,
-		NextChapter:            st.NextChapter,
-		Summary:                sup.Summary,
-		NarrativeSummary:       sup.NarrativeSummary,
-		StoryHook:              sup.StoryHook,
-		StoryExecution:         sup.StoryExecution,
-		StoryReflection:        sup.StoryReflection,
-		StoryMeaning:           sup.StoryMeaning,
-		Opening:                sup.Opening,
-		OpeningEvidence:        sup.OpeningEvidence,
-		Narrative:              sup.Narrative,
-		Workstreams:            sup.Workstreams,
-		KeyMoments:             sup.KeyMoments,
-		KeyMomentsEvidence:     sup.KeyMomentsEvidence,
-		ProblemsSolvedEvidence: sup.ProblemsSolvedEvidence,
-		FrictionEvidence:       sup.FrictionEvidence,
-		LearningsEvidence:      sup.LearningsEvidence,
-		Themes:                 sup.Themes,
-		Evidence:               sup.Evidence,
-		Timeline:               sup.Timeline,
-		PerformanceReviewNotes: sup.PerformanceReviewNotes,
-		Raw:                    sup.Raw,
+		ID:                       id,
+		CreatedAt:                created,
+		Range:                    domain.TimeRange{Preset: domain.RangePreset(rangeType), From: from, To: to},
+		Title:                    st.Title,
+		StoryParagraphs:          st.StoryParagraphs,
+		StoryType:                st.StoryType,
+		Tags:                     st.Tags,
+		RepoMentions:             st.RepoMentions,
+		TopProjects:              st.TopProjects,
+		Highlights:               st.Highlights,
+		ProblemsSolved:           st.ProblemsSolved,
+		Learnings:                st.Learnings,
+		FrictionPoints:           st.FrictionPoints,
+		NextChapter:              st.NextChapter,
+		OtherRepositoriesSummary: cloneOtherRepositoriesSummary(st.OtherRepositoriesSummary),
+		Summary:                  sup.Summary,
+		NarrativeSummary:         sup.NarrativeSummary,
+		StoryHook:                sup.StoryHook,
+		StoryExecution:           sup.StoryExecution,
+		StoryReflection:          sup.StoryReflection,
+		StoryMeaning:             sup.StoryMeaning,
+		Opening:                  sup.Opening,
+		OpeningEvidence:          sup.OpeningEvidence,
+		Narrative:                sup.Narrative,
+		Workstreams:              sup.Workstreams,
+		KeyMoments:               sup.KeyMoments,
+		KeyMomentsEvidence:       sup.KeyMomentsEvidence,
+		ProblemsSolvedEvidence:   sup.ProblemsSolvedEvidence,
+		FrictionEvidence:         sup.FrictionEvidence,
+		LearningsEvidence:        sup.LearningsEvidence,
+		Themes:                   sup.Themes,
+		Evidence:                 sup.Evidence,
+		Timeline:                 sup.Timeline,
+		PerformanceReviewNotes:   sup.PerformanceReviewNotes,
+		Raw:                      sup.Raw,
 	}
 	k.NotesForLater = append([]string(nil), st.NotesForLater...)
 	k.PerformanceReviewNotes = append([]string(nil), sup.PerformanceReviewNotes...)

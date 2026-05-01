@@ -111,39 +111,40 @@ type Katha struct {
 	// StoryParagraphs is the only canonical source for the main article body (merged, deduped server-side).
 	StoryParagraphs []string `json:"storyParagraphs,omitempty"`
 	// StoryType is the deterministic narrative shape: short_note | focused_chapter | multi_repo_chapter.
-	StoryType              string         `json:"storyType,omitempty"`
-	Summary                string         `json:"summary"`
-	NarrativeSummary       string         `json:"narrativeSummary,omitempty"`
-	StoryHook              string         `json:"storyHook,omitempty"`
-	StoryExecution         string         `json:"storyExecution,omitempty"`
-	StoryReflection        string         `json:"storyReflection,omitempty"`
-	StoryMeaning           string         `json:"storyMeaning,omitempty"`
-	Opening                string         `json:"opening"`
-	OpeningEvidence        []string       `json:"openingEvidence,omitempty"`
-	Workstreams            []string       `json:"workstreams"`
-	TopProjects            []TopProject   `json:"topProjects"`
-	KeyMoments             []string       `json:"keyMoments"`
-	KeyMomentsEvidence     [][]string     `json:"keyMomentsEvidence,omitempty"`
-	Highlights             []string       `json:"highlights,omitempty"`   // New field
-	RepoMentions           []RepoMention  `json:"repoMentions,omitempty"` // New field
-	ProblemsSolved         []string       `json:"problemsSolved"`
-	ProblemsSolvedEvidence [][]string     `json:"problemsSolvedEvidence,omitempty"`
-	FrictionPoints         []string       `json:"frictionPoints"`
-	FrictionEvidence       [][]string     `json:"frictionEvidence,omitempty"`
-	Learnings              []string       `json:"learnings"`
-	LearningsEvidence      [][]string     `json:"learningsEvidence,omitempty"`
-	Evidence               []EvidenceItem `json:"evidence"`
-	PerformanceReviewNotes []string       `json:"performanceReviewNotes"`
-	NotesForLater          []string       `json:"notesForLater,omitempty"` // New field
-	PerformanceEvidence    [][]string     `json:"performanceEvidence,omitempty"`
-	NextChapter            []string       `json:"nextChapter"`
-	Themes                 []string       `json:"themes"`
-	Tags                   []string       `json:"tags,omitempty"` // New field
-	Narrative              string         `json:"narrative"`
-	Raw                    []string       `json:"raw"`
-	Timeline               []Timeline     `json:"timeline"`
-	Generation             GenerationInfo `json:"generation"`
-	SourceMetadata         SourceMetadata `json:"sourceMetadata,omitempty"`
+	StoryType                string                    `json:"storyType,omitempty"`
+	Summary                  string                    `json:"summary"`
+	NarrativeSummary         string                    `json:"narrativeSummary,omitempty"`
+	StoryHook                string                    `json:"storyHook,omitempty"`
+	StoryExecution           string                    `json:"storyExecution,omitempty"`
+	StoryReflection          string                    `json:"storyReflection,omitempty"`
+	StoryMeaning             string                    `json:"storyMeaning,omitempty"`
+	Opening                  string                    `json:"opening"`
+	OpeningEvidence          []string                  `json:"openingEvidence,omitempty"`
+	Workstreams              []string                  `json:"workstreams"`
+	TopProjects              []TopProject              `json:"topProjects"`
+	KeyMoments               []string                  `json:"keyMoments"`
+	KeyMomentsEvidence       [][]string                `json:"keyMomentsEvidence,omitempty"`
+	Highlights               []string                  `json:"highlights,omitempty"`   // New field
+	RepoMentions             []RepoMention             `json:"repoMentions,omitempty"` // New field
+	ProblemsSolved           []string                  `json:"problemsSolved"`
+	ProblemsSolvedEvidence   [][]string                `json:"problemsSolvedEvidence,omitempty"`
+	FrictionPoints           []string                  `json:"frictionPoints"`
+	FrictionEvidence         [][]string                `json:"frictionEvidence,omitempty"`
+	Learnings                []string                  `json:"learnings"`
+	LearningsEvidence        [][]string                `json:"learningsEvidence,omitempty"`
+	Evidence                 []EvidenceItem            `json:"evidence"`
+	PerformanceReviewNotes   []string                  `json:"performanceReviewNotes"`
+	NotesForLater            []string                  `json:"notesForLater,omitempty"` // New field
+	PerformanceEvidence      [][]string                `json:"performanceEvidence,omitempty"`
+	NextChapter              []string                  `json:"nextChapter"`
+	Themes                   []string                  `json:"themes"`
+	Tags                     []string                  `json:"tags,omitempty"` // New field
+	Narrative                string                    `json:"narrative"`
+	Raw                      []string                  `json:"raw"`
+	Timeline                 []Timeline                `json:"timeline"`
+	Generation               GenerationInfo            `json:"generation"`
+	SourceMetadata           SourceMetadata            `json:"sourceMetadata,omitempty"`
+	OtherRepositoriesSummary *OtherRepositoriesSummary `json:"otherRepositoriesSummary,omitempty"`
 }
 
 type RepoMention struct {
@@ -165,6 +166,26 @@ type TopProject struct {
 	EvidenceCommits []string `json:"evidenceCommits,omitempty"`
 	ActivityCount   int      `json:"activityCount"`
 	Themes          []string `json:"themes"`
+}
+
+// OtherRepositoriesSummary captures repositories beyond topProjects (max 5) for multi-repo ranges.
+type OtherRepositoriesSummary struct {
+	Count        int      `json:"count"`
+	Repositories []string `json:"repositories,omitempty"`
+	Summary      string   `json:"summary,omitempty"`
+}
+
+// Stage3ValidationDebug is developer-facing detail when Stage 3 validates topProjects and rollups.
+type Stage3ValidationDebug struct {
+	AllowedRepositories            []string `json:"allowedRepositories,omitempty"`
+	TopProjectsReturned            []string `json:"topProjectsReturned,omitempty"`
+	InvalidTopProjects             []string `json:"invalidTopProjects,omitempty"`
+	SyntheticRollupsDetected       []string `json:"syntheticRollupsDetected,omitempty"`
+	MovedSyntheticRollupsToSummary bool     `json:"movedSyntheticRollupsToSummary,omitempty"`
+	TopProjectsCount               int      `json:"topProjectsCount,omitempty"`
+	OtherRepositoriesSummaryCount  int      `json:"otherRepositoriesSummaryCount,omitempty"`
+	OptionalWarnings               []string `json:"optionalWarnings,omitempty"`
+	FatalErrors                    []string `json:"fatalErrors,omitempty"`
 }
 
 type EvidenceItem struct {
@@ -356,10 +377,11 @@ type GenerationStageDiagnostics struct {
 	RepairableIssues []string `json:"repairableIssues,omitempty"`
 	Warnings         []string `json:"warnings,omitempty"`
 
-	OptionalBackfillApplied         bool     `json:"optionalBackfillApplied,omitempty"`
-	HiddenOptionalSections          []string `json:"hiddenOptionalSections,omitempty"`
-	FinalRenderedSections           []string `json:"finalRenderedSections,omitempty"`
-	MissingOptionalSections         []string `json:"missingOptionalSections,omitempty"`
-	CoreStoryValid                  bool     `json:"coreStoryValid,omitempty"`
-	GenerationSucceededWithWarnings bool     `json:"generationSucceededWithWarnings,omitempty"`
+	OptionalBackfillApplied         bool                   `json:"optionalBackfillApplied,omitempty"`
+	HiddenOptionalSections          []string               `json:"hiddenOptionalSections,omitempty"`
+	FinalRenderedSections           []string               `json:"finalRenderedSections,omitempty"`
+	MissingOptionalSections         []string               `json:"missingOptionalSections,omitempty"`
+	CoreStoryValid                  bool                   `json:"coreStoryValid,omitempty"`
+	GenerationSucceededWithWarnings bool                   `json:"generationSucceededWithWarnings,omitempty"`
+	Stage3ValidationDebug           *Stage3ValidationDebug `json:"stage3ValidationDebug,omitempty"`
 }

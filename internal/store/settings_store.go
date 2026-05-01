@@ -36,6 +36,8 @@ type AppSettings struct {
 	GitLabIncludeArchived   bool     `json:"gitlabIncludeArchived"`
 	GitLabSkipMergeRequests bool     `json:"gitlabSkipMergeRequests"` // when true, exclude MRs (default false = include)
 	GitLabSkipIssues        bool     `json:"gitlabSkipIssues"`        // when true, exclude issues
+	// GitLabCommitEmailAliases is multiline text (one email per line) used only to match commit authorship.
+	GitLabCommitEmailAliases string `json:"gitlabCommitEmailAliases,omitempty"`
 }
 
 type Window struct {

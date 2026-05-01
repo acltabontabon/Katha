@@ -37,11 +37,21 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   lines.push("");
 
   const topProjects = entry.topProjects.map(formatTopProject).filter(Boolean);
-  if (topProjects.length) {
+  const rollup = entry.otherRepositoriesSummary;
+  const rollupLine =
+    rollup && rollup.count > 0
+      ? rollup.summary?.trim() ||
+        `Plus ${rollup.count} smaller repositor${rollup.count === 1 ? "y" : "ies"} with lighter activity.`
+      : "";
+  if (topProjects.length || rollupLine) {
     lines.push("## Where most of the work happened");
     lines.push("");
     for (const item of topProjects) {
       lines.push(`- ${item}`);
+    }
+    if (rollupLine) {
+      lines.push("");
+      lines.push(rollupLine);
     }
     lines.push("");
   }

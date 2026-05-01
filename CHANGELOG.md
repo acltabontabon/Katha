@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-05-01
+### Added
+- **GitLab (personal journal):** activity is limited to work **authored as the signed-in user**—commits matched by account / public / **additional commit emails** (multiline setup field), merge requests and issues by **author id**, and project/user events by **`author_id`**. Teammate activity is not sent to the model.
+- **GitLab:** identity diagnostics (**fetched vs included** counts for commits, MRs, issues, repos) appended to activity **details** for transparency; clear in-app message when activity exists but **none** matches your identity (**`NO_GITLAB_OWNED_ACTIVITY`**).
+### Changed
+- **GitLab:** repo inventory, counts, and generation input are built **only** from included (identity-matched) activity. This supersedes the broader project-wide inclusion described in **0.1.5** for MRs, issues, and unscoped commits.
+
 ## [0.1.5] - 2026-05-01
 ### Fixed
 - **GitLab activity:** generation no longer comes back empty for healthy projects. Commits are no longer filtered by profile email vs commit author (noreply / alternate emails). Merge requests and issues use project-wide listing with in-range filtering instead of **`created_by_me`** only.
@@ -48,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.6
 [0.1.5]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.5
 [0.1.4]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.4
 [0.1.3]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.3

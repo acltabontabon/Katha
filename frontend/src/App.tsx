@@ -69,6 +69,9 @@ import type {
 
 const KATHA_GENERATION_PROGRESS = "katha:generation-progress";
 
+const DEFAULT_EMPTY_ACTIVITY_HINT =
+  "Try a wider range, check token repository access, and confirm selected repositories have recent commits, pull requests, or issues.";
+
 const DEFAULT_SETUP_MODEL = "qwen3:8b";
 const GENERATION_ERROR_PREFIX = "OLLAMA_GENERATION_FAILED:";
 
@@ -85,6 +88,24 @@ function normalizeNextChapter(raw: unknown): string[] {
 function normalizeStringArray(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+}
+
+function parseOtherRepositoriesSummary(
+  raw: unknown,
+): KathaEntry["otherRepositoriesSummary"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  const count = typeof o.count === "number" && o.count > 0 ? o.count : 0;
+  if (count <= 0) return undefined;
+  const repos = Array.isArray(o.repositories)
+    ? o.repositories.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+    : [];
+  const summary = typeof o.summary === "string" ? o.summary.trim() : "";
+  return {
+    count,
+    repositories: repos.length ? repos : undefined,
+    summary: summary || undefined,
+  };
 }
 
 function toEntry(input: unknown): KathaEntry {
@@ -105,6 +126,7 @@ function toEntry(input: unknown): KathaEntry {
           ? project.activityCount
           : 0,
     })),
+    otherRepositoriesSummary: parseOtherRepositoriesSummary(source.otherRepositoriesSummary),
     themes: normalizeStringArray(source.themes),
     keyMoments: normalizeStringArray(source.keyMoments),
     problemsSolved: normalizeStringArray(source.problemsSolved),
@@ -322,6 +344,7 @@ function App() {
   const [generationFailure, setGenerationFailure] =
     useState<GenerationFailureState | null>(null);
   const [emptyActivityMessage, setEmptyActivityMessage] = useState("");
+  const [emptyActivityHint, setEmptyActivityHint] = useState("");
   const [focusMode, setFocusMode] = useState(false);
   const [revealStage, setRevealStage] = useState(4);
   const [revealToken, setRevealToken] = useState(0);
@@ -618,6 +641,7 @@ function App() {
     setPersistWarning("");
     setGenerationFailure(null);
     setEmptyActivityMessage("");
+    setEmptyActivityHint("");
     EventsOff(KATHA_GENERATION_PROGRESS);
     let offGenProgress: (() => void) | undefined;
     try {
@@ -671,6 +695,14 @@ function App() {
         setError("Connect GitHub or GitLab to generate your Katha.");
       } else if (text.includes("NO_GITHUB_ACTIVITY")) {
         setEmptyActivityMessage("GitHub is connected, but I couldn't find activity for this range.");
+        setEmptyActivityHint(DEFAULT_EMPTY_ACTIVITY_HINT);
+      } else if (text.includes("NO_GITLAB_OWNED_ACTIVITY")) {
+        setEmptyActivityMessage(
+          "Katha found activity in these projects, but none of it was clearly authored by your GitLab identity.",
+        );
+        setEmptyActivityHint(
+          "• Try another date range\n• Check your GitLab account email\n• Add an additional commit email in GitLab setup if your commits use a different address",
+        );
       } else if (text.includes("NO_GITLAB_ACTIVITY")) {
         if (preset === "custom" && (customFrom || customTo)) {
           setEmptyActivityMessage(
@@ -681,6 +713,7 @@ function App() {
             "No recent activity detected. This project may not have recent events in GitLab for this period.",
           );
         }
+        setEmptyActivityHint(DEFAULT_EMPTY_ACTIVITY_HINT);
       } else if (text.includes("GITHUB_RATE_LIMIT")) {
         setError("GitHub asked us to slow down. Try again later.");
       } else if (text.includes("GITLAB_RATE_LIMIT")) {
@@ -848,6 +881,7 @@ function App() {
       includeArchived: boolean;
       includeMergeRequests: boolean;
       includeIssues: boolean;
+      commitEmailAliases: string;
     }) => {
       setGitLabVerifying(true);
       try {
@@ -860,6 +894,7 @@ function App() {
           args.includeArchived,
           args.includeMergeRequests,
           args.includeIssues,
+          args.commitEmailAliases ?? "",
         )) as GitLabVerificationResult;
         setGitLabVerification(result);
         if (result.connected) {
@@ -1051,9 +1086,8 @@ function App() {
           className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
           <p className="font-semibold">{emptyActivityMessage}</p>
-          <p className="mt-2">
-            Try a wider range, check token repository access, and confirm selected
-            repositories have recent commits, pull requests, or issues.
+          <p className="mt-2 whitespace-pre-line">
+            {emptyActivityHint.trim() ? emptyActivityHint : DEFAULT_EMPTY_ACTIVITY_HINT}
           </p>
         </motion.div>
       )}

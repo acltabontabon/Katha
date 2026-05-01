@@ -17,6 +17,8 @@ type Props = {
   visibleCount?: number;
   /** Lighter journal layout vs dashboard card. */
   variant?: "card" | "journal";
+  /** Optional muted line below the list (e.g. multi-repo rollup). */
+  footer?: string;
 };
 
 export function StorySectionCard({
@@ -27,12 +29,14 @@ export function StorySectionCard({
   iconWrapClass,
   visibleCount,
   variant = "card",
+  footer,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const filtered = items.filter(Boolean);
-  if (filtered.length === 0) return null;
+  const footerText = footer?.trim() ?? "";
+  if (filtered.length === 0 && footerText === "") return null;
 
   const cap = visibleCount ?? VISIBLE_DEFAULT;
   const visible = expanded ? filtered : filtered.slice(0, cap);
@@ -72,22 +76,27 @@ export function StorySectionCard({
           <h3 className="font-serif text-lg font-semibold leading-snug text-ink-900">
             {title}
           </h3>
-          <ul
-            id={listId}
-            className="mt-4 space-y-3 whitespace-pre-line font-sans text-sm leading-[1.65] text-ink-700"
-          >
-            {visible.map((item, i) => (
-              <motion.li
-                key={`${title}-${i}-${item.slice(0, 40)}`}
-                initial={{ opacity: 0, x: -6 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.06 }}
-                className="relative pl-3 before:absolute before:left-0 before:top-2.5 before:h-1.5 before:w-1.5 before:rounded-full before:bg-parchment-300/90"
-              >
-                {item}
-              </motion.li>
-            ))}
-          </ul>
+          {filtered.length > 0 ? (
+            <ul
+              id={listId}
+              className="mt-4 space-y-3 whitespace-pre-line font-sans text-sm leading-[1.65] text-ink-700"
+            >
+              {visible.map((item, i) => (
+                <motion.li
+                  key={`${title}-${i}-${item.slice(0, 40)}`}
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.06 }}
+                  className="relative pl-3 before:absolute before:left-0 before:top-2.5 before:h-1.5 before:w-1.5 before:rounded-full before:bg-parchment-300/90"
+                >
+                  {item}
+                </motion.li>
+              ))}
+            </ul>
+          ) : null}
+          {footerText ? (
+            <p className="mt-3 font-sans text-xs leading-relaxed text-ink-500">{footerText}</p>
+          ) : null}
           <AnimatePresence initial={false}>
             {hasMore && (
               <motion.button

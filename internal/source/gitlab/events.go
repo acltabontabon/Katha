@@ -20,6 +20,7 @@ type gitlabEvent struct {
 	TargetType  string `json:"target_type"`
 	TargetTitle string `json:"target_title"`
 	CreatedAt   string `json:"created_at"`
+	AuthorID    int    `json:"author_id"`
 	AuthorUser  string `json:"author_username"`
 	PushData    *struct {
 		CommitCount int    `json:"commit_count"`
@@ -52,6 +53,9 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 		"action_name":   ev.ActionName,
 		"target_type":   targetType,
 		"project_id":    ev.ProjectID,
+	}
+	if ev.AuthorID != 0 {
+		meta["author_id"] = ev.AuthorID
 	}
 	if ev.AuthorUser != "" {
 		meta["author_username"] = ev.AuthorUser

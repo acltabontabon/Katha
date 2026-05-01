@@ -15,6 +15,8 @@ var (
 	errRateLimited = errors.New("GITLAB_RATE_LIMIT")
 	// ErrNoActivity signals zero activity in the requested range (handled like GitHub ErrNoActivity).
 	ErrNoActivity = errors.New("gitlab_no_activity")
+	// ErrNoOwnedGitLabActivity means GitLab had activity in range but none matched the authenticated user.
+	ErrNoOwnedGitLabActivity = errors.New("gitlab_no_owned_activity")
 )
 
 // Exported aliases for errors.Is outside this package (same sentinel values).
@@ -45,6 +47,8 @@ func FriendlyMessage(err error) string {
 		return "Katha could not access one or more projects."
 	case errors.Is(err, errRateLimited):
 		return "GitLab asked us to slow down. Try again later."
+	case errors.Is(err, ErrNoOwnedGitLabActivity):
+		return "GitLab had activity in this range, but none matched your identity for journaling."
 	default:
 		s := err.Error()
 		if strings.TrimSpace(s) == "" {

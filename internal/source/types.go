@@ -44,6 +44,35 @@ type GitLabConfig struct {
 	IncludeArchived         bool
 	IncludeMergeRequests    bool
 	IncludeIssues           bool
+	// CommitEmailAliases are extra emails (one per line when parsed) used only to match Git commit authorship.
+	CommitEmailAliases []string
+}
+
+// GitLabCurrentUser is the authenticated user from GET /api/v4/user (used for MR/issue ownership).
+type GitLabCurrentUser struct {
+	ID          int
+	Username    string
+	Name        string
+	Email       string
+	PublicEmail string
+	WebURL      string
+}
+
+// GitLabOwnershipDiagnostics compares fetched vs identity-filtered GitLab activity (for evidence/details).
+type GitLabOwnershipDiagnostics struct {
+	FetchedCommits               int
+	IncludedCommits              int
+	ExcludedCommitsNotMine       int
+	ExcludedCommitsUnknownAuthor int
+	FetchedMRs                   int
+	IncludedMRs                  int
+	ExcludedMRsNotMine           int
+	FetchedIssues                int
+	IncludedIssues               int
+	ExcludedIssuesNotMine        int
+	FetchedRepos                 int // projects scanned
+	IncludedRepos                int // repos with at least one included item
+	ExcludedEventsNotMine        int
 }
 
 // ActivityQuery is the date range for fetching activity.
@@ -85,6 +114,8 @@ type NormalizedActivityResult struct {
 	Counts   ActivityCounts
 	// PartialFailures mirrors GitHub skipped repos (project path / repo name + reason).
 	PartialFailures []PartialFailure
+	// GitLabOwnership is set by the GitLab provider after filtering to the authenticated user only.
+	GitLabOwnership *GitLabOwnershipDiagnostics
 }
 
 // PartialFailure records a repo/project that could not be read.
@@ -109,18 +140,19 @@ type NormalizedRepositoryActivity struct {
 
 // NormalizedCommit maps both GitHub commits and GitLab commits.
 type NormalizedCommit struct {
-	Provider     string
-	RepoFullName string
-	ID           string
-	ShortID      string
-	Message      string
-	Title        string
-	AuthorName   string
-	AuthorEmail  string
-	AuthoredAt   time.Time
-	CommittedAt  time.Time
-	WebURL       string
-	ChangedFiles []string
+	Provider       string
+	RepoFullName   string
+	ID             string
+	ShortID        string
+	Message        string
+	Title          string
+	AuthorName     string
+	AuthorEmail    string
+	CommitterEmail string // optional; used for GitLab commit ownership when present
+	AuthoredAt     time.Time
+	CommittedAt    time.Time
+	WebURL         string
+	ChangedFiles   []string
 }
 
 // NormalizedPullRequest maps GitHub PRs and GitLab merge requests.

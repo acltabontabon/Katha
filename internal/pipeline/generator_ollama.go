@@ -583,18 +583,19 @@ type stage3StoryPayload struct {
 }
 
 type finalStoryDraft struct {
-	Title           string            `json:"title"`
-	StoryType       string            `json:"storyType"`
-	StoryParagraphs []string          `json:"storyParagraphs"`
-	Themes          []string          `json:"themes"`
-	RepoMentions    []repoMentionS3   `json:"repoMentions"`
-	TopProjects     []finalTopProject `json:"topProjects"`
-	KeyMoments      []string          `json:"keyMoments"`
-	ProblemsSolved  []string          `json:"problemsSolved"`
-	FrictionPoints  []string          `json:"frictionPoints"`
-	Learnings       []string          `json:"learnings"`
-	NotesForLater   []string          `json:"notesForLater"`
-	NextChapter     []string          `json:"nextChapter"`
+	Title                    string                           `json:"title"`
+	StoryType                string                           `json:"storyType"`
+	StoryParagraphs          []string                         `json:"storyParagraphs"`
+	Themes                   []string                         `json:"themes"`
+	RepoMentions             []repoMentionS3                  `json:"repoMentions"`
+	TopProjects              []finalTopProject                `json:"topProjects"`
+	OtherRepositoriesSummary *domain.OtherRepositoriesSummary `json:"otherRepositoriesSummary,omitempty"`
+	KeyMoments               []string                         `json:"keyMoments"`
+	ProblemsSolved           []string                         `json:"problemsSolved"`
+	FrictionPoints           []string                         `json:"frictionPoints"`
+	Learnings                []string                         `json:"learnings"`
+	NotesForLater            []string                         `json:"notesForLater"`
+	NextChapter              []string                         `json:"nextChapter"`
 
 	// Internal evidence fields
 	OpeningEvidence        []string   `json:"-"`
@@ -1071,10 +1072,11 @@ func (g OllamaJournalGenerator) buildSupportingSections(draft *finalStoryDraft, 
 			for i := 5; i < len(repoInventory); i++ {
 				others = append(others, repoInventory[i].RepoName)
 			}
-			draft.TopProjects = append(draft.TopProjects, finalTopProject{
-				Repo:    "Other repositories",
-				Summary: fmt.Sprintf("Activity in %s.", strings.Join(others, ", ")),
-			})
+			draft.OtherRepositoriesSummary = &domain.OtherRepositoriesSummary{
+				Count:        len(others),
+				Repositories: append([]string(nil), others...),
+				Summary:      "Smaller updates also appeared across additional repositories in this range.",
+			}
 		}
 		backfill = true
 	}
@@ -1806,6 +1808,7 @@ func appendStage3ExtraReasons(d finalStoryDraft, repoInventory []RepoInventoryEn
 		extra = append(extra, r)
 	}
 	extra = append(extra, chapterTitleHardRuleFailures(d.Title, req.RecentTitles)...)
+	extra = append(extra, titleKnownRepoLaundryListFailures(d.Title, RepoNamesFromInventory(repoInventory))...)
 	return extra
 }
 
@@ -1846,7 +1849,7 @@ func optionalSupportingSectionsMeta(d finalStoryDraft) (hidden, missing, rendere
 	return hidden, missing, rendered
 }
 
-func applyStage3ValidationDiagnostics(stage *domain.GenerationStageDiagnostics, vr StoryValidationResult, d finalStoryDraft, optionalBackfill bool, successWithWarnings bool) {
+func applyStage3ValidationDiagnostics(stage *domain.GenerationStageDiagnostics, vr StoryValidationResult, d finalStoryDraft, knownRepos []string, optionalBackfill bool, successWithWarnings bool, repairDbg *domain.Stage3ValidationDebug) {
 	if stage == nil {
 		return
 	}
@@ -1860,6 +1863,25 @@ func applyStage3ValidationDiagnostics(stage *domain.GenerationStageDiagnostics, 
 	stage.FinalRenderedSections = rendered
 	stage.CoreStoryValid = !vr.HasFatal()
 	stage.GenerationSucceededWithWarnings = successWithWarnings && len(vr.Warnings) > 0
+
+	dbg := domain.Stage3ValidationDebug{
+		AllowedRepositories: append([]string(nil), knownRepos...),
+	}
+	if repairDbg != nil {
+		dbg.SyntheticRollupsDetected = append([]string(nil), repairDbg.SyntheticRollupsDetected...)
+		dbg.MovedSyntheticRollupsToSummary = repairDbg.MovedSyntheticRollupsToSummary
+		dbg.TopProjectsCount = repairDbg.TopProjectsCount
+		dbg.OtherRepositoriesSummaryCount = repairDbg.OtherRepositoriesSummaryCount
+	}
+	for _, tp := range d.TopProjects {
+		if r := strings.TrimSpace(tp.Repo); r != "" {
+			dbg.TopProjectsReturned = append(dbg.TopProjectsReturned, r)
+		}
+	}
+	dbg.InvalidTopProjects = append([]string(nil), unknownTopProjectRepos(d.TopProjects, knownRepos)...)
+	dbg.FatalErrors = append([]string(nil), vr.FatalErrors...)
+	dbg.OptionalWarnings = append([]string(nil), vr.Warnings...)
+	stage.Stage3ValidationDebug = &dbg
 }
 
 func (g OllamaJournalGenerator) tryRepairReflectionAndMeaningOnly(
@@ -2034,7 +2056,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	if shortNote {
 		systemPrompt = narrativeSystemPrompt(kathaSystemPrompt, "Stage 3 (short_note): One JSON object from titleSeed + distilled context + narrativePlan. Return storyParagraphs as the only main story body: exactly one string (2–4 sentences). Do not return opening, summary, narrativeSummary, storyHook, storyReflection, or storyMeaning. The application renders storyParagraphs as the chapter body. Ground repo names in topRepositories or repoMentions.")
 	} else if strings.EqualFold(strings.TrimSpace(stage2.StoryType), StoryTypeMultiRepoChapter) {
-		systemPrompt = narrativeSystemPrompt(kathaSystemPrompt, "Stage 3 (multi_repo_chapter): One JSON object from titleSeed + distilled context + narrativePlan. Return storyParagraphs as the only main story body (2–4 paragraphs). Do not return opening, summary, narrativeSummary, storyHook, storyReflection, or storyMeaning. Follow the narrative plan: main thread, supporting repos, reflection/next when evidence supports it. Every repository in allReposAccountedFor must appear in storyParagraphs or repoMentions.")
+		systemPrompt = narrativeSystemPrompt(kathaSystemPrompt, "Stage 3 (multi_repo_chapter): One JSON object from titleSeed + distilled context + narrativePlan. Return storyParagraphs as the only main story body (2–4 paragraphs). Do not return opening, summary, narrativeSummary, storyHook, storyReflection, or storyMeaning. Follow the narrative plan: main thread, supporting repos, reflection/next when evidence supports it. Every repository in allReposAccountedFor must appear in storyParagraphs or repoMentions. topProjects: at most 5 objects; each repo must exactly match an allowedRepositories path from evidenceConstraints—never use synthetic labels like \"Other repositories\". If more than five repositories had activity, add otherRepositoriesSummary with count, repositories (full paths), and one short summary line. Title: short, clever, thematic—never a checklist of repo names or pipe-separated themes.")
 	} else {
 		systemPrompt = narrativeSystemPrompt(kathaSystemPrompt, "Stage 3 (focused_chapter): One JSON object from titleSeed + distilled context + narrativePlan. Return storyParagraphs as the only main story body. Do not return opening, summary, narrativeSummary, storyHook, storyReflection, or storyMeaning. Deepen a single repository arc when evidence supports it.")
 	}
@@ -2155,6 +2177,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		diag.SchemaRecovery = "schema_normalization_needed"
 	}
 	hints := buildStoryQualityHints(prepared, knownRepos, stage2)
+	var tpRepair *domain.Stage3ValidationDebug
 	parsed, _, _, err := parseModelOutput(raw, debug, shortNote)
 	if err != nil {
 		return finalStoryDraft{}, diag, "", nil, nil, err
@@ -2203,6 +2226,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 	applySoftPhraseSoftening(&parsed)
 
 	optionalBackfillApplied := g.buildSupportingSections(&parsed, repoInventory, stage2)
+	tpRepair = repairTopProjectsRollup(&parsed, "", knownRepos, repoInventory)
 
 	missBefore := missingReposInDraft(repoInventory, parsed)
 
@@ -2232,9 +2256,9 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 			fmt.Sprintf("\nstoryHookConstraint: first sentence of storyHook must include exact primary repository string %q and a theme from storyHookSeed.themes.", strings.TrimSpace(hookSeed.PrimaryRepo)) +
 			"\n\nDistilled context (JSON):\n" + string(refBytes) +
 			"\n\nPrevious JSON (return the FULL corrected single JSON object only, same flat schema, no markdown):\n" + prevSnip +
-			"\n\n" + truncateRunes(strings.TrimSpace(FormatStage3EvidenceConstraints(knownRepos, prepared, stage2)), 520) +
+			"\n\n" + truncateRunes(strings.TrimSpace(FormatStage3EvidenceConstraints(knownRepos, prepared, stage2)), 1100) +
 			"\n\n" + KathaFinalWritingToneInstruction +
-			"\n\nRules: meet required counts from evidenceConstraints; topProjects may have up to 5 string entries when multiple repositories had activity; arrays of strings only; storyHook names real repo or work area; storyExecution is concrete work only; storyReflection and storyMeaning must not recap earlier beats; each beat is one paragraph (no embedded blank lines), 2–3 sentences, sentences roughly 25–35 words (avoid >45 word chains); keyMoments at most 3 items; problemsSolved at most 2 items; learnings at most 2 items; other string list fields at most 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
+			"\n\nRules: meet required counts from evidenceConstraints; topProjects at most 5 entries, each repo an exact allowedRepositories path (no synthetic rollup labels); use otherRepositoriesSummary for overflow repos; title short and thematic; arrays of strings only; storyHook names real repo or work area; storyExecution is concrete work only; storyReflection and storyMeaning must not recap earlier beats; each beat is one paragraph (no embedded blank lines), 2–3 sentences, sentences roughly 25–35 words (avoid >45 word chains); keyMoments at most 3 items; problemsSolved at most 2 items; learnings at most 2 items; other string list fields at most 3 items — extra detail in storyReflection/storyMeaning; no trailing commas; no text after the closing brace."
 		repairSystem := narrativeSystemPrompt(kathaSystemPrompt, "Repair task: output one corrected JSON object only. Same schema as Stage 3 (see rules in previous user message).")
 		repairAllow := stage3TotalPromptMax - len(repairSystem) - reserve
 		if repairAllow < 1200 {
@@ -2315,6 +2339,7 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		if b2 := g.buildSupportingSections(&parsed2, repoInventory, stage2); b2 {
 			optionalBackfillApplied = true
 		}
+		tpRepair = repairTopProjectsRollup(&parsed2, "", knownRepos, repoInventory)
 		actionable2, vr2 := stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
 		actionable2 = g.tryRepairStoryHookOnly(ctx, modelName, &parsed2, hookSeed, prepared, stage1, stage2, activityTotal, knownRepos, hints, userBudget, &diag, actionable2)
 		actionable2, vr2 = stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
@@ -2333,7 +2358,9 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 				if !vr3.HasFatal() && len(nonTitle3) == 0 {
 					finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 					diag.FinalResult = "success"
-					applyStage3ValidationDiagnostics(&diag, vr3, parsed2, optionalBackfillApplied, true)
+					tpRepair = repairTopProjectsRollup(&parsed2, "", knownRepos, repoInventory)
+					_, vr3b := stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
+					applyStage3ValidationDiagnostics(&diag, vr3b, parsed2, knownRepos, optionalBackfillApplied, true, tpRepair)
 					narrTrace := BuildStage3NarrativeTraceBytes(repoInventory, detStoryType, stage2, parsed2, req.RecentTitles, missBefore, coverageRepairApplied, scanStylePhraseWarnings(parsed2), titleSimilarityWarning(parsed2.Title, req.RecentTitles))
 					return parsed2, diag, "passed_after_retry_echo_fallback", nil, narrTrace, nil
 				}
@@ -2346,16 +2373,18 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 					_, nonTitle4 := splitTitleRepairReasons(actionable4)
 					if !vr4.HasFatal() && len(nonTitle4) == 0 {
 						diag.FinalResult = "success"
-						applyStage3ValidationDiagnostics(&diag, vr4, parsed2, optionalBackfillApplied, true)
+						tpRepair = repairTopProjectsRollup(&parsed2, "", knownRepos, repoInventory)
+						_, vr4b := stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
+						applyStage3ValidationDiagnostics(&diag, vr4b, parsed2, knownRepos, optionalBackfillApplied, true, tpRepair)
 						narrTrace := BuildStage3NarrativeTraceBytes(repoInventory, detStoryType, stage2, parsed2, req.RecentTitles, missBefore, coverageRepairApplied, scanStylePhraseWarnings(parsed2), titleSimilarityWarning(parsed2.Title, req.RecentTitles))
 						return parsed2, diag, "passed_after_retry_echo_fallback", nil, narrTrace, nil
 					}
 				}
 			}
-			failLines := append(append([]string(nil), actionable2...), vr2.Warnings...)
+			failLines := append([]string(nil), actionable2...)
 			msg := "quality checks still failing after retry: " + strings.Join(actionable2, "; ")
 			annotated := prependValidationFailureContext(failLines, prepared, knownRepos)
-			applyStage3ValidationDiagnostics(&diag, vr2, parsed2, optionalBackfillApplied, false)
+			applyStage3ValidationDiagnostics(&diag, vr2, parsed2, knownRepos, optionalBackfillApplied, false, tpRepair)
 			diag.ErrorType = "quality_check_failed"
 			diag.RawError = annotated[0] + " " + msg
 			return finalStoryDraft{}, diag, "failed", annotated, nil, &GenerationError{
@@ -2366,15 +2395,19 @@ func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string,
 		}
 		finalNarrativeSanitize(&parsed2, stage2, prepared, knownRepos, hints)
 		diag.FinalResult = "success"
-		applyStage3ValidationDiagnostics(&diag, vr2, parsed2, optionalBackfillApplied, true)
+		tpRepair = repairTopProjectsRollup(&parsed2, "", knownRepos, repoInventory)
+		_, vr2b := stage3ActionableWithExtras(parsed2, activityTotal, knownRepos, hints, repoInventory, req)
+		applyStage3ValidationDiagnostics(&diag, vr2b, parsed2, knownRepos, optionalBackfillApplied, true, tpRepair)
 		narrTrace := BuildStage3NarrativeTraceBytes(repoInventory, detStoryType, stage2, parsed2, req.RecentTitles, missBefore, coverageRepairApplied, scanStylePhraseWarnings(parsed2), titleSimilarityWarning(parsed2.Title, req.RecentTitles))
 		return parsed2, diag, "passed_after_retry", nil, narrTrace, nil
 	}
 	FinalizeSupportingCards(&parsed, stage2, repoInventory, prepared, hints)
 	clampFinalStoryDraft(&parsed)
+	tpRepair = repairTopProjectsRollup(&parsed, "", knownRepos, repoInventory)
 	finalNarrativeSanitize(&parsed, stage2, prepared, knownRepos, hints)
+	_, vr = stage3ActionableWithExtras(parsed, activityTotal, knownRepos, hints, repoInventory, req)
 	diag.FinalResult = "success"
-	applyStage3ValidationDiagnostics(&diag, vr, parsed, optionalBackfillApplied, true)
+	applyStage3ValidationDiagnostics(&diag, vr, parsed, knownRepos, optionalBackfillApplied, true, tpRepair)
 	narrTrace := BuildStage3NarrativeTraceBytes(repoInventory, detStoryType, stage2, parsed, req.RecentTitles, missBefore, coverageRepairApplied, scanStylePhraseWarnings(parsed), titleSimilarityWarning(parsed.Title, req.RecentTitles))
 	return parsed, diag, "passed", nil, narrTrace, nil
 }
@@ -2896,40 +2929,49 @@ func toKathaFromModel(model finalStoryDraft, rangeActivity domain.RangeActivity,
 	if storyBeatsComplete(&model) {
 		narrativeSummaryOut = ""
 	}
+	var otherSum *domain.OtherRepositoriesSummary
+	if model.OtherRepositoriesSummary != nil {
+		cp := *model.OtherRepositoriesSummary
+		if len(model.OtherRepositoriesSummary.Repositories) > 0 {
+			cp.Repositories = append([]string(nil), model.OtherRepositoriesSummary.Repositories...)
+		}
+		otherSum = &cp
+	}
 	k := domain.Katha{
-		ID:                     fmt.Sprintf("katha-%d", time.Now().UnixNano()),
-		CreatedAt:              time.Now(),
-		Range:                  rangeActivity.Range,
-		Title:                  strings.TrimSpace(model.Title),
-		Summary:                summaryOut,
-		NarrativeSummary:       narrativeSummaryOut,
-		StoryHook:              strings.TrimSpace(model.StoryHook),
-		StoryExecution:         strings.TrimSpace(model.StoryExecution),
-		StoryReflection:        strings.TrimSpace(model.StoryReflection),
-		StoryMeaning:           strings.TrimSpace(model.StoryMeaning),
-		Opening:                strings.TrimSpace(model.Opening),
-		OpeningEvidence:        openingEv,
-		TopProjects:            topProjects,
-		Workstreams:            workstreams,
-		KeyMoments:             km,
-		KeyMomentsEvidence:     kme,
-		ProblemsSolved:         ps,
-		ProblemsSolvedEvidence: pse,
-		FrictionPoints:         fp,
-		FrictionEvidence:       fe,
-		Learnings:              lr,
-		LearningsEvidence:      le,
-		Evidence:               evidence,
-		PerformanceReviewNotes: pr,
-		NotesForLater:          trimList(model.NotesForLater),
-		PerformanceEvidence:    pe,
-		NextChapter:            nextItems,
-		Themes:                 trimList(model.Themes),
-		Tags:                   trimList(model.Themes),
-		RepoMentions:           toDomainRepoMentions(model.RepoMentions),
-		Narrative:              strings.TrimSpace(model.Opening),
-		Raw:                    raw,
-		Timeline:               timeline,
+		ID:                       fmt.Sprintf("katha-%d", time.Now().UnixNano()),
+		CreatedAt:                time.Now(),
+		Range:                    rangeActivity.Range,
+		Title:                    strings.TrimSpace(model.Title),
+		Summary:                  summaryOut,
+		NarrativeSummary:         narrativeSummaryOut,
+		StoryHook:                strings.TrimSpace(model.StoryHook),
+		StoryExecution:           strings.TrimSpace(model.StoryExecution),
+		StoryReflection:          strings.TrimSpace(model.StoryReflection),
+		StoryMeaning:             strings.TrimSpace(model.StoryMeaning),
+		Opening:                  strings.TrimSpace(model.Opening),
+		OpeningEvidence:          openingEv,
+		TopProjects:              topProjects,
+		OtherRepositoriesSummary: otherSum,
+		Workstreams:              workstreams,
+		KeyMoments:               km,
+		KeyMomentsEvidence:       kme,
+		ProblemsSolved:           ps,
+		ProblemsSolvedEvidence:   pse,
+		FrictionPoints:           fp,
+		FrictionEvidence:         fe,
+		Learnings:                lr,
+		LearningsEvidence:        le,
+		Evidence:                 evidence,
+		PerformanceReviewNotes:   pr,
+		NotesForLater:            trimList(model.NotesForLater),
+		PerformanceEvidence:      pe,
+		NextChapter:              nextItems,
+		Themes:                   trimList(model.Themes),
+		Tags:                     trimList(model.Themes),
+		RepoMentions:             toDomainRepoMentions(model.RepoMentions),
+		Narrative:                strings.TrimSpace(model.Opening),
+		Raw:                      raw,
+		Timeline:                 timeline,
 		Generation: domain.GenerationInfo{
 			Provider:  "ollama",
 			ModelName: modelName,

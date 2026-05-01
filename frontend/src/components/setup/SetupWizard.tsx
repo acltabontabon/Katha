@@ -45,6 +45,7 @@ type Props = {
     includeArchived: boolean;
     includeMergeRequests: boolean;
     includeIssues: boolean;
+    commitEmailAliases: string;
   }) => void;
   onOpenGitLabTokenSettings: (host: string) => void;
   githubVerification: GitHubVerificationResult | null;
@@ -300,6 +301,7 @@ function renderStage({
     includeArchived: boolean;
     includeMergeRequests: boolean;
     includeIssues: boolean;
+    commitEmailAliases: string;
   }) => void;
   onOpenGitLabTokenSettings: (host: string) => void;
   onOpenHelpModal: () => void;

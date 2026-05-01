@@ -72,7 +72,7 @@ func (p *Provider) TestConnection(ctx context.Context, cfg source.Config) (*sour
 		return &source.ConnectionStatus{OK: false, Message: FriendlyMessage(err)}, nil
 	}
 	apiBase := APIBase(base)
-	var u userResp
+	var u userFullResp
 	_, err = p.Client.GetJSON(ctx, apiBase, "/user", token, nil, &u)
 	if err != nil {
 		if errors.Is(err, errAuth) {
@@ -145,9 +145,11 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 	}
 	apiBase := APIBase(base)
 
-	if _, err := p.Client.GetJSON(ctx, apiBase, "/user", token, nil, new(userResp)); err != nil {
+	var ur userFullResp
+	if _, err := p.Client.GetJSON(ctx, apiBase, "/user", token, nil, &ur); err != nil {
 		return nil, err
 	}
+	currentUser := gitLabCurrentUserFromAPI(ur)
 
 	projects, partial, err := p.discoverProjects(ctx, apiBase, token, cfg.GitLab)
 	if err != nil {
@@ -177,14 +179,18 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 		PartialFailures: partial,
 	}
 
-	repoStats := map[string]*source.NormalizedRepositoryActivity{}
 	byID := map[int]projectResp{}
 	for _, proj := range projects {
 		byID[proj.ID] = proj
 	}
 
 	var extraCandidates []domain.RawActivity
+	var allCommits []source.NormalizedCommit
+	var allMRs []mrRepoRow
+	var allIssues []issueRepoRow
 	seenCommitKeys := map[string]struct{}{}
+	var eventsInRange int
+	var excludedEvents int
 
 	if cfg.GitLab.Scope == source.GitLabScopeUser {
 		userEv, fullURL, status, uerr := p.fetchUserEvents(ctx, apiBase, token)
@@ -207,6 +213,11 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 				if !ok {
 					continue
 				}
+				eventsInRange++
+				if !eventOwnedByUser(ev, currentUser) {
+					excludedEvents++
+					continue
+				}
 				repoFull := proj.PathWithNamespace
 				if ra, ok := eventToRaw(ev, repoFull, proj.WebURL); ok {
 					extraCandidates = append(extraCandidates, ra)
@@ -216,7 +227,7 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 	}
 
 	for _, proj := range projects {
-		if len(out.Commits)+len(out.PullRequests)+len(out.Issues)+len(extraCandidates) > 8000 {
+		if len(allCommits)+len(allMRs)+len(allIssues)+len(extraCandidates) > 8000 {
 			break
 		}
 		repoFull := proj.PathWithNamespace
@@ -243,6 +254,11 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 				p.logFetch("project_events", peURL, pid, peStatus, len(pev), sampleEvents(pev), "")
 			}
 			for _, ev := range inRange {
+				eventsInRange++
+				if !eventOwnedByUser(ev, currentUser) {
+					excludedEvents++
+					continue
+				}
 				if ra, ok := eventToRaw(ev, repoFull, proj.WebURL); ok {
 					extraCandidates = append(extraCandidates, ra)
 				}
@@ -270,8 +286,7 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 							continue
 						}
 						seenCommitKeys[key] = struct{}{}
-						out.Commits = append(out.Commits, nc)
-						ensureRepo(repoStats, proj, repoFull).CommitCount++
+						allCommits = append(allCommits, nc)
 					}
 				}
 			}
@@ -291,8 +306,7 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 					continue
 				}
 				seenCommitKeys[key] = struct{}{}
-				out.Commits = append(out.Commits, nc)
-				ensureRepo(repoStats, proj, repoFull).CommitCount++
+				allCommits = append(allCommits, nc)
 			}
 		}
 
@@ -307,8 +321,7 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 			} else {
 				p.logFetch("merge_requests", mURL, pid, mStatus, len(mrs), sampleMRs(mrs), "")
 				for _, mr := range mrs {
-					out.PullRequests = append(out.PullRequests, mapMR(repoFull, mr))
-					ensureRepo(repoStats, proj, repoFull).PullRequestCount++
+					allMRs = append(allMRs, mrRepoRow{repoFull: repoFull, proj: proj, mr: mr})
 				}
 			}
 		}
@@ -322,41 +335,14 @@ func (p *Provider) FetchActivity(ctx context.Context, cfg source.Config, q sourc
 			} else {
 				p.logFetch("issues", iURL, pid, iStatus, len(issues), sampleIssues(issues), "")
 				for _, iss := range issues {
-					out.Issues = append(out.Issues, mapIssue(repoFull, iss))
-					ensureRepo(repoStats, proj, repoFull).IssueCount++
+					allIssues = append(allIssues, issueRepoRow{repoFull: repoFull, proj: proj, iss: iss})
 				}
 			}
 		}
 	}
 
-	out.ExtraRaw = dedupeGitLabExtras(out, extraCandidates)
-
-	for _, r := range repoStats {
-		cc := r.CommitCount
-		pc := r.PullRequestCount
-		ic := r.IssueCount
-		r.ActivityScore = cc*1 + pc*3 + ic*2
-		if len(r.DetectedThemes) == 0 {
-			r.DetectedThemes = inferThemesGitLab(cc, pc, ic)
-		}
-		if len(r.StrongestSignals) == 0 {
-			r.StrongestSignals = strongestSignalsGitLab(cc, pc, ic)
-		}
-		out.Repositories = append(out.Repositories, *r)
-	}
-
-	out.Counts = source.ActivityCounts{
-		Commits:      len(out.Commits),
-		PullRequests: len(out.PullRequests),
-		Issues:       len(out.Issues),
-		Repositories: len(projects),
-	}
-
-	total := len(out.Commits) + len(out.PullRequests) + len(out.Issues) + len(out.ExtraRaw)
-	if total == 0 {
-		return out, ErrNoActivity
-	}
-	return out, nil
+	fetchErr := finalizeGitLabOwnedActivity(out, projects, currentUser, cfg.GitLab.CommitEmailAliases, allCommits, allMRs, allIssues, extraCandidates, eventsInRange, excludedEvents)
+	return out, fetchErr
 }
 
 func hostFromBase(base string) string {

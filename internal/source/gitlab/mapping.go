@@ -8,12 +8,26 @@ import (
 	"Katha/internal/source"
 )
 
-type userResp struct {
-	ID        int    `json:"id"`
-	Username  string `json:"username"`
-	Name      string `json:"name"`
-	AvatarURL string `json:"avatar_url"`
-	Email     string `json:"email"`
+// userFullResp is GET /api/v4/user (subset used by Katha).
+type userFullResp struct {
+	ID          int    `json:"id"`
+	Username    string `json:"username"`
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	PublicEmail string `json:"public_email"`
+	AvatarURL   string `json:"avatar_url"`
+	WebURL      string `json:"web_url"`
+}
+
+func gitLabCurrentUserFromAPI(u userFullResp) source.GitLabCurrentUser {
+	return source.GitLabCurrentUser{
+		ID:          u.ID,
+		Username:    strings.TrimSpace(u.Username),
+		Name:        strings.TrimSpace(u.Name),
+		Email:       strings.TrimSpace(u.Email),
+		PublicEmail: strings.TrimSpace(u.PublicEmail),
+		WebURL:      strings.TrimSpace(u.WebURL),
+	}
 }
 
 type projectResp struct {
@@ -28,35 +42,42 @@ type projectResp struct {
 }
 
 type commitResp struct {
-	ID            string `json:"id"`
-	ShortID       string `json:"short_id"`
-	Title         string `json:"title"`
-	Message       string `json:"message"`
-	AuthorName    string `json:"author_name"`
-	AuthorEmail   string `json:"author_email"`
-	AuthoredDate  string `json:"authored_date"`
-	CommittedDate string `json:"committed_date"`
-	WebURL        string `json:"web_url"`
+	ID             string `json:"id"`
+	ShortID        string `json:"short_id"`
+	Title          string `json:"title"`
+	Message        string `json:"message"`
+	AuthorName     string `json:"author_name"`
+	AuthorEmail    string `json:"author_email"`
+	CommitterEmail string `json:"committer_email"`
+	AuthoredDate   string `json:"authored_date"`
+	CommittedDate  string `json:"committed_date"`
+	WebURL         string `json:"web_url"`
+}
+
+type authorRef struct {
+	ID int `json:"id"`
 }
 
 type mrResp struct {
-	IID       int    `json:"iid"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
-	MergedAt  string `json:"merged_at"`
-	WebURL    string `json:"web_url"`
+	IID       int       `json:"iid"`
+	Title     string    `json:"title"`
+	State     string    `json:"state"`
+	CreatedAt string    `json:"created_at"`
+	UpdatedAt string    `json:"updated_at"`
+	MergedAt  string    `json:"merged_at"`
+	WebURL    string    `json:"web_url"`
+	Author    authorRef `json:"author"`
 }
 
 type issueResp struct {
-	IID       int    `json:"iid"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
-	ClosedAt  string `json:"closed_at"`
-	WebURL    string `json:"web_url"`
+	IID       int       `json:"iid"`
+	Title     string    `json:"title"`
+	State     string    `json:"state"`
+	CreatedAt string    `json:"created_at"`
+	UpdatedAt string    `json:"updated_at"`
+	ClosedAt  string    `json:"closed_at"`
+	WebURL    string    `json:"web_url"`
+	Author    authorRef `json:"author"`
 }
 
 func parseGitLabTime(s string) time.Time {
@@ -98,17 +119,18 @@ func mapCommit(repoFull string, c commitResp) source.NormalizedCommit {
 		at = ct
 	}
 	return source.NormalizedCommit{
-		Provider:     source.IDGitLab,
-		RepoFullName: repoFull,
-		ID:           strings.TrimSpace(c.ID),
-		ShortID:      strings.TrimSpace(c.ShortID),
-		Message:      msg,
-		Title:        title,
-		AuthorName:   strings.TrimSpace(c.AuthorName),
-		AuthorEmail:  strings.TrimSpace(c.AuthorEmail),
-		AuthoredAt:   at,
-		CommittedAt:  ct,
-		WebURL:       strings.TrimSpace(c.WebURL),
+		Provider:       source.IDGitLab,
+		RepoFullName:   repoFull,
+		ID:             strings.TrimSpace(c.ID),
+		ShortID:        strings.TrimSpace(c.ShortID),
+		Message:        msg,
+		Title:          title,
+		AuthorName:     strings.TrimSpace(c.AuthorName),
+		AuthorEmail:    strings.TrimSpace(c.AuthorEmail),
+		CommitterEmail: strings.TrimSpace(c.CommitterEmail),
+		AuthoredAt:     at,
+		CommittedAt:    ct,
+		WebURL:         strings.TrimSpace(c.WebURL),
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"Katha/internal/domain"
 )
 
 // normalizeStringSlice converts heterogeneous JSON shapes into []string after map-based decode.
@@ -545,6 +547,36 @@ func normalizeStage3FinalDraft(d *finalStoryDraft, shortNote bool, raw map[strin
 	return repaired, mapping
 }
 
+func otherRepositoriesSummaryFromMap(m map[string]interface{}) *domain.OtherRepositoriesSummary {
+	if m == nil {
+		return nil
+	}
+	v, ok := m["otherRepositoriesSummary"]
+	if !ok || v == nil {
+		v, ok = m["other_repositories_summary"]
+	}
+	if !ok || v == nil {
+		return nil
+	}
+	mm, ok := v.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	repos := normalizeStringSlice(mm["repositories"])
+	c := intFromAny(mm["count"])
+	if c <= 0 && len(repos) > 0 {
+		c = len(repos)
+	}
+	if c <= 0 {
+		return nil
+	}
+	return &domain.OtherRepositoriesSummary{
+		Count:        c,
+		Repositories: repos,
+		Summary:      strings.TrimSpace(stringFromAny(mm["summary"])),
+	}
+}
+
 func storyParagraphsRawCountFromMap(m map[string]interface{}) int {
 	if m == nil {
 		return 0
@@ -640,35 +672,36 @@ func finalStoryDraftFromMap(m map[string]interface{}) finalStoryDraft {
 		}
 	}
 	return finalStoryDraft{
-		Title:                  stringFromAny(m["title"]),
-		StoryType:              stringFromAny(m["storyType"]),
-		StoryParagraphs:        storyParagraphs,
-		Themes:                 tags,
-		RepoMentions:           repoMentions,
-		Subtitle:               subtitleText,
-		Story:                  storyText,
-		Intro:                  introText,
-		NarrativeSummary:       narrativeSummary,
-		Summary:                combinedSummary,
-		StoryHook:              hook,
-		StoryExecution:         exec,
-		StoryReflection:        refl,
-		StoryMeaning:           mean,
-		Opening:                openingText,
-		OpeningEvidence:        openingEv,
-		TopProjects:            normalizeTopProjects(m["topProjects"]),
-		KeyMoments:             km,
-		KeyMomentsEvidence:     kme,
-		ProblemsSolved:         ps,
-		ProblemsSolvedEvidence: pse,
-		FrictionPoints:         fp,
-		FrictionEvidence:       fe,
-		Learnings:              lr,
-		LearningsEvidence:      le,
-		PerformanceReviewNotes: pr,
-		PerformanceEvidence:    pe,
-		NotesForLater:          normalizeStringSlice(m["notesForLater"]),
-		NextChapter:            normalizeStringSlice(m["nextChapter"]),
+		Title:                    stringFromAny(m["title"]),
+		StoryType:                stringFromAny(m["storyType"]),
+		StoryParagraphs:          storyParagraphs,
+		Themes:                   tags,
+		RepoMentions:             repoMentions,
+		Subtitle:                 subtitleText,
+		Story:                    storyText,
+		Intro:                    introText,
+		NarrativeSummary:         narrativeSummary,
+		Summary:                  combinedSummary,
+		StoryHook:                hook,
+		StoryExecution:           exec,
+		StoryReflection:          refl,
+		StoryMeaning:             mean,
+		Opening:                  openingText,
+		OpeningEvidence:          openingEv,
+		TopProjects:              normalizeTopProjects(m["topProjects"]),
+		KeyMoments:               km,
+		KeyMomentsEvidence:       kme,
+		ProblemsSolved:           ps,
+		ProblemsSolvedEvidence:   pse,
+		FrictionPoints:           fp,
+		FrictionEvidence:         fe,
+		Learnings:                lr,
+		LearningsEvidence:        le,
+		PerformanceReviewNotes:   pr,
+		PerformanceEvidence:      pe,
+		NotesForLater:            normalizeStringSlice(m["notesForLater"]),
+		NextChapter:              normalizeStringSlice(m["nextChapter"]),
+		OtherRepositoriesSummary: otherRepositoriesSummaryFromMap(m),
 	}
 }
 

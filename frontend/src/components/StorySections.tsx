@@ -39,6 +39,7 @@ type JournalCardDef = {
   accentClass: string;
   iconWrapClass: string;
   visibleCount: number;
+  footer?: string;
 };
 
 export function StorySections({ entry, revealStage = 4, focusMode = false }: Props) {
@@ -52,6 +53,13 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
     return lines.join("\n");
   });
 
+  const rollup = entry.otherRepositoriesSummary;
+  const workCardFooter =
+    rollup && rollup.count > 0
+      ? rollup.summary?.trim() ||
+        `Plus ${rollup.count} smaller repositor${rollup.count === 1 ? "y" : "ies"} with lighter activity.`
+      : undefined;
+
   const highlightItems = dedupeLines(entry.keyMoments);
 
   const primaryDefs: JournalCardDef[] = [
@@ -63,6 +71,7 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
       accentClass: "text-indigo-600",
       iconWrapClass: "bg-indigo-100/80 ring-1 ring-indigo-200/50",
       visibleCount: 3,
+      footer: workCardFooter,
     },
     {
       key: "highlights",
@@ -94,7 +103,9 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
   ];
 
   const shortNote = entry.storyType === "short_note";
-  const filledPrimary = primaryDefs.filter((c) => c.items.some((x) => x.trim().length > 0));
+  const filledPrimary = primaryDefs.filter(
+    (c) => c.items.some((x) => x.trim().length > 0) || (c.footer?.trim().length ?? 0) > 0,
+  );
   const primaryCards = shortNote ? filledPrimary : filledPrimary.slice(0, 4);
 
   const moreDefs: JournalCardDef[] = [
@@ -152,6 +163,7 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
             iconWrapClass={c.iconWrapClass}
             visibleCount={c.visibleCount}
             variant="journal"
+            footer={c.footer}
           />
         ))}
       </motion.div>

@@ -86,6 +86,26 @@ type TopProjectDTO struct {
 	Themes          []string `json:"themes"`
 }
 
+// OtherRepositoriesSummaryDTO mirrors domain.OtherRepositoriesSummary for Wails JSON.
+type OtherRepositoriesSummaryDTO struct {
+	Count        int      `json:"count"`
+	Repositories []string `json:"repositories,omitempty"`
+	Summary      string   `json:"summary,omitempty"`
+}
+
+// Stage3ValidationDebugDTO mirrors domain.Stage3ValidationDebug.
+type Stage3ValidationDebugDTO struct {
+	AllowedRepositories            []string `json:"allowedRepositories,omitempty"`
+	TopProjectsReturned            []string `json:"topProjectsReturned,omitempty"`
+	InvalidTopProjects             []string `json:"invalidTopProjects,omitempty"`
+	SyntheticRollupsDetected       []string `json:"syntheticRollupsDetected,omitempty"`
+	MovedSyntheticRollupsToSummary bool     `json:"movedSyntheticRollupsToSummary,omitempty"`
+	TopProjectsCount               int      `json:"topProjectsCount,omitempty"`
+	OtherRepositoriesSummaryCount  int      `json:"otherRepositoriesSummaryCount,omitempty"`
+	OptionalWarnings               []string `json:"optionalWarnings,omitempty"`
+	FatalErrors                    []string `json:"fatalErrors,omitempty"`
+}
+
 type EvidenceDTO struct {
 	Label string `json:"label"`
 	Repo  string `json:"repo"`
@@ -186,44 +206,46 @@ type GenerationStageDiagnosticsDTO struct {
 	MissingOptionalSections         []string                                 `json:"missingOptionalSections,omitempty"`
 	CoreStoryValid                  bool                                     `json:"coreStoryValid,omitempty"`
 	GenerationSucceededWithWarnings bool                                     `json:"generationSucceededWithWarnings,omitempty"`
+	Stage3ValidationDebug           *Stage3ValidationDebugDTO                `json:"stage3ValidationDebug,omitempty"`
 }
 
 type KathaDTO struct {
-	ID                     string             `json:"id"`
-	CreatedAt              string             `json:"createdAt"`
-	Range                  TimeRangeDTO       `json:"range"`
-	Title                  string             `json:"title"`
-	StoryParagraphs        []string           `json:"storyParagraphs,omitempty"`
-	StoryType              string             `json:"storyType,omitempty"`
-	Summary                string             `json:"summary"`
-	NarrativeSummary       string             `json:"narrativeSummary,omitempty"`
-	StoryHook              string             `json:"storyHook,omitempty"`
-	StoryExecution         string             `json:"storyExecution,omitempty"`
-	StoryReflection        string             `json:"storyReflection,omitempty"`
-	StoryMeaning           string             `json:"storyMeaning,omitempty"`
-	Opening                string             `json:"opening"`
-	OpeningEvidence        []string           `json:"openingEvidence,omitempty"`
-	Workstreams            []string           `json:"workstreams"`
-	TopProjects            []TopProjectDTO    `json:"topProjects"`
-	KeyMoments             []string           `json:"keyMoments"`
-	KeyMomentsEvidence     [][]string         `json:"keyMomentsEvidence,omitempty"`
-	ProblemsSolved         []string           `json:"problemsSolved"`
-	ProblemsSolvedEvidence [][]string         `json:"problemsSolvedEvidence,omitempty"`
-	FrictionPoints         []string           `json:"frictionPoints"`
-	FrictionEvidence       [][]string         `json:"frictionEvidence,omitempty"`
-	Learnings              []string           `json:"learnings"`
-	LearningsEvidence      [][]string         `json:"learningsEvidence,omitempty"`
-	Evidence               []EvidenceDTO      `json:"evidence"`
-	PerformanceReviewNotes []string           `json:"performanceReviewNotes"`
-	PerformanceEvidence    [][]string         `json:"performanceEvidence,omitempty"`
-	NextChapter            []string           `json:"nextChapter"`
-	Themes                 []string           `json:"themes"`
-	Narrative              string             `json:"narrative"`
-	Raw                    []string           `json:"raw"`
-	Timeline               []TimelineDTO      `json:"timeline"`
-	Generation             GenerationDTO      `json:"generation"`
-	ActivitySummary        ActivitySummaryDTO `json:"activitySummary"`
-	SourceMetadata         SourceMetadataDTO  `json:"sourceMetadata,omitempty"`
+	ID                       string                       `json:"id"`
+	CreatedAt                string                       `json:"createdAt"`
+	Range                    TimeRangeDTO                 `json:"range"`
+	Title                    string                       `json:"title"`
+	StoryParagraphs          []string                     `json:"storyParagraphs,omitempty"`
+	StoryType                string                       `json:"storyType,omitempty"`
+	Summary                  string                       `json:"summary"`
+	NarrativeSummary         string                       `json:"narrativeSummary,omitempty"`
+	StoryHook                string                       `json:"storyHook,omitempty"`
+	StoryExecution           string                       `json:"storyExecution,omitempty"`
+	StoryReflection          string                       `json:"storyReflection,omitempty"`
+	StoryMeaning             string                       `json:"storyMeaning,omitempty"`
+	Opening                  string                       `json:"opening"`
+	OpeningEvidence          []string                     `json:"openingEvidence,omitempty"`
+	Workstreams              []string                     `json:"workstreams"`
+	TopProjects              []TopProjectDTO              `json:"topProjects"`
+	OtherRepositoriesSummary *OtherRepositoriesSummaryDTO `json:"otherRepositoriesSummary,omitempty"`
+	KeyMoments               []string                     `json:"keyMoments"`
+	KeyMomentsEvidence       [][]string                   `json:"keyMomentsEvidence,omitempty"`
+	ProblemsSolved           []string                     `json:"problemsSolved"`
+	ProblemsSolvedEvidence   [][]string                   `json:"problemsSolvedEvidence,omitempty"`
+	FrictionPoints           []string                     `json:"frictionPoints"`
+	FrictionEvidence         [][]string                   `json:"frictionEvidence,omitempty"`
+	Learnings                []string                     `json:"learnings"`
+	LearningsEvidence        [][]string                   `json:"learningsEvidence,omitempty"`
+	Evidence                 []EvidenceDTO                `json:"evidence"`
+	PerformanceReviewNotes   []string                     `json:"performanceReviewNotes"`
+	PerformanceEvidence      [][]string                   `json:"performanceEvidence,omitempty"`
+	NextChapter              []string                     `json:"nextChapter"`
+	Themes                   []string                     `json:"themes"`
+	Narrative                string                       `json:"narrative"`
+	Raw                      []string                     `json:"raw"`
+	Timeline                 []TimelineDTO                `json:"timeline"`
+	Generation               GenerationDTO                `json:"generation"`
+	ActivitySummary          ActivitySummaryDTO           `json:"activitySummary"`
+	SourceMetadata           SourceMetadataDTO            `json:"sourceMetadata,omitempty"`
 }
 
 // SourceMetadataDTO is persisted chapter provenance (non-secret).
@@ -302,17 +324,18 @@ type GitLabVerificationDTO struct {
 
 // SourceProviderStateDTO exposes configured sources and the active provider for the UI.
 type SourceProviderStateDTO struct {
-	Active                string   `json:"active"`
-	Configured            []string `json:"configured"`
-	GitHubConnected       bool     `json:"githubConnected"`
-	GitLabConnected       bool     `json:"gitlabConnected"`
-	GitLabHost            string   `json:"gitlabHost,omitempty"`
-	GitLabScope           string   `json:"gitlabScope,omitempty"`
-	GitLabGroupPath       string   `json:"gitlabGroupPath,omitempty"`
-	GitLabProjectPaths    []string `json:"gitlabProjectPaths,omitempty"`
-	GitLabSkipMRs         bool     `json:"gitlabSkipMergeRequests"`
-	GitLabSkipIssues      bool     `json:"gitlabSkipIssues"`
-	GitLabIncludeArchived bool     `json:"gitlabIncludeArchived"`
+	Active                   string   `json:"active"`
+	Configured               []string `json:"configured"`
+	GitHubConnected          bool     `json:"githubConnected"`
+	GitLabConnected          bool     `json:"gitlabConnected"`
+	GitLabHost               string   `json:"gitlabHost,omitempty"`
+	GitLabScope              string   `json:"gitlabScope,omitempty"`
+	GitLabGroupPath          string   `json:"gitlabGroupPath,omitempty"`
+	GitLabProjectPaths       []string `json:"gitlabProjectPaths,omitempty"`
+	GitLabSkipMRs            bool     `json:"gitlabSkipMergeRequests"`
+	GitLabSkipIssues         bool     `json:"gitlabSkipIssues"`
+	GitLabIncludeArchived    bool     `json:"gitlabIncludeArchived"`
+	GitLabCommitEmailAliases string   `json:"gitlabCommitEmailAliases,omitempty"`
 }
 
 type StartupContextDTO struct {
@@ -609,7 +632,11 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 		return KathaDTO{}, fmt.Errorf("unsupported active source provider %q", providerID)
 	}
 	if fetchErr != nil {
-		a.emitGenerationFailed(8, fetchErr.Error())
+		failDetail := fetchErr.Error()
+		if providerID == source.IDGitLab && norm != nil && errors.Is(fetchErr, srcgitlab.ErrNoOwnedGitLabActivity) {
+			failDetail = "GitLab had activity in this range, but none matched your identity for journaling."
+		}
+		a.emitGenerationFailed(8, failDetail)
 		if mapped := a.mapFetchActivityError(providerID, fetchErr); mapped != nil {
 			return KathaDTO{}, mapped
 		}
@@ -632,6 +659,7 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 }
 
 func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO, repoHints []domain.RepoInventoryHint, sourceMeta domain.SourceMetadata) (KathaDTO, error) {
+	// raw is already source-filtered (GitLab ownership is applied in FetchActivity before ToRawActivities).
 	modelName := resolveModelName("", a.defaultModelName)
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -1340,6 +1368,34 @@ func parseTimeRange(preset string, fromISO string, toISO string) (domain.TimeRan
 	}, nil
 }
 
+func otherRepositoriesSummaryDTO(s *domain.OtherRepositoriesSummary) *OtherRepositoriesSummaryDTO {
+	if s == nil {
+		return nil
+	}
+	return &OtherRepositoriesSummaryDTO{
+		Count:        s.Count,
+		Repositories: append([]string(nil), s.Repositories...),
+		Summary:      s.Summary,
+	}
+}
+
+func stage3ValidationDebugDTO(d *domain.Stage3ValidationDebug) *Stage3ValidationDebugDTO {
+	if d == nil {
+		return nil
+	}
+	return &Stage3ValidationDebugDTO{
+		AllowedRepositories:            append([]string(nil), d.AllowedRepositories...),
+		TopProjectsReturned:            append([]string(nil), d.TopProjectsReturned...),
+		InvalidTopProjects:             append([]string(nil), d.InvalidTopProjects...),
+		SyntheticRollupsDetected:       append([]string(nil), d.SyntheticRollupsDetected...),
+		MovedSyntheticRollupsToSummary: d.MovedSyntheticRollupsToSummary,
+		TopProjectsCount:               d.TopProjectsCount,
+		OtherRepositoriesSummaryCount:  d.OtherRepositoriesSummaryCount,
+		OptionalWarnings:               append([]string(nil), d.OptionalWarnings...),
+		FatalErrors:                    append([]string(nil), d.FatalErrors...),
+	}
+}
+
 func toDTO(story domain.Katha) KathaDTO {
 	timeline := make([]TimelineDTO, 0, len(story.Timeline))
 	for _, item := range story.Timeline {
@@ -1380,35 +1436,36 @@ func toDTO(story domain.Katha) KathaDTO {
 			From:   story.Range.From.Format(time.RFC3339),
 			To:     story.Range.To.Format(time.RFC3339),
 		},
-		Title:                  story.Title,
-		StoryParagraphs:        append([]string(nil), story.StoryParagraphs...),
-		StoryType:              story.StoryType,
-		Summary:                story.Summary,
-		NarrativeSummary:       story.NarrativeSummary,
-		StoryHook:              story.StoryHook,
-		StoryExecution:         story.StoryExecution,
-		StoryReflection:        story.StoryReflection,
-		StoryMeaning:           story.StoryMeaning,
-		Opening:                story.Opening,
-		OpeningEvidence:        story.OpeningEvidence,
-		Workstreams:            story.Workstreams,
-		TopProjects:            topProjects,
-		KeyMoments:             story.KeyMoments,
-		KeyMomentsEvidence:     story.KeyMomentsEvidence,
-		ProblemsSolved:         story.ProblemsSolved,
-		ProblemsSolvedEvidence: story.ProblemsSolvedEvidence,
-		FrictionPoints:         story.FrictionPoints,
-		FrictionEvidence:       story.FrictionEvidence,
-		Learnings:              story.Learnings,
-		LearningsEvidence:      story.LearningsEvidence,
-		Evidence:               evidence,
-		PerformanceReviewNotes: story.PerformanceReviewNotes,
-		PerformanceEvidence:    story.PerformanceEvidence,
-		NextChapter:            story.NextChapter,
-		Themes:                 story.Themes,
-		Narrative:              story.Narrative,
-		Raw:                    story.Raw,
-		Timeline:               timeline,
+		Title:                    story.Title,
+		StoryParagraphs:          append([]string(nil), story.StoryParagraphs...),
+		StoryType:                story.StoryType,
+		Summary:                  story.Summary,
+		NarrativeSummary:         story.NarrativeSummary,
+		StoryHook:                story.StoryHook,
+		StoryExecution:           story.StoryExecution,
+		StoryReflection:          story.StoryReflection,
+		StoryMeaning:             story.StoryMeaning,
+		Opening:                  story.Opening,
+		OpeningEvidence:          story.OpeningEvidence,
+		Workstreams:              story.Workstreams,
+		TopProjects:              topProjects,
+		OtherRepositoriesSummary: otherRepositoriesSummaryDTO(story.OtherRepositoriesSummary),
+		KeyMoments:               story.KeyMoments,
+		KeyMomentsEvidence:       story.KeyMomentsEvidence,
+		ProblemsSolved:           story.ProblemsSolved,
+		ProblemsSolvedEvidence:   story.ProblemsSolvedEvidence,
+		FrictionPoints:           story.FrictionPoints,
+		FrictionEvidence:         story.FrictionEvidence,
+		Learnings:                story.Learnings,
+		LearningsEvidence:        story.LearningsEvidence,
+		Evidence:                 evidence,
+		PerformanceReviewNotes:   story.PerformanceReviewNotes,
+		PerformanceEvidence:      story.PerformanceEvidence,
+		NextChapter:              story.NextChapter,
+		Themes:                   story.Themes,
+		Narrative:                story.Narrative,
+		Raw:                      story.Raw,
+		Timeline:                 timeline,
 		Generation: GenerationDTO{
 			Provider:    story.Generation.Provider,
 			ModelName:   story.Generation.ModelName,
@@ -1474,6 +1531,7 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 			MissingOptionalSections:         append([]string(nil), stage.MissingOptionalSections...),
 			CoreStoryValid:                  stage.CoreStoryValid,
 			GenerationSucceededWithWarnings: stage.GenerationSucceededWithWarnings,
+			Stage3ValidationDebug:           stage3ValidationDebugDTO(stage.Stage3ValidationDebug),
 		})
 	}
 	return GenerationDiagnosticsDTO{

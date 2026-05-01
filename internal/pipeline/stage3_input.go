@@ -158,21 +158,30 @@ func FormatStoryHookPromptBlock(seed StoryHookSeed) string {
 // FormatStage3EvidenceConstraints tells the model what evidence exists so it does not invent repositories or PR/issue arcs.
 func FormatStage3EvidenceConstraints(knownRepos []string, prepared preparedInput, stage2 crossRepoSynthesis) string {
 	n := len(knownRepos)
-	repoList := strings.Join(capStrings(knownRepos, 5, 96), ", ")
-	if repoList == "" {
-		repoList = "(none)"
-	}
-	themeN := len(stage2.DominantThemes)
 	var b strings.Builder
+	themeN := len(stage2.DominantThemes)
 	fmt.Fprintf(&b, "evidenceConstraints: repositoriesWithActivity=%d; commits=%d; pullRequests=%d; issues=%d; themesAvailable=%d.\n",
 		n, prepared.ActivitySummary.Commits, prepared.ActivitySummary.PRs, prepared.ActivitySummary.Issues, themeN)
-	fmt.Fprintf(&b, "topRepositoriesToUse (only these names; do not invent others): %s\n", repoList)
+	b.WriteString("allowedRepositories (topProjects.repo must exactly match one of these full paths; do not use rollup labels like \"Other repositories\" inside topProjects; max 5 entries; if more than 5 repos had activity, put the rest in otherRepositoriesSummary):\n")
+	for _, r := range knownRepos {
+		r = strings.TrimSpace(r)
+		if r == "" {
+			continue
+		}
+		b.WriteString("- ")
+		b.WriteString(r)
+		b.WriteByte('\n')
+	}
+	if n == 0 {
+		b.WriteString("- (none)\n")
+	}
 	b.WriteString("Only write about repositories present in the evidence. ")
 	if n <= 1 {
 		b.WriteString("If there is only one repository, focus the story on that repository and go deeper—what changed inside it, what pattern emerged, where tension showed, and what the work suggests next—instead of inventing breadth. ")
 		b.WriteString("Avoid phrases like \"across multiple projects\", \"several repositories\", and \"cross-repo\".\n")
 	} else {
 		b.WriteString("Balance multiple repositories only when they appear above; do not invent repos outside the list.\n")
+		b.WriteString("Title: keep it short and thematic; do not concatenate repository names or use pipe/slash laundry lists.\n")
 	}
 	if prepared.ActivitySummary.PRs == 0 {
 		b.WriteString("No pull requests in this range—do not center the narrative on PR review drama unless evidence shows it.\n")
@@ -181,8 +190,8 @@ func FormatStage3EvidenceConstraints(knownRepos []string, prepared preparedInput
 		b.WriteString("No issues in this range—do not require issue-tracker problems in problemsSolved unless you ground them in commit messages.\n")
 	}
 	out := b.String()
-	if len(out) > 920 {
-		return truncateRunes(out, 920)
+	if len(out) > 2400 {
+		return truncateRunes(out, 2400)
 	}
 	return out
 }

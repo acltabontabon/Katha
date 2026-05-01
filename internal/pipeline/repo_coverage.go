@@ -37,6 +37,20 @@ func joinDraftCorpusForCoverage(d finalStoryDraft) string {
 		b.WriteString(tp.WhyItMatters)
 		b.WriteByte(' ')
 	}
+	if d.OtherRepositoriesSummary != nil {
+		for _, r := range d.OtherRepositoriesSummary.Repositories {
+			r = strings.TrimSpace(r)
+			if r == "" {
+				continue
+			}
+			b.WriteString(r)
+			b.WriteByte(' ')
+		}
+		if sum := strings.TrimSpace(d.OtherRepositoriesSummary.Summary); sum != "" {
+			b.WriteString(sum)
+			b.WriteByte(' ')
+		}
+	}
 	for _, s := range d.KeyMoments {
 		b.WriteString(s)
 		b.WriteByte(' ')
