@@ -9,9 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0] - 2026-05-01
 
+First public release of Katha for macOS: a native app that turns engineering activity into a readable story.
+
 ### Added
 
-- Changelog and semver (`VERSION`) as the baseline for GitHub Releases and CI artifacts.
+- **Activity sources:** connect **GitHub** and **GitLab** (tokens and scope) to pull commits, pull requests, issues, and related signals.
+- **Time ranges:** generate a Katha for a **week**, **month**, **year**, or a **custom** date range.
+- **Local AI:** guided **Ollama** setup (install, model, smoke test) and story generation without sending code to the cloud by default.
+- **Chapters:** persist generated Kathas, browse **recent chapters**, reopen and read past narratives.
+- **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
+- **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
 [Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.0
