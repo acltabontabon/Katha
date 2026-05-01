@@ -14,6 +14,21 @@ type SourceActivityCounts struct {
 	Repos    int
 }
 
+// SourceMetadata describes where chapter evidence came from (persisted, non-secret).
+type SourceMetadata struct {
+	Provider string `json:"provider"`
+	Host     string `json:"host"`
+	Scope    string `json:"scope,omitempty"`
+}
+
+// RepoInventoryHint carries provider-derived signals for repo_inventory merge (hybrid mode).
+type RepoInventoryHint struct {
+	RepoFullName     string
+	DetectedThemes   []string
+	StrongestSignals []string
+	ActivityScore    int
+}
+
 // ChapterSummary is a lightweight row for chapter lists (SQLite source of truth).
 type ChapterSummary struct {
 	ID         string

@@ -14,13 +14,16 @@ import {
   GetSetupStatus,
   GetStartupContext,
   OpenGitHubTokenSettings,
+  OpenGitLabTokenSettings,
   RecentChapters,
   RemoveGitHubToken,
+  RemoveGitLabToken,
   RunModelTest,
   RunSetup,
   SetSelectedDefaultRange,
-  SkipGitHubForNow,
+  SkipSourceForNow,
   VerifyGitHubToken,
+  VerifyGitLabToken,
   WriteKatha,
 } from "../wailsjs/go/main/App";
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
@@ -54,6 +57,7 @@ import type {
   GenerationProgress,
   GenerationStageDiagnostics,
   GitHubVerificationResult,
+  GitLabVerificationResult,
   KathaEntry,
   RangePreset,
   SetupStatus,
@@ -172,7 +176,7 @@ function parseGenerationFailure(raw: string): GenerationFailureState | null {
       title: parsed.title || "Local AI could not finish this Katha.",
       message:
         parsed.message ||
-        "Katha found your GitHub activity, but the local model could not produce a valid journal entry.",
+        "Katha found your activity, but the local model could not produce a valid journal entry.",
       reason: parsed.reason || "Ollama could not complete this generation.",
       code: parsed.code || "unknown",
       suggestedAction,
@@ -322,6 +326,9 @@ function App() {
   const [githubVerification, setGitHubVerification] =
     useState<GitHubVerificationResult | null>(null);
   const [githubVerifying, setGitHubVerifying] = useState(false);
+  const [gitlabVerification, setGitLabVerification] =
+    useState<GitLabVerificationResult | null>(null);
+  const [gitlabVerifying, setGitLabVerifying] = useState(false);
   const [isXlViewport, setIsXlViewport] = useState(false);
   const [localWriterStatus, setLocalWriterStatus] =
     useState<LocalWriterStatus>("checking");
@@ -462,6 +469,7 @@ function App() {
         const isFirstTime =
           !ctx.setupCompleted &&
           !ctx.githubConnected &&
+          !ctx.gitlabConnected &&
           (summaries?.length ?? 0) === 0;
         setShowSetupScreen(isFirstTime);
 
@@ -586,13 +594,26 @@ function App() {
         setGenerationFailure(failure);
         return;
       }
-      if (text.includes("GITHUB_ONBOARDING_REQUIRED")) {
+      if (
+        text.includes("SOURCE_ONBOARDING_REQUIRED") ||
+        text.includes("GITHUB_ONBOARDING_REQUIRED")
+      ) {
         setShowSetupScreen(true);
-        setError("Connect GitHub to generate your Katha.");
+        setError("Connect GitHub or GitLab to generate your Katha.");
       } else if (text.includes("NO_GITHUB_ACTIVITY")) {
         setEmptyActivityMessage("GitHub is connected, but I couldn't find activity for this range.");
+      } else if (text.includes("NO_GITLAB_ACTIVITY")) {
+        setEmptyActivityMessage("GitLab is connected, but I couldn't find activity for this range.");
       } else if (text.includes("GITHUB_RATE_LIMIT")) {
         setError("GitHub asked us to slow down. Try again later.");
+      } else if (text.includes("GITLAB_RATE_LIMIT")) {
+        setError("GitLab asked us to slow down. Try again later.");
+      } else if (
+        text.includes("GITHUB_AUTH_FAILED") ||
+        text.includes("GITLAB_AUTH_FAILED")
+      ) {
+        setShowSetupScreen(true);
+        setError("Your source token is no longer valid. Reconnect in setup.");
       } else {
         setError(text.trim() ? text : "Generation failed. Please try again.");
       }
@@ -741,6 +762,60 @@ function App() {
     }
   }, [localWriterMeta?.endpoint, reloadChapterSummaries]);
 
+  const verifyGitLab = useCallback(
+    async (args: {
+      host: string;
+      token: string;
+      scope: string;
+      groupPath: string;
+      projectPaths: string;
+      includeArchived: boolean;
+      includeMergeRequests: boolean;
+      includeIssues: boolean;
+    }) => {
+      setGitLabVerifying(true);
+      setSetupShowDetails(false);
+      try {
+        const result = (await VerifyGitLabToken(
+          args.host,
+          args.token,
+          args.scope,
+          args.groupPath,
+          args.projectPaths,
+          args.includeArchived,
+          args.includeMergeRequests,
+          args.includeIssues,
+        )) as GitLabVerificationResult;
+        setGitLabVerification(result);
+        if (result.connected) {
+          try {
+            await SetSelectedDefaultRange("weekly");
+          } catch {
+            /* ignore */
+          }
+          setPreset("weekly");
+        }
+        const status = (await GetSetupStatus()) as SetupStatus;
+        setSetupStatus(status);
+        setShowSetupScreen(status.needsOnboarding);
+      } catch (e) {
+        setGitLabVerification({
+          connected: false,
+          host: "",
+          username: "",
+          avatarUrl: "",
+          sampleActivityCount: 0,
+          accessibleProjectsCount: 0,
+          errorMessage: "Could not verify GitLab. Check host and token.",
+          details: `${e}`,
+        });
+      } finally {
+        setGitLabVerifying(false);
+      }
+    },
+    [],
+  );
+
   const verifyGitHub = useCallback(async (token: string) => {
     setGitHubVerifying(true);
     setSetupShowDetails(false);
@@ -773,8 +848,8 @@ function App() {
     }
   }, []);
 
-  const skipGitHub = useCallback(async () => {
-    const status = (await SkipGitHubForNow()) as SetupStatus;
+  const skipSource = useCallback(async () => {
+    const status = (await SkipSourceForNow()) as SetupStatus;
     setSetupStatus(status);
     setShowSetupScreen(status.needsOnboarding);
   }, []);
@@ -782,6 +857,14 @@ function App() {
   const removeGitHubToken = useCallback(async () => {
     await RemoveGitHubToken();
     setGitHubVerification(null);
+    const status = (await GetSetupStatus()) as SetupStatus;
+    setSetupStatus(status);
+    setShowSetupScreen(true);
+  }, []);
+
+  const removeGitLabToken = useCallback(async () => {
+    await RemoveGitLabToken();
+    setGitLabVerification(null);
     const status = (await GetSetupStatus()) as SetupStatus;
     setSetupStatus(status);
     setShowSetupScreen(true);
@@ -1048,11 +1131,16 @@ function App() {
                 testingModel={setupModelTesting}
                 onDismissSetup={dismissSetup}
                 onVerifyGitHub={(token) => void verifyGitHub(token)}
-                onSkipGitHub={() => void skipGitHub()}
+                onSkipSource={() => void skipSource()}
                 onOpenGitHubTokenSettings={() => void OpenGitHubTokenSettings()}
                 onRemoveGitHubToken={() => void removeGitHubToken()}
+                onVerifyGitLab={(args) => void verifyGitLab(args)}
+                onOpenGitLabTokenSettings={(host) => void OpenGitLabTokenSettings(host)}
+                onRemoveGitLabToken={() => void removeGitLabToken()}
                 githubVerification={githubVerification}
                 githubVerifying={githubVerifying}
+                gitlabVerification={gitlabVerification}
+                gitlabVerifying={gitlabVerifying}
                 showDetails={setupShowDetails}
                 onToggleDetails={() => setSetupShowDetails((prev) => !prev)}
               />

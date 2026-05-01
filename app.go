@@ -18,6 +18,9 @@ import (
 	"Katha/internal/domain"
 	intgithub "Katha/internal/integration/github"
 	"Katha/internal/pipeline"
+	"Katha/internal/source"
+	srcgithub "Katha/internal/source/github"
+	srcgitlab "Katha/internal/source/gitlab"
 	"Katha/internal/storage/appdata"
 	storagesqlite "Katha/internal/storage/sqlite"
 	"Katha/internal/store"
@@ -46,6 +49,8 @@ type App struct {
 	settingsStore    store.SettingsStore
 	credentialStore  credentials.Store
 	githubClient     intgithub.Client
+	sourceGitHub     *srcgithub.Provider
+	sourceGitLab     *srcgitlab.Provider
 	settings         store.AppSettings
 	setupCompleted   bool
 	defaultModelName string
@@ -210,6 +215,14 @@ type KathaDTO struct {
 	Timeline               []TimelineDTO      `json:"timeline"`
 	Generation             GenerationDTO      `json:"generation"`
 	ActivitySummary        ActivitySummaryDTO `json:"activitySummary"`
+	SourceMetadata         SourceMetadataDTO  `json:"sourceMetadata,omitempty"`
+}
+
+// SourceMetadataDTO is persisted chapter provenance (non-secret).
+type SourceMetadataDTO struct {
+	Provider string `json:"provider"`
+	Host     string `json:"host"`
+	Scope    string `json:"scope,omitempty"`
 }
 
 type ActivitySummaryDTO struct {
@@ -244,9 +257,12 @@ type SetupStatusDTO struct {
 	IsAutoStart          bool     `json:"isAutoStart"`
 	LocalAIReady         bool     `json:"localAIReady"`
 	GitHubConnected      bool     `json:"githubConnected"`
+	GitLabConnected      bool     `json:"gitlabConnected"`
 	SelectedDefaultRange string   `json:"selectedDefaultRange"`
 	GitHubUsername       string   `json:"githubUsername"`
 	GitHubAvatarURL      string   `json:"githubAvatarUrl"`
+	GitLabUsername       string   `json:"gitlabUsername,omitempty"`
+	GitLabAvatarURL      string   `json:"gitlabAvatarUrl,omitempty"`
 	SampleActivityCount  int      `json:"sampleActivityCount"`
 	AccessibleReposCount int      `json:"accessibleReposCount"`
 	DownloadCompleted    int64    `json:"downloadCompleted"`
@@ -264,11 +280,43 @@ type GitHubVerificationDTO struct {
 	Details              string `json:"details"`
 }
 
+// GitLabVerificationDTO is returned after verifying a GitLab PAT (setup).
+type GitLabVerificationDTO struct {
+	Connected               bool   `json:"connected"`
+	Host                    string `json:"host"`
+	Username                string `json:"username"`
+	AvatarURL               string `json:"avatarUrl"`
+	SampleActivityCount     int    `json:"sampleActivityCount"`
+	AccessibleProjectsCount int    `json:"accessibleProjectsCount"`
+	ErrorMessage            string `json:"errorMessage"`
+	Details                 string `json:"details"`
+}
+
+// SourceProviderStateDTO exposes configured sources and the active provider for the UI.
+type SourceProviderStateDTO struct {
+	Active                string   `json:"active"`
+	Configured            []string `json:"configured"`
+	GitHubConnected       bool     `json:"githubConnected"`
+	GitLabConnected       bool     `json:"gitlabConnected"`
+	GitLabHost            string   `json:"gitlabHost,omitempty"`
+	GitLabScope           string   `json:"gitlabScope,omitempty"`
+	GitLabGroupPath       string   `json:"gitlabGroupPath,omitempty"`
+	GitLabProjectPaths    []string `json:"gitlabProjectPaths,omitempty"`
+	GitLabSkipMRs         bool     `json:"gitlabSkipMergeRequests"`
+	GitLabSkipIssues      bool     `json:"gitlabSkipIssues"`
+	GitLabIncludeArchived bool     `json:"gitlabIncludeArchived"`
+}
+
 type StartupContextDTO struct {
 	SetupCompleted        bool   `json:"setupCompleted"`
 	GitHubConnected       bool   `json:"githubConnected"`
+	GitLabConnected       bool   `json:"gitlabConnected"`
+	ActiveSourceProvider  string `json:"activeSourceProvider,omitempty"`
 	GitHubUsername        string `json:"githubUsername"`
 	GitHubAvatarURL       string `json:"githubAvatarUrl"`
+	GitLabUsername        string `json:"gitlabUsername,omitempty"`
+	GitLabAvatarURL       string `json:"gitlabAvatarUrl,omitempty"`
+	GitLabHost            string `json:"gitlabHost,omitempty"`
 	SelectedDefaultRange  string `json:"selectedDefaultRange"`
 	ModelName             string `json:"modelName"`
 	OllamaEndpoint        string `json:"ollamaEndpoint"`
@@ -305,10 +353,14 @@ func NewApp() *App {
 	githubClient := intgithub.NewClient()
 	mockProvider := pipeline.MockActivityProvider{}
 	githubProvider := activitygithub.NewProvider(githubClient, credentialStore)
+	srcGH := srcgithub.NewProvider(githubClient)
+	srcGL := srcgitlab.NewProvider(nil)
 	return &App{
 		provider:         mockProvider,
 		mockProvider:     mockProvider,
 		githubProvider:   githubProvider,
+		sourceGitHub:     srcGH,
+		sourceGitLab:     srcGL,
 		normalizer:       pipeline.SimpleNormalizer{},
 		aggregator:       pipeline.SimpleAggregator{},
 		generator:        pipeline.NewOllamaJournalGenerator(),
@@ -374,12 +426,30 @@ func (a *App) startup(ctx context.Context) {
 		if settings.SelectedDefaultRange == "" {
 			a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
 		}
-		if settings.GitHubConnected {
+		activeBefore := strings.TrimSpace(settings.ActiveSourceProvider)
+		a.ensureActiveProviderDefaults()
+		needsActivePersist := activeBefore == "" && strings.TrimSpace(a.settings.ActiveSourceProvider) != ""
+		if a.settings.GitHubConnected {
 			a.provider = a.githubProvider
+		} else {
+			a.provider = a.mockProvider
 		}
-		if needsModelPersist {
+		if needsModelPersist || needsActivePersist {
 			_ = a.settingsStore.Save(ctx, a.settings)
 		}
+	}
+}
+
+func (a *App) ensureActiveProviderDefaults() {
+	if strings.TrimSpace(a.settings.ActiveSourceProvider) != "" {
+		return
+	}
+	if a.settings.GitLabConnected {
+		a.settings.ActiveSourceProvider = source.IDGitLab
+		return
+	}
+	if a.settings.GitHubConnected {
+		a.settings.ActiveSourceProvider = source.IDGitHub
 	}
 }
 
@@ -418,13 +488,13 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 	if err != nil {
 		return KathaDTO{}, err
 	}
-	if !a.settings.GitHubConnected {
+	if !a.anySourceConnected() {
 		if !devMocksEnabled() {
-			return KathaDTO{}, errors.New("GITHUB_ONBOARDING_REQUIRED: Connect GitHub to generate your Katha.")
+			return KathaDTO{}, errors.New("SOURCE_ONBOARDING_REQUIRED: Connect a source (GitHub or GitLab) to generate your Katha.")
 		}
 		a.emitGenerationProgress(domain.GenerationProgress{
-			Stage:    "fetching_github",
-			Label:    generationProgressLabel("fetching_github"),
+			Stage:    "fetching_source",
+			Label:    generationProgressLabel("fetching_source"),
 			Progress: 6,
 			Detail:   "Loading mock activity",
 		})
@@ -434,59 +504,76 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			return KathaDTO{}, fetchErr
 		}
 		a.emitGenerationProgress(domain.GenerationProgress{
-			Stage:    "fetching_github",
-			Label:    generationProgressLabel("fetching_github"),
+			Stage:    "fetching_source",
+			Label:    generationProgressLabel("fetching_source"),
 			Progress: 15,
 			Detail:   fmt.Sprintf("Loaded %d activities (dev mock)", len(raw)),
 		})
-		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."})
+		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."}, nil, domain.SourceMetadata{})
 	}
 
-	a.emitGenerationProgress(domain.GenerationProgress{
-		Stage:    "fetching_github",
-		Label:    generationProgressLabel("fetching_github"),
-		Progress: 4,
-		Detail:   "Connecting to GitHub for this date range",
-	})
-	provider := a.activeProvider()
-	raw, err := provider.Fetch(a.ctx, tr, domain.FetchOptions{})
-	if err != nil {
-		a.emitGenerationFailed(8, err.Error())
-		var ghErr *intgithub.Error
-		if errors.As(err, &ghErr) {
-			switch ghErr.Code {
-			case intgithub.ErrNoActivity:
-				return KathaDTO{}, errors.New("NO_GITHUB_ACTIVITY: GitHub is connected, but I couldn't find activity for this range.")
-			case intgithub.ErrRateLimited:
-				return KathaDTO{}, errors.New("GITHUB_RATE_LIMIT: GitHub asked us to slow down. Try again later.")
-			case intgithub.ErrBadCredentials:
-				return KathaDTO{}, errors.New("GITHUB_AUTH_FAILED: Your GitHub token is no longer valid. Reconnect GitHub to continue.")
-			}
-		}
-		return KathaDTO{}, err
+	providerID := a.resolveActiveSourceProvider()
+	if providerID == source.IDGitHub && !a.settings.GitHubConnected {
+		return KathaDTO{}, errors.New("SOURCE_ONBOARDING_REQUIRED: Connect a source (GitHub or GitLab) to generate your Katha.")
+	}
+	if providerID == source.IDGitLab && !a.settings.GitLabConnected {
+		return KathaDTO{}, errors.New("SOURCE_ONBOARDING_REQUIRED: Connect a source (GitHub or GitLab) to generate your Katha.")
+	}
+	if providerID == "" {
+		return KathaDTO{}, errors.New("SOURCE_ONBOARDING_REQUIRED: Connect a source (GitHub or GitLab) to generate your Katha.")
+	}
+
+	cfg, cfgErr := a.buildSourceConfig(providerID)
+	if cfgErr != nil {
+		return KathaDTO{}, cfgErr
+	}
+
+	srcLabel := "GitHub"
+	if providerID == source.IDGitLab {
+		srcLabel = "GitLab"
 	}
 	a.emitGenerationProgress(domain.GenerationProgress{
-		Stage:    "fetching_github",
-		Label:    generationProgressLabel("fetching_github"),
+		Stage:    "fetching_source",
+		Label:    generationProgressLabel("fetching_source"),
+		Progress: 4,
+		Detail:   fmt.Sprintf("Connecting to %s for this date range", srcLabel),
+	})
+
+	q := source.ActivityQuery{RangeStart: tr.From, RangeEnd: tr.To}
+	var norm *source.NormalizedActivityResult
+	var fetchErr error
+	switch providerID {
+	case source.IDGitHub:
+		norm, fetchErr = a.sourceGitHub.FetchActivity(a.ctx, cfg, q)
+	case source.IDGitLab:
+		norm, fetchErr = a.sourceGitLab.FetchActivity(a.ctx, cfg, q)
+	default:
+		return KathaDTO{}, fmt.Errorf("unsupported active source provider %q", providerID)
+	}
+	if fetchErr != nil {
+		a.emitGenerationFailed(8, fetchErr.Error())
+		if mapped := a.mapFetchActivityError(providerID, fetchErr); mapped != nil {
+			return KathaDTO{}, mapped
+		}
+		return KathaDTO{}, fetchErr
+	}
+
+	raw := norm.ToRawActivities()
+	summary := activitySummaryFromNormalized(norm)
+	hints := hintsFromNormalized(norm)
+	meta := a.chapterSourceMetadata(providerID, norm)
+
+	a.emitGenerationProgress(domain.GenerationProgress{
+		Stage:    "fetching_source",
+		Label:    generationProgressLabel("fetching_source"),
 		Progress: 15,
 		Detail:   fmt.Sprintf("Loaded %d activities", len(raw)),
 	})
 
-	summary := ActivitySummaryDTO{}
-	if summaryProvider, ok := provider.(interface {
-		LastSummary() intgithub.ActivitySummary
-	}); ok {
-		fetchSummary := summaryProvider.LastSummary()
-		summary = mapActivitySummary(fetchSummary)
-		if summary.HasPartialFailures {
-			summary.UserMessage = fmt.Sprintf("I couldn't read %d repositories. The rest were processed.", summary.SkippedRepoCount)
-			summary.Details = strings.Join(summary.SkippedRepoDetails, "\n")
-		}
-	}
-	return a.generateFromRaw(tr, raw, summary)
+	return a.generateFromRaw(tr, raw, summary, hints, meta)
 }
 
-func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO) (KathaDTO, error) {
+func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO, repoHints []domain.RepoInventoryHint, sourceMeta domain.SourceMetadata) (KathaDTO, error) {
 	modelName := resolveModelName("", a.defaultModelName)
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -520,10 +607,11 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 
 	recentTitles, _ := a.chapterRepo.RecentChapterTitles(a.ctx, 5)
 	req := domain.GenerationRequest{
-		PreferOllama: true,
-		ModelName:    modelName,
-		Debug:        generationDebugEnabled(),
-		RecentTitles: recentTitles,
+		PreferOllama:       true,
+		ModelName:          modelName,
+		Debug:              generationDebugEnabled(),
+		RecentTitles:       recentTitles,
+		RepoInventoryHints: repoHints,
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
 		},
@@ -549,9 +637,10 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 			d.UnloadResult = res
 			d.UnloadError = ues
 			a.emitGenerationFailed(lastProgress, detail)
+			srcName := a.generationSourceDisplayName()
 			detailsPayload := map[string]any{
 				"title":   "Local AI could not finish this Katha.",
-				"message": "Katha found your GitHub activity, but the local model could not produce a valid journal entry.",
+				"message": fmt.Sprintf("Katha found your %s activity, but the local model could not produce a valid journal entry.", strings.ToLower(srcName)),
 				"reason":  genErr.FriendlyMessage(),
 				"code":    genErr.Code,
 				"details": toGenerationDiagnosticsDTO(d),
@@ -570,6 +659,10 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		return KathaDTO{}, err
 	}
 	a.logGeneration(katha, tr, len(raw))
+
+	if strings.TrimSpace(sourceMeta.Provider) != "" || strings.TrimSpace(sourceMeta.Host) != "" {
+		katha.SourceMetadata = sourceMeta
+	}
 
 	a.emitGenerationProgress(domain.GenerationProgress{
 		Stage:    "saving",
@@ -679,7 +772,10 @@ func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
+	dto.GitLabConnected = a.settings.GitLabConnected
+	dto.GitLabUsername = a.settings.GitLabUsername
+	dto.GitLabAvatarURL = a.settings.GitLabAvatarURL
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady)
 	return dto, nil
 }
 
@@ -696,8 +792,13 @@ func (a *App) GetStartupContext() (StartupContextDTO, error) {
 	return StartupContextDTO{
 		SetupCompleted:        a.setupCompleted,
 		GitHubConnected:       a.settings.GitHubConnected,
+		GitLabConnected:       a.settings.GitLabConnected,
+		ActiveSourceProvider:  strings.TrimSpace(a.settings.ActiveSourceProvider),
 		GitHubUsername:        a.settings.GitHubUsername,
 		GitHubAvatarURL:       a.settings.GitHubAvatarURL,
+		GitLabUsername:        a.settings.GitLabUsername,
+		GitLabAvatarURL:       a.settings.GitLabAvatarURL,
+		GitLabHost:            a.settings.GitLabHost,
 		SelectedDefaultRange:  a.selectedRange(),
 		ModelName:             a.defaultModelName,
 		OllamaEndpoint:        bootstrap.DefaultEndpoint,
@@ -734,11 +835,11 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 // computeNeedsOnboarding decides whether the legacy SetupStatusDTO should
 // flag onboarding. We only treat true first-time users as needing onboarding;
 // returning users whose Ollama happens to be off should reach the main UI.
-func (a *App) computeNeedsOnboarding(localAIReady, githubConnected bool) bool {
+func (a *App) computeNeedsOnboarding(localAIReady bool) bool {
 	if a.setupCompleted {
 		return false
 	}
-	return !localAIReady || !githubConnected
+	return !localAIReady || !a.anySourceConnected()
 }
 
 func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
@@ -752,7 +853,10 @@ func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
+	dto.GitLabConnected = a.settings.GitLabConnected
+	dto.GitLabUsername = a.settings.GitLabUsername
+	dto.GitLabAvatarURL = a.settings.GitLabAvatarURL
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady)
 	if status.TestPassed {
 		a.setupCompleted = true
 		a.defaultModelName = resolvedModel
@@ -779,7 +883,10 @@ func (a *App) RunModelTest() (SetupStatusDTO, error) {
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
+	dto.GitLabConnected = a.settings.GitLabConnected
+	dto.GitLabUsername = a.settings.GitLabUsername
+	dto.GitLabAvatarURL = a.settings.GitLabAvatarURL
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady)
 	if status.TestPassed {
 		a.settings.LastLocalAIReadyAt = time.Now().UTC().Format(time.RFC3339)
 		a.settings.LastLocalAIReadyModel = modelName
@@ -804,6 +911,7 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 			a.settings.GitHubConnected = true
 			a.settings.GitHubUsername = profile.Username
 			a.settings.GitHubAvatarURL = profile.AvatarURL
+			a.settings.ActiveSourceProvider = source.IDGitHub
 			a.provider = a.githubProvider
 			_ = a.settingsStore.Save(a.ctx, a.settings)
 			return GitHubVerificationDTO{
@@ -823,6 +931,7 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 	a.settings.GitHubConnected = true
 	a.settings.GitHubUsername = profile.Username
 	a.settings.GitHubAvatarURL = profile.AvatarURL
+	a.settings.ActiveSourceProvider = source.IDGitHub
 	a.provider = a.githubProvider
 	if err := a.settingsStore.Save(a.ctx, a.settings); err != nil {
 		return GitHubVerificationDTO{}, err
@@ -836,7 +945,7 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 	}, nil
 }
 
-func (a *App) SkipGitHubForNow() (SetupStatusDTO, error) {
+func (a *App) SkipSourceForNow() (SetupStatusDTO, error) {
 	a.settings.GitHubConnected = false
 	a.provider = a.mockProvider
 	if a.settings.SelectedDefaultRange == "" {
@@ -848,12 +957,18 @@ func (a *App) SkipGitHubForNow() (SetupStatusDTO, error) {
 	return a.GetSetupStatus()
 }
 
+// SkipGitHubForNow is a legacy alias for SkipSourceForNow.
+func (a *App) SkipGitHubForNow() (SetupStatusDTO, error) {
+	return a.SkipSourceForNow()
+}
+
 func (a *App) RemoveGitHubToken() error {
 	_ = a.credentialStore.DeleteGitHubToken(a.ctx)
 	a.settings.GitHubConnected = false
 	a.settings.GitHubUsername = ""
 	a.settings.GitHubAvatarURL = ""
 	a.provider = a.mockProvider
+	a.reconcileActiveProviderAfterDisconnect(source.IDGitHub)
 	return a.settingsStore.Save(a.ctx, a.settings)
 }
 
@@ -939,7 +1054,7 @@ const generationProgressEvent = "katha:generation-progress"
 
 func generationProgressLabel(stage string) string {
 	switch stage {
-	case "fetching_github":
+	case "fetching_github", "fetching_source":
 		return "Gathering your recent work..."
 	case "curating_evidence":
 		return "Choosing what belongs in the story..."
@@ -996,21 +1111,14 @@ func (a *App) emitSetupProgress(status bootstrap.SetupStatus, modelName string) 
 	dto := toSetupDTO(status, modelName, a.setupCompleted, false)
 	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
 	dto.GitHubConnected = a.settings.GitHubConnected
+	dto.GitLabConnected = a.settings.GitLabConnected
+	dto.GitLabUsername = a.settings.GitLabUsername
+	dto.GitLabAvatarURL = a.settings.GitLabAvatarURL
 	dto.SelectedDefaultRange = a.selectedRange()
 	dto.GitHubUsername = a.settings.GitHubUsername
 	dto.GitHubAvatarURL = a.settings.GitHubAvatarURL
-	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady, dto.GitHubConnected)
+	dto.NeedsOnboarding = a.computeNeedsOnboarding(dto.LocalAIReady)
 	wailsruntime.EventsEmit(a.ctx, "katha:setup-progress", dto)
-}
-
-func (a *App) activeProvider() domain.ActivityProvider {
-	if a.settings.GitHubConnected {
-		return a.githubProvider
-	}
-	if devMocksEnabled() {
-		return a.mockProvider
-	}
-	return a.mockProvider
 }
 
 func (a *App) selectedRange() string {
@@ -1179,6 +1287,11 @@ func toDTO(story domain.Katha) KathaDTO {
 			ModelName:   story.Generation.ModelName,
 			Tone:        story.Generation.Tone,
 			Diagnostics: toGenerationDiagnosticsDTO(story.Generation.Diagnostics),
+		},
+		SourceMetadata: SourceMetadataDTO{
+			Provider: story.SourceMetadata.Provider,
+			Host:     story.SourceMetadata.Host,
+			Scope:    story.SourceMetadata.Scope,
 		},
 	}
 }

@@ -3,7 +3,7 @@ import type { SetupStatus } from "../../types";
 export const journeyStages = [
   "welcome",
   "local-ai",
-  "connect-github",
+  "connect-source",
   "ready",
 ] as const;
 
@@ -12,11 +12,16 @@ export type JourneyStage = (typeof journeyStages)[number];
 export const journeyStageLabels: Record<JourneyStage, string> = {
   welcome: "Welcome",
   "local-ai": "Local AI",
-  "connect-github": "Connect GitHub",
+  "connect-source": "Connect source",
   ready: "Ready",
 };
 
 export type JourneyStepState = "pending" | "active" | "complete" | "failed";
+
+function sourceConnected(status: SetupStatus | null): boolean {
+  if (!status) return false;
+  return Boolean(status.githubConnected || status.gitlabConnected);
+}
 
 export function deriveJourneyStage(
   status: SetupStatus | null,
@@ -35,8 +40,8 @@ export function deriveJourneyStage(
   if (!status.localAIReady) {
     return "local-ai";
   }
-  if (!status.githubConnected) {
-    return "connect-github";
+  if (!sourceConnected(status)) {
+    return "connect-source";
   }
   return "ready";
 }
@@ -61,9 +66,11 @@ export function stageFromBackendStep(step: string): JourneyStage {
     case "Completed":
       return "local-ai";
     case "Connect GitHub":
-      return "connect-github";
+    case "Connect source":
+      return "connect-source";
     case "Verify GitHub access":
-      return "connect-github";
+    case "Verify GitLab access":
+      return "connect-source";
     case "Choose activity range":
       return "ready";
     case "Ready to write your Katha":

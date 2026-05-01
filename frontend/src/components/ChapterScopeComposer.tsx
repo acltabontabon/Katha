@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useSourceProvider } from "../hooks/useSourceProvider";
 import { formatNarrativeCustomPill, rangePhraseForCta } from "../lib/rangeCtaLabel";
 import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
@@ -61,6 +62,7 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
     ref,
   ) {
     const compact = mode === "continuation";
+    const { activityLabel } = useSourceProvider();
     const [calendarOpen, setCalendarOpen] = useState(false);
     const pillRef = useRef<HTMLButtonElement>(null);
 
@@ -261,10 +263,10 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
             <>
               <p className={helperClass}>
                 {compact
-                  ? "Uses your GitHub activity for the period you choose."
+                  ? `Uses your ${activityLabel} activity for the period you choose.`
                   : (
                     <>
-                      Uses your GitHub activity for the period you choose
+                      Uses your {activityLabel} activity for the period you choose
                       {showPastChaptersLink && onOpenPastChapters ? (
                         <>
                           {" "}

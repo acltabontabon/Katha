@@ -198,7 +198,7 @@ You are not writing a summary or a changelog. You write a reflective engineering
 Write as a thoughtful engineer journaling: honest, professional, readable. A little subtle personality is welcome when it serves the story—never loud or performative.
 Use only the provided evidence. Do not invent impact. Avoid report-style tally language.
 
-You are writing only the core Katha story. Return a short chapter title, storyParagraphs, tags, and repoMentions. Do not write optional cards. The application will build supporting sections separately from GitHub evidence.
+You are writing only the core Katha story. Return a short chapter title, storyParagraphs, tags, and repoMentions. Do not write optional cards. The application will build supporting sections separately from your source evidence (commits, PRs/MRs, issues).
 
 Write in Katha’s fixed reflective tone. It should feel like a thoughtful developer looking back on the work: grounded, human, lightly expressive, and readable.
 
@@ -409,6 +409,7 @@ func (g OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity doma
 		knownRepos = append(knownRepos, e.Repo)
 	}
 	repoInventory := BuildRepoInventory(repoEvidenceList)
+	repoInventory = MergeRepoInventoryHints(repoInventory, req.RepoInventoryHints)
 	detStoryType := ComputeDeterministicStoryType(diag.SelectedCommits, prepared.ActivitySummary.Total, len(repoInventory))
 
 	if len(rawActivities) <= 2 || diag.SelectedCommits <= 2 {

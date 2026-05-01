@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { GitHubVerificationResult, SetupStatus } from "../../types";
+import type {
+  GitHubVerificationResult,
+  GitLabVerificationResult,
+  SetupStatus,
+} from "../../types";
 import { SetupWizard } from "./SetupWizard";
 
 type Props = {
@@ -13,11 +17,25 @@ type Props = {
   testingModel: boolean;
   onDismissSetup: () => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipGitHub: () => void;
+  onSkipSource: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
+  onVerifyGitLab: (args: {
+    host: string;
+    token: string;
+    scope: string;
+    groupPath: string;
+    projectPaths: string;
+    includeArchived: boolean;
+    includeMergeRequests: boolean;
+    includeIssues: boolean;
+  }) => void;
+  onOpenGitLabTokenSettings: (host: string) => void;
+  onRemoveGitLabToken: () => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
+  gitlabVerification: GitLabVerificationResult | null;
+  gitlabVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
 };
@@ -33,11 +51,16 @@ export function SetupScreen({
   testingModel,
   onDismissSetup,
   onVerifyGitHub,
-  onSkipGitHub,
+  onSkipSource,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
+  onVerifyGitLab,
+  onOpenGitLabTokenSettings,
+  onRemoveGitLabToken,
   githubVerification,
   githubVerifying,
+  gitlabVerification,
+  gitlabVerifying,
   showDetails,
   onToggleDetails,
 }: Props) {
@@ -54,11 +77,16 @@ export function SetupScreen({
       testingModel={testingModel}
       onDismissSetup={onDismissSetup}
       onVerifyGitHub={onVerifyGitHub}
-      onSkipGitHub={onSkipGitHub}
+      onSkipSource={onSkipSource}
       onOpenGitHubTokenSettings={onOpenGitHubTokenSettings}
       onRemoveGitHubToken={onRemoveGitHubToken}
+      onRemoveGitLabToken={onRemoveGitLabToken}
+      onVerifyGitLab={onVerifyGitLab}
+      onOpenGitLabTokenSettings={onOpenGitLabTokenSettings}
       githubVerification={githubVerification}
       githubVerifying={githubVerifying}
+      gitlabVerification={gitlabVerification}
+      gitlabVerifying={gitlabVerifying}
       showDetails={showDetails}
       onToggleDetails={onToggleDetails}
       welcomeDismissed={welcomeDismissed}

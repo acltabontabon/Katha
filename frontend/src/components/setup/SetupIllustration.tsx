@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { BookOpen, Bot, CheckCircle2, Github } from "lucide-react";
+import { BookOpen, Bot, CheckCircle2, GitBranch } from "lucide-react";
 import type { JourneyStage } from "./setupJourney";
 
 type Props = {
@@ -30,8 +30,8 @@ function iconForStage(stage: JourneyStage) {
       return BookOpen;
     case "local-ai":
       return Bot;
-    case "connect-github":
-      return Github;
+    case "connect-source":
+      return GitBranch;
     case "ready":
       return CheckCircle2;
     default:

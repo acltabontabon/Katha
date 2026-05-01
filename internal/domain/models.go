@@ -143,6 +143,7 @@ type Katha struct {
 	Raw                    []string       `json:"raw"`
 	Timeline               []Timeline     `json:"timeline"`
 	Generation             GenerationInfo `json:"generation"`
+	SourceMetadata         SourceMetadata `json:"sourceMetadata,omitempty"`
 }
 
 type RepoMention struct {
@@ -214,6 +215,8 @@ type GenerationRequest struct {
 	OnGenerationProgress func(GenerationProgress)
 	// RecentTitles is up to 5 prior chapter titles (newest last) to discourage repetition.
 	RecentTitles []string
+	// RepoInventoryHints optionally overrides themes/scores per repo (GitLab/GitHub normalized repos).
+	RepoInventoryHints []RepoInventoryHint
 }
 
 type GenerationDiagnostics struct {

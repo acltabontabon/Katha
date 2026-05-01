@@ -29,6 +29,12 @@ function formatRange(fromIso: string, toIso: string): string {
 }
 
 export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props) {
+  const snapshotSource =
+    entry.sourceMetadata?.provider === "gitlab"
+      ? "GitLab"
+      : entry.sourceMetadata?.provider === "github"
+        ? "GitHub"
+        : "GitHub";
   const workstreams = Array.isArray(entry.workstreams) ? entry.workstreams : [];
   const rangeLabel = formatRange(entry.range.from, entry.range.to);
   const eyebrow = presetEyebrow(entry.range.preset);
@@ -122,7 +128,7 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         >
           <details className="group">
           <summary className="cursor-pointer text-xs font-medium text-ink-400 hover:text-ink-500">
-            Snapshot from GitHub
+            Snapshot from {snapshotSource}
           </summary>
           <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-500">
             <p>

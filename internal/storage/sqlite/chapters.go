@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"Katha/internal/domain"
@@ -69,8 +70,9 @@ func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts do
  story_json, tags_json, repo_mentions_json, supporting_sections_json, evidence_snapshot_json,
  model_provider, model_name, model_endpoint, generation_duration_ms,
  source_activity_count, source_commit_count, source_pr_count, source_issue_count, source_repo_count,
+ source_provider, source_host, source_scope,
  created_at, updated_at
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 
 	db := r.Conn()
 	_, execErr := db.ExecContext(ctx, q,
@@ -94,6 +96,9 @@ func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts do
 		counts.PRs,
 		counts.Issues,
 		counts.Repos,
+		nullOrStr(k.SourceMetadata.Provider),
+		nullOrStr(k.SourceMetadata.Host),
+		nullOrStr(k.SourceMetadata.Scope),
 		created,
 		now,
 	)
@@ -105,6 +110,13 @@ func nullOrString(b []byte) interface{} {
 		return nil
 	}
 	return string(b)
+}
+
+func nullOrStr(s string) interface{} {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	return strings.TrimSpace(s)
 }
 
 // ListRecentChapters returns recent chapter summary rows (newest first).
@@ -156,6 +168,7 @@ func (r *Repository) GetChapter(ctx context.Context, id string) (domain.Katha, e
 	row := db.QueryRowContext(ctx,
 		`SELECT id, range_type, range_start, range_end, title, story_type,
  story_json, tags_json, repo_mentions_json, supporting_sections_json,
+ source_provider, source_host, source_scope,
  created_at, updated_at
  FROM chapters WHERE id = ?`, id)
 
@@ -163,11 +176,13 @@ func (r *Repository) GetChapter(ctx context.Context, id string) (domain.Katha, e
 		rid, rangeType, rangeStart, rangeEnd, title, storyType string
 		storyJSON, supportingJSON                              string
 		tagsJSON, repoMentionsJSON                             sql.NullString
+		srcProv, srcHost, srcScope                             sql.NullString
 		createdAt, updatedAt                                   string
 	)
 	err := row.Scan(
 		&rid, &rangeType, &rangeStart, &rangeEnd, &title, &storyType,
 		&storyJSON, &tagsJSON, &repoMentionsJSON, &supportingJSON,
+		&srcProv, &srcHost, &srcScope,
 		&createdAt, &updatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -184,6 +199,9 @@ func (r *Repository) GetChapter(ctx context.Context, id string) (domain.Katha, e
 		rangeType, rangeStart, rangeEnd,
 		rid,
 		createdAt, updatedAt,
+		nullSQLString(srcProv),
+		nullSQLString(srcHost),
+		nullSQLString(srcScope),
 	)
 }
 
@@ -220,6 +238,13 @@ func (r *Repository) RecentChapterTitles(ctx context.Context, limit int) ([]stri
 }
 
 func nullStringToEmpty(ns sql.NullString) string {
+	if !ns.Valid {
+		return ""
+	}
+	return ns.String
+}
+
+func nullSQLString(ns sql.NullString) string {
 	if !ns.Valid {
 		return ""
 	}

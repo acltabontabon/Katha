@@ -39,11 +39,20 @@ CREATE INDEX IF NOT EXISTS idx_chapters_range ON chapters(range_start, range_end
 CREATE INDEX IF NOT EXISTS idx_chapters_range_type ON chapters(range_type);
 `
 
+const migrationV2 = `
+ALTER TABLE chapters ADD COLUMN source_provider TEXT;
+ALTER TABLE chapters ADD COLUMN source_host TEXT;
+ALTER TABLE chapters ADD COLUMN source_scope TEXT;
+UPDATE chapters SET source_provider = 'github', source_host = 'github.com'
+  WHERE source_provider IS NULL;
+`
+
 var orderedMigrations = []struct {
 	version int
 	sql     string
 }{
 	{1, migrationV1},
+	{2, migrationV2},
 }
 
 // RunMigrations applies pending migrations in order.

@@ -2,7 +2,12 @@ import { motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { AnimatePresence } from "../ui/AnimatePresence";
-import type { GitHubVerificationResult, SetupStatus } from "../../types";
+import type {
+  GitHubVerificationResult,
+  GitLabVerificationResult,
+  SetupStatus,
+} from "../../types";
+import { ConnectSourcePanel } from "./ConnectSourcePanel";
 import { SetupActionPanel } from "./SetupActionPanel";
 import { SetupErrorPanel } from "./SetupErrorPanel";
 import { LocalAiSetupPanel } from "./LocalAiSetupPanel";
@@ -26,11 +31,25 @@ type Props = {
   testingModel: boolean;
   onDismissSetup: () => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipGitHub: () => void;
+  onSkipSource: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
+  onRemoveGitLabToken: () => void;
+  onVerifyGitLab: (args: {
+    host: string;
+    token: string;
+    scope: string;
+    groupPath: string;
+    projectPaths: string;
+    includeArchived: boolean;
+    includeMergeRequests: boolean;
+    includeIssues: boolean;
+  }) => void;
+  onOpenGitLabTokenSettings: (host: string) => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
+  gitlabVerification: GitLabVerificationResult | null;
+  gitlabVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
   welcomeDismissed: boolean;
@@ -47,11 +66,16 @@ export function SetupWizard({
   testingModel,
   onDismissSetup,
   onVerifyGitHub,
-  onSkipGitHub,
+  onSkipSource,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
+  onRemoveGitLabToken,
+  onVerifyGitLab,
+  onOpenGitLabTokenSettings,
   githubVerification,
   githubVerifying,
+  gitlabVerification,
+  gitlabVerifying,
   showDetails,
   onToggleDetails,
   welcomeDismissed,
@@ -65,7 +89,7 @@ export function SetupWizard({
     if (!welcomeDismissed) return "welcome" as const;
     if (!status) return "local-ai" as const;
     if (!status.localAIReady) return "local-ai" as const;
-    if (!status.githubConnected) return "connect-github" as const;
+    if (!(status.githubConnected || status.gitlabConnected)) return "connect-source" as const;
     return "ready" as const;
   }, [status, welcomeDismissed]);
   const failedStage = status?.errorMessage
@@ -86,16 +110,19 @@ export function SetupWizard({
     tokenInput,
     onTokenInput: setTokenInput,
     onVerifyGitHub,
-    onSkipGitHub,
+    onSkipSource,
     onOpenGitHubTokenSettings,
     onRemoveGitHubToken,
-    showHelpModal,
+    onRemoveGitLabToken,
+    onVerifyGitLab,
+    onOpenGitLabTokenSettings,
     onOpenHelpModal: () => setShowHelpModal(true),
-    onCloseHelpModal: () => setShowHelpModal(false),
     showTokenHint,
     onShowTokenHint: () => setShowTokenHint(true),
     githubVerification,
     githubVerifying,
+    gitlabVerification,
+    gitlabVerifying,
     showDetails,
     onToggleDetails,
     onDismissWelcome,
@@ -143,11 +170,13 @@ export function SetupWizard({
             >
               <div className="border-b border-parchment-200/80 px-5 py-4">
                 <h3 className="font-serif text-2xl font-semibold text-ink-900">
-                  How to create a GitHub token
+                  Access tokens (read-only)
                 </h3>
               </div>
-              <div className="max-h-[60vh] space-y-3 overflow-y-auto px-5 py-4 text-sm leading-6 text-ink-700">
-                <ol className="list-inside list-decimal space-y-1">
+              <div className="max-h-[60vh] space-y-6 overflow-y-auto px-5 py-4 text-sm leading-6 text-ink-700">
+                <section>
+                  <p className="mb-2 font-semibold text-ink-900">GitHub</p>
+                  <ol className="list-inside list-decimal space-y-1">
                   <li>Go to GitHub Settings → Developer settings.</li>
                   <li>Open Personal access tokens → Fine-grained tokens.</li>
                   <li>Click "Generate new token".</li>
@@ -169,6 +198,20 @@ export function SetupWizard({
                   ))}
                 </ul>
                 <p>6. Generate the token and paste it into Katha.</p>
+                </section>
+                <section>
+                  <p className="mb-2 font-semibold text-ink-900">GitLab</p>
+                  <p className="mb-2">
+                    Create a GitLab personal access token with read-only access. Suggested scopes:{" "}
+                    <code className="rounded bg-parchment-100 px-1">read_api</code>,{" "}
+                    <code className="rounded bg-parchment-100 px-1">read_repository</code>.
+                  </p>
+                  <p className="mb-2">
+                    Works with GitLab.com and self-managed GitLab. Token stays local on this device.
+                    Katha only reads activity — it does not write to GitLab.
+                  </p>
+                  <p>Use “Open token page” in setup to jump to your host&apos;s token settings.</p>
+                </section>
               </div>
               <div className="flex items-center justify-between border-t border-parchment-200/80 px-5 py-4">
                 <button
@@ -207,16 +250,19 @@ function renderStage({
   tokenInput,
   onTokenInput,
   onVerifyGitHub,
-  onSkipGitHub,
+  onSkipSource,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
-  showHelpModal: _showHelpModal,
+  onRemoveGitLabToken,
+  onVerifyGitLab,
+  onOpenGitLabTokenSettings,
   onOpenHelpModal,
-  onCloseHelpModal: _onCloseHelpModal,
   showTokenHint,
   onShowTokenHint,
   githubVerification,
   githubVerifying,
+  gitlabVerification,
+  gitlabVerifying,
   showDetails,
   onToggleDetails,
   onDismissWelcome,
@@ -233,16 +279,28 @@ function renderStage({
   tokenInput: string;
   onTokenInput: (value: string) => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipGitHub: () => void;
+  onSkipSource: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
-  showHelpModal: boolean;
+  onRemoveGitLabToken: () => void;
+  onVerifyGitLab: (args: {
+    host: string;
+    token: string;
+    scope: string;
+    groupPath: string;
+    projectPaths: string;
+    includeArchived: boolean;
+    includeMergeRequests: boolean;
+    includeIssues: boolean;
+  }) => void;
+  onOpenGitLabTokenSettings: (host: string) => void;
   onOpenHelpModal: () => void;
-  onCloseHelpModal: () => void;
   showTokenHint: boolean;
   onShowTokenHint: () => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
+  gitlabVerification: GitLabVerificationResult | null;
+  gitlabVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
   onDismissWelcome: () => void;
@@ -321,112 +379,61 @@ function renderStage({
           <LocalAiSetupPanel status={status} inProgress={inProgress} onSetup={onSetup} />
         </motion.div>
       );
-    case "connect-github":
+    case "connect-source":
       return (
         <SetupStage
-          title="Connect GitHub"
-          body="Katha needs your GitHub activity so it can turn your work into a story."
-          status="Katha uses this token only to read your GitHub activity. Your token stays on this Mac."
+          title="Connect a source"
+          body="Katha reads activity from GitHub or GitLab (including self-managed) and turns it into your chapter."
+          status="Tokens stay on this device. Katha only reads activity — it does not write to your source."
         >
-          {status?.localAIReady ? (
-            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/85 px-4 py-3 text-sm text-emerald-950">
-              <p className="font-medium">Your local writer is ready.</p>
-              <p className="mt-1 text-xs text-emerald-900/90">
-                Next, connect GitHub so Katha can read your activity. Your token stays on this Mac.
-              </p>
-            </div>
-          ) : null}
-          {githubVerification?.connected ? (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4"
-            >
-              <p className="text-sm font-semibold text-emerald-900">
-                @{githubVerification.username || status?.githubUsername || "github-user"}
-              </p>
-              <p className="mt-1 text-xs text-emerald-800">
-                Sample activity: {githubVerification.sampleActivityCount ?? status?.sampleActivityCount ?? 0}
-              </p>
-              {githubVerification.errorMessage ? (
-                <p className="mt-2 text-xs text-amber-700">{githubVerification.errorMessage}</p>
-              ) : null}
-            </motion.div>
-          ) : null}
-          <label className="block text-xs font-medium uppercase tracking-wide text-ink-500">
-            GitHub token
-            <input
-              type="password"
-              value={tokenInput}
-              onChange={(event) => onTokenInput(event.target.value)}
-              placeholder="ghp_... or github_pat_..."
-              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
-            />
-          </label>
-          <p className="mt-2 text-xs text-ink-500">
-            GitHub.com only for now. Fine-grained token with read-only repository access is recommended.
-          </p>
-          <div className="mt-5">
-            <button
-              type="button"
-              onClick={() => {
-                if (tokenInput.trim().length === 0) {
-                  onShowTokenHint();
-                  return;
-                }
-                onVerifyGitHub(tokenInput);
-              }}
-              disabled={githubVerifying}
-              className="inline-flex items-center rounded-2xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-paper disabled:opacity-60"
-            >
-              {githubVerifying ? "Reading your GitHub activity..." : "Verify GitHub"}
-            </button>
-          </div>
-          {showTokenHint && tokenInput.trim().length === 0 ? (
-            <p className="mt-2 text-xs text-amber-700">Paste your GitHub token to continue.</p>
-          ) : null}
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={onSkipGitHub}
-              disabled={githubVerifying}
-              className="text-sm font-medium text-ink-500 underline-offset-2 hover:text-ink-700 hover:underline disabled:opacity-60"
-            >
-              Skip for now
-            </button>
-          </div>
-          <div className="mt-4">
-            <p className="text-xs text-ink-500">
-              Need help creating a GitHub token?{" "}
-              <button
-                type="button"
-                onClick={onOpenHelpModal}
-                className="font-medium text-accent-700 underline-offset-2 hover:underline"
-              >
-                Show steps
-              </button>
-            </p>
-          </div>
+          <ConnectSourcePanel
+            status={status}
+            tokenInput={tokenInput}
+            onTokenInput={onTokenInput}
+            onVerifyGitHub={onVerifyGitHub}
+            onSkipSource={onSkipSource}
+            onOpenGitHubTokenSettings={onOpenGitHubTokenSettings}
+            githubVerification={githubVerification}
+            githubVerifying={githubVerifying}
+            gitlabVerification={gitlabVerification}
+            gitlabVerifying={gitlabVerifying}
+            onVerifyGitLab={onVerifyGitLab}
+            onOpenGitLabTokenSettings={onOpenGitLabTokenSettings}
+            showTokenHint={showTokenHint}
+            onShowTokenHint={onShowTokenHint}
+            onOpenHelpModal={onOpenHelpModal}
+          />
         </SetupStage>
       );
     case "ready":
       return (
         <SetupStage
           title="You're ready"
-          body="Local AI and GitHub are connected. Pick a time range in the toolbar, then generate your Katha on the main screen."
+          body="Local AI and your source are connected. Pick a time range in the toolbar, then generate your Katha on the main screen."
           status="Setup complete"
         >
           <SuccessPulse />
           <TestKathaPreview preview={status?.testPreview} />
           <SetupActionPanel primaryLabel="Back to Katha" primaryAction={onDismissSetup} />
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={onRemoveGitHubToken}
-              className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
-            >
-              Remove GitHub token
-            </button>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+            {status?.githubConnected ? (
+              <button
+                type="button"
+                onClick={onRemoveGitHubToken}
+                className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
+              >
+                Remove GitHub token
+              </button>
+            ) : null}
+            {status?.gitlabConnected ? (
+              <button
+                type="button"
+                onClick={onRemoveGitLabToken}
+                className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
+              >
+                Remove GitLab token
+              </button>
+            ) : null}
           </div>
         </SetupStage>
       );
@@ -457,7 +464,7 @@ function SuccessPulse() {
 
 function errorTitle(stage: JourneyStage): string {
   if (stage === "local-ai") return "I couldn't start your local writer yet.";
-  if (stage === "connect-github") return "I couldn't verify GitHub yet.";
+  if (stage === "connect-source") return "I couldn't verify your source yet.";
   return "I couldn't finish this setup step yet.";
 }
 
@@ -469,10 +476,10 @@ function fallbackSuggestions(stage: JourneyStage): string[] {
       "Restart Katha if needed.",
     ];
   }
-  if (stage === "connect-github") {
+  if (stage === "connect-source") {
     return [
       "Check token permissions and copy it again.",
-      "Try Verify GitHub once more.",
+      "Try verifying GitHub or GitLab once more.",
     ];
   }
   return ["Click Retry to continue setup."];

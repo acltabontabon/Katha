@@ -3,6 +3,7 @@ import { AnimatePresence } from "../ui/AnimatePresence";
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GetLocalDataPath } from "../../../wailsjs/go/main/App";
+import { useSourceProvider } from "../../hooks/useSourceProvider";
 import type { SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
 
@@ -51,6 +52,7 @@ type Props = {
 };
 
 export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
+  const { activityLabel } = useSourceProvider();
   const [elapsedMs, setElapsedMs] = useState(0);
   const [localDataPath, setLocalDataPath] = useState("");
 
@@ -199,8 +201,8 @@ export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
         ) : null}
         <p>Your chapters are stored locally on this device.</p>
         <p>
-          Katha processes your GitHub activity locally through Ollama. Your activity is not sent to external AI
-          services.
+          Katha processes your {activityLabel} activity locally through Ollama. Your activity is not sent to
+          external AI services.
         </p>
       </div>
     </div>

@@ -88,6 +88,13 @@ type EvidenceSnapshotJSON struct {
 	RepoInventory   []string         `json:"repoInventory"`
 	DateRange       snapshotRange    `json:"dateRange"`
 	SourceCounts    snapshotCounts   `json:"sourceCounts"`
+	SourceMeta      snapshotSource   `json:"sourceMeta,omitempty"`
+}
+
+type snapshotSource struct {
+	Provider string `json:"provider,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Scope    string `json:"scope,omitempty"`
 }
 
 type snapshotCommit struct {
@@ -253,6 +260,13 @@ func buildEvidenceSnapshot(k domain.Katha, counts domain.SourceActivityCounts) (
 			Repos:    counts.Repos,
 		},
 	}
+	if strings.TrimSpace(k.SourceMetadata.Provider) != "" || strings.TrimSpace(k.SourceMetadata.Host) != "" {
+		snap.SourceMeta = snapshotSource{
+			Provider: k.SourceMetadata.Provider,
+			Host:     k.SourceMetadata.Host,
+			Scope:    k.SourceMetadata.Scope,
+		}
+	}
 	return json.Marshal(snap)
 }
 
@@ -261,6 +275,7 @@ func kathaFromRow(
 	rangeType, rangeStart, rangeEnd string,
 	id string,
 	createdAt, updatedAt string,
+	sourceProvider, sourceHost, sourceScope string,
 ) (domain.Katha, error) {
 	var st StoryCanonicalJSON
 	if err := json.Unmarshal([]byte(storyJSON), &st); err != nil {
@@ -332,6 +347,12 @@ func kathaFromRow(
 	}
 	if len(k.PerformanceReviewNotes) == 0 && len(st.NotesForLater) > 0 {
 		k.PerformanceReviewNotes = append([]string(nil), st.NotesForLater...)
+	}
+
+	k.SourceMetadata = domain.SourceMetadata{
+		Provider: strings.TrimSpace(sourceProvider),
+		Host:     strings.TrimSpace(sourceHost),
+		Scope:    strings.TrimSpace(sourceScope),
 	}
 
 	k.Generation = domain.GenerationInfo{

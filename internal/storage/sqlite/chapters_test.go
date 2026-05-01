@@ -44,8 +44,8 @@ func TestRunMigrationsAppliesOnce(t *testing.T) {
 	if err := db.Conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 1 {
-		t.Fatalf("expected 1 migration, got %d", v)
+	if v != 2 {
+		t.Fatalf("expected 2 migrations, got %d", v)
 	}
 	if err := RunMigrations(ctx, db.Conn()); err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestRunMigrationsAppliesOnce(t *testing.T) {
 	if err := db.Conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 1 {
+	if v != 2 {
 		t.Fatalf("re-run should not duplicate, got %d", v)
 	}
 }
@@ -268,6 +268,43 @@ func TestEvidenceSnapshotNoSecrets(t *testing.T) {
 	for _, bad := range []string{"github_pat", "ghp_", "token", "Bearer "} {
 		if strings.Contains(strings.ToLower(s), strings.ToLower(bad)) {
 			t.Fatalf("unexpected secret marker %q in %s", bad, s)
+		}
+	}
+}
+
+func TestMigrationV2AddsSourceColumns(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "v2.db")
+	db, err := OpenKathaDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := RunMigrations(ctx, db.Conn()); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Conn().QueryContext(ctx, `PRAGMA table_info(chapters)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	want := map[string]bool{"source_provider": false, "source_host": false, "source_scope": false}
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := want[name]; ok {
+			want[name] = true
+		}
+	}
+	for k, ok := range want {
+		if !ok {
+			t.Fatalf("missing column %s", k)
 		}
 	}
 }

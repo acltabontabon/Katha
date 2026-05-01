@@ -20,6 +20,20 @@ type AppSettings struct {
 	LastLocalAIReadyAt    string `json:"lastLocalAIReadyAt"`
 	LastLocalAIReadyModel string `json:"lastLocalAIReadyModel"`
 	Window                Window `json:"window"`
+
+	// ActiveSourceProvider is "github" or "gitlab" (single active source).
+	ActiveSourceProvider string `json:"activeSourceProvider"`
+
+	GitLabConnected         bool     `json:"gitlabConnected"`
+	GitLabHost              string   `json:"gitlabHost"`
+	GitLabUsername          string   `json:"gitlabUsername"`
+	GitLabAvatarURL         string   `json:"gitlabAvatarUrl"`
+	GitLabScope             string   `json:"gitlabScope"` // user | group | projects
+	GitLabGroupPath         string   `json:"gitlabGroupPath"`
+	GitLabProjectPaths      []string `json:"gitlabProjectPaths"`
+	GitLabIncludeArchived   bool     `json:"gitlabIncludeArchived"`
+	GitLabSkipMergeRequests bool     `json:"gitlabSkipMergeRequests"` // when true, exclude MRs (default false = include)
+	GitLabSkipIssues        bool     `json:"gitlabSkipIssues"`        // when true, exclude issues
 }
 
 type Window struct {

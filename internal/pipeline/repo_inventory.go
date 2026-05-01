@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"Katha/internal/domain"
 )
 
 // Repo inventory roles (deterministic).
@@ -90,6 +92,53 @@ func BuildRepoInventory(evidence []repoEvidence) []RepoInventoryEntry {
 	if len(out) == 0 {
 		return out
 	}
+	assignRepoRoles(out)
+	return out
+}
+
+// MergeRepoInventoryHints overlays provider-normalized themes/scores when present (hybrid GitLab/GitHub).
+func MergeRepoInventoryHints(inv []RepoInventoryEntry, hints []domain.RepoInventoryHint) []RepoInventoryEntry {
+	if len(inv) == 0 || len(hints) == 0 {
+		return inv
+	}
+	by := make(map[string]domain.RepoInventoryHint, len(hints))
+	for _, h := range hints {
+		if strings.TrimSpace(h.RepoFullName) != "" {
+			by[h.RepoFullName] = h
+		}
+	}
+	for i := range inv {
+		h, ok := by[inv[i].RepoName]
+		if !ok {
+			continue
+		}
+		if len(h.DetectedThemes) > 0 {
+			inv[i].DetectedThemes = append([]string(nil), h.DetectedThemes...)
+		}
+		if len(h.StrongestSignals) > 0 {
+			inv[i].StrongestSignals = append([]string(nil), h.StrongestSignals...)
+		}
+		if h.ActivityScore > inv[i].ActivityScore {
+			inv[i].ActivityScore = h.ActivityScore
+		}
+	}
+	sort.Slice(inv, func(i, j int) bool {
+		if inv[i].ActivityScore != inv[j].ActivityScore {
+			return inv[i].ActivityScore > inv[j].ActivityScore
+		}
+		if inv[i].PullRequestCount != inv[j].PullRequestCount {
+			return inv[i].PullRequestCount > inv[j].PullRequestCount
+		}
+		return inv[i].RepoName < inv[j].RepoName
+	})
+	assignRepoRoles(inv)
+	return inv
+}
+
+func assignRepoRoles(out []RepoInventoryEntry) {
+	if len(out) == 0 {
+		return
+	}
 	primaryScore := out[0].ActivityScore
 	for i := range out {
 		switch {
@@ -101,7 +150,6 @@ func BuildRepoInventory(evidence []repoEvidence) []RepoInventoryEntry {
 			out[i].Role = RepoRoleSupporting
 		}
 	}
-	return out
 }
 
 func classifyMinor(e *RepoInventoryEntry, primaryScore int) bool {

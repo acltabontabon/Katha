@@ -175,6 +175,29 @@ export interface TimeRange {
   to: string;
 }
 
+export type SourceProviderID = "github" | "gitlab";
+
+export interface SourceMetadata {
+  provider: SourceProviderID | string;
+  host: string;
+  scope?: string;
+}
+
+/** Mirrors backend SourceProviderStateDTO / wails models. */
+export interface SourceProviderState {
+  active: string;
+  configured: string[];
+  githubConnected: boolean;
+  gitlabConnected: boolean;
+  gitlabHost?: string;
+  gitlabScope?: string;
+  gitlabGroupPath?: string;
+  gitlabProjectPaths?: string[];
+  gitlabSkipMergeRequests: boolean;
+  gitlabSkipIssues: boolean;
+  gitlabIncludeArchived: boolean;
+}
+
 export interface KathaEntry {
   id: string;
   createdAt: string;
@@ -210,6 +233,7 @@ export interface KathaEntry {
   timeline: TimelineItem[];
   generation: GenerationInfo;
   activitySummary?: ActivitySummary;
+  sourceMetadata?: SourceMetadata;
 }
 
 export interface SetupStatus {
@@ -232,9 +256,12 @@ export interface SetupStatus {
   isAutoStart: boolean;
   localAIReady: boolean;
   githubConnected: boolean;
+  gitlabConnected?: boolean;
   selectedDefaultRange: string;
   githubUsername: string;
   githubAvatarUrl: string;
+  gitlabUsername?: string;
+  gitlabAvatarUrl?: string;
   sampleActivityCount: number;
   accessibleReposCount: number;
   downloadCompleted?: number;
@@ -248,6 +275,17 @@ export interface GitHubVerificationResult {
   avatarUrl: string;
   sampleActivityCount: number;
   accessibleReposCount: number;
+  errorMessage: string;
+  details: string;
+}
+
+export interface GitLabVerificationResult {
+  connected: boolean;
+  host: string;
+  username: string;
+  avatarUrl: string;
+  sampleActivityCount: number;
+  accessibleProjectsCount: number;
   errorMessage: string;
   details: string;
 }
