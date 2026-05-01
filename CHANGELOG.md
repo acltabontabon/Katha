@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (internal)
+- **Go layout:** split large `app.go` / `generator_ollama.go` / `bootstrap/ollama.go` into smaller same-package files for readability; shared multiline parsing in `internal/source`; GitLab UI host string via `gitlab.DisplayHost`. No intentional API or behavior change. Follow-ups: further split `generator_ollama.go` (still large), address `go vet` copy-lock warnings on `OllamaJournalGenerator` receivers, optional GitHub client layering cleanup.
+- **Tests:** root `package main` tests colocated as `app_chapters_test.go` and `app_dto_map_test.go` (replacing `app_test.go` / `app_ollama_copy_test.go`); behavior unchanged.
+
 ### Fixed
 - **Setup:** failed GitHub/GitLab verify no longer closes the setup screen if onboarding was already complete.
 ### Changed

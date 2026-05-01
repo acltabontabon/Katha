@@ -37,3 +37,16 @@ func EncodeProjectPath(path string) string {
 	path = strings.Trim(path, "/")
 	return url.PathEscape(path)
 }
+
+// DisplayHost returns a host-like string for UI (for example "gitlab.com" or "gitlab.example.com")
+// without scheme or trailing slash. Empty input defaults to "gitlab.com".
+func DisplayHost(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "gitlab.com"
+	}
+	raw = strings.TrimRight(raw, "/")
+	raw = strings.TrimPrefix(raw, "https://")
+	raw = strings.TrimPrefix(raw, "http://")
+	return raw
+}

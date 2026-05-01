@@ -40,31 +40,16 @@ func mapGitLabScopeSetting(s string) source.GitLabScope {
 }
 
 func parseCommitEmailAliasesMultiline(block string) []string {
-	var out []string
-	for _, line := range strings.Split(block, "\n") {
-		e := strings.TrimSpace(strings.ToLower(line))
-		if e != "" {
-			out = append(out, e)
-		}
+	lines := source.NonEmptyLines(block)
+	out := make([]string, 0, len(lines))
+	for _, e := range lines {
+		out = append(out, strings.ToLower(e))
 	}
 	return out
 }
 
 func parseProjectPathsMultiline(block string) []string {
-	var out []string
-	for _, line := range strings.Split(block, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		for _, part := range strings.Split(line, ",") {
-			p := strings.TrimSpace(part)
-			if p != "" {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
+	return source.CommaSeparatedTokensAcrossLines(block)
 }
 
 func hintsFromNormalized(n *source.NormalizedActivityResult) []domain.RepoInventoryHint {
@@ -124,7 +109,7 @@ func (a *App) chapterSourceMetadata(providerID string, n *source.NormalizedActiv
 		if n != nil && strings.TrimSpace(n.Host) != "" {
 			meta.Host = n.Host
 		} else {
-			meta.Host = gitLabHostForDisplay(a.settings.GitLabHost)
+			meta.Host = srcgitlab.DisplayHost(a.settings.GitLabHost)
 		}
 		return meta
 	}
@@ -134,17 +119,6 @@ func (a *App) chapterSourceMetadata(providerID string, n *source.NormalizedActiv
 		meta.Host = "github.com"
 	}
 	return meta
-}
-
-func gitLabHostForDisplay(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "gitlab.com"
-	}
-	raw = strings.TrimRight(raw, "/")
-	raw = strings.TrimPrefix(raw, "https://")
-	raw = strings.TrimPrefix(raw, "http://")
-	return raw
 }
 
 func (a *App) buildSourceConfig(providerID string) (source.Config, error) {
@@ -278,7 +252,7 @@ func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV s
 	status, err := a.sourceGitLab.TestConnection(a.ctx, cfg)
 	if err != nil {
 		return GitLabVerificationDTO{
-			Host:         gitLabHostForDisplay(gl.BaseURL),
+			Host:         srcgitlab.DisplayHost(gl.BaseURL),
 			ErrorMessage: srcgitlab.FriendlyMessage(err),
 			Details:      srcgitlab.RedactToken(err.Error()),
 		}, nil
@@ -289,7 +263,7 @@ func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV s
 			em = status.Message
 		}
 		return GitLabVerificationDTO{
-			Host:         gitLabHostForDisplay(gl.BaseURL),
+			Host:         srcgitlab.DisplayHost(gl.BaseURL),
 			ErrorMessage: em,
 			Details:      status.Details,
 		}, nil
@@ -333,7 +307,7 @@ func (a *App) VerifyGitLabToken(host, token, scope, groupPath, projectPathsCSV s
 
 	return GitLabVerificationDTO{
 		Connected:               true,
-		Host:                    gitLabHostForDisplay(normalizedHost),
+		Host:                    srcgitlab.DisplayHost(normalizedHost),
 		Username:                status.Username,
 		AvatarURL:               status.AvatarURL,
 		SampleActivityCount:     sample,
