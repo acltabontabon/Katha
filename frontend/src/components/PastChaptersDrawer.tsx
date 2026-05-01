@@ -1,23 +1,23 @@
 import { motion } from "framer-motion";
 import { AnimatePresence } from "./ui/AnimatePresence";
 import { X } from "lucide-react";
-import type { KathaEntry } from "../types";
+import type { ChapterSummary, KathaEntry } from "../types";
 import { PastChapters } from "./PastChapters";
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  entries: KathaEntry[];
+  summaries: ChapterSummary[];
   active: KathaEntry | null;
-  onSelect: (entry: KathaEntry) => void;
+  onSelectChapter: (id: string) => void;
 };
 
 export function PastChaptersDrawer({
   open,
   onClose,
-  entries,
+  summaries,
   active,
-  onSelect,
+  onSelectChapter,
 }: Props) {
   return (
     <AnimatePresence>
@@ -63,10 +63,10 @@ export function PastChaptersDrawer({
             <div className="flex-1 overflow-y-auto p-4">
               <PastChapters
                 embedded
-                entries={entries}
+                summaries={summaries}
                 active={active}
-                onSelect={(e) => {
-                  onSelect(e);
+                onSelectChapter={(id) => {
+                  onSelectChapter(id);
                   onClose();
                 }}
               />

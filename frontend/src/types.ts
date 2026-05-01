@@ -1,5 +1,15 @@
 export type RangePreset = "weekly" | "monthly" | "ytd" | "custom";
 
+/** Lightweight row from SQLite for recent chapter lists */
+export interface ChapterSummary {
+  id: string;
+  title: string;
+  rangeType: string;
+  rangeStart: string;
+  rangeEnd: string;
+  createdAt: string;
+}
+
 export interface ActivitySummary {
   commitCount: number;
   pullRequestCount: number;

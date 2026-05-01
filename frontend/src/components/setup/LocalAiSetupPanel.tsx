@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { AnimatePresence } from "../ui/AnimatePresence";
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { GetLocalDataPath } from "../../../wailsjs/go/main/App";
 import type { SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
 
@@ -51,6 +52,13 @@ type Props = {
 
 export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [localDataPath, setLocalDataPath] = useState("");
+
+  useEffect(() => {
+    void GetLocalDataPath()
+      .then((p) => setLocalDataPath(typeof p === "string" ? p : ""))
+      .catch(() => setLocalDataPath(""));
+  }, []);
 
   useEffect(() => {
     if (!inProgress) {
@@ -182,10 +190,19 @@ export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
         />
       </div>
 
-      <p className="mt-auto shrink-0 pt-3 text-[11px] leading-snug text-ink-500">
-        Katha processes your GitHub activity locally through Ollama. Your activity is not sent to external AI
-        services.
-      </p>
+      <div className="mt-auto shrink-0 space-y-2 pt-3 text-[11px] leading-snug text-ink-500">
+        {localDataPath ? (
+          <p>
+            <span className="font-medium text-ink-600">Local data:</span>{" "}
+            <span className="break-all font-mono text-[10px] text-ink-600">{localDataPath}</span>
+          </p>
+        ) : null}
+        <p>Your chapters are stored locally on this device.</p>
+        <p>
+          Katha processes your GitHub activity locally through Ollama. Your activity is not sent to external AI
+          services.
+        </p>
+      </div>
     </div>
   );
 }

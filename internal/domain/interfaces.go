@@ -1,6 +1,39 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"time"
+)
+
+// SourceActivityCounts is persisted with a chapter (GitHub fetch summary, not secrets).
+type SourceActivityCounts struct {
+	Activity int
+	Commits  int
+	PRs      int
+	Issues   int
+	Repos    int
+}
+
+// ChapterSummary is a lightweight row for chapter lists (SQLite source of truth).
+type ChapterSummary struct {
+	ID         string
+	Title      string
+	RangeType  string
+	RangeStart string
+	RangeEnd   string
+	CreatedAt  time.Time
+}
+
+// ChapterRepository persists and loads canonical Katha chapters locally.
+type ChapterRepository interface {
+	Path() string
+	Close() error
+	SaveChapter(ctx context.Context, k *Katha, counts SourceActivityCounts) error
+	ListRecentChapters(ctx context.Context, limit int) ([]ChapterSummary, error)
+	GetChapter(ctx context.Context, id string) (Katha, error)
+	DeleteChapter(ctx context.Context, id string) error
+	RecentChapterTitles(ctx context.Context, limit int) ([]string, error)
+}
 
 type ActivityProvider interface {
 	Fetch(ctx context.Context, tr TimeRange, opts FetchOptions) ([]RawActivity, error)

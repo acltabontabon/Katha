@@ -18,6 +18,8 @@ import (
 	"Katha/internal/domain"
 	intgithub "Katha/internal/integration/github"
 	"Katha/internal/pipeline"
+	"Katha/internal/storage/appdata"
+	storagesqlite "Katha/internal/storage/sqlite"
 	"Katha/internal/store"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -30,14 +32,16 @@ const (
 )
 
 type App struct {
-	ctx              context.Context
-	provider         domain.ActivityProvider
-	mockProvider     domain.ActivityProvider
-	githubProvider   domain.ActivityProvider
-	normalizer       domain.ActivityNormalizer
-	aggregator       domain.ActivityAggregator
-	generator        domain.JournalGenerator
-	journalStore     domain.JournalStore
+	ctx            context.Context
+	provider       domain.ActivityProvider
+	mockProvider   domain.ActivityProvider
+	githubProvider domain.ActivityProvider
+	normalizer     domain.ActivityNormalizer
+	aggregator     domain.ActivityAggregator
+	generator      domain.JournalGenerator
+	// Single chapter store: NewApp uses an in-memory placeholder until startup replaces it
+	// with SQLite (or a fresh in-memory repo on DB failure). Nothing is merged across both.
+	chapterRepo      domain.ChapterRepository
 	bootstrapper     bootstrap.OllamaBootstrapper
 	settingsStore    store.SettingsStore
 	credentialStore  credentials.Store
@@ -284,6 +288,16 @@ type LocalWriterStatusDTO struct {
 	CheckedAt    string `json:"checkedAt"`
 }
 
+// ChapterSummaryDTO is a lightweight row for the recent-chapters list.
+type ChapterSummaryDTO struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	RangeType  string `json:"rangeType"`
+	RangeStart string `json:"rangeStart"`
+	RangeEnd   string `json:"rangeEnd"`
+	CreatedAt  string `json:"createdAt"`
+}
+
 func NewApp() *App {
 	settingsPath := defaultSettingsPath()
 	configDir, _ := os.UserConfigDir()
@@ -298,7 +312,7 @@ func NewApp() *App {
 		normalizer:       pipeline.SimpleNormalizer{},
 		aggregator:       pipeline.SimpleAggregator{},
 		generator:        pipeline.NewOllamaJournalGenerator(),
-		journalStore:     store.NewMemoryJournalStore(),
+		chapterRepo:      store.NewMemoryChapterRepository(),
 		bootstrapper:     bootstrap.NewOllamaBootstrapper(),
 		settingsStore:    store.NewFileSettingsStore(settingsPath),
 		credentialStore:  credentialStore,
@@ -307,8 +321,46 @@ func NewApp() *App {
 	}
 }
 
+func (a *App) initChapterPersistence(ctx context.Context) {
+	dbPath, err := appdata.ResolveAppDataPath("katha.db")
+	if err != nil {
+		wailsruntime.LogWarningf(ctx, "Could not resolve app data path: %v", err)
+		a.chapterRepo = store.NewMemoryChapterRepository()
+		return
+	}
+	db, err := storagesqlite.OpenKathaDB(dbPath)
+	if err != nil {
+		wailsruntime.LogWarningf(ctx, "Could not open SQLite at %s: %v", dbPath, err)
+		a.chapterRepo = store.NewMemoryChapterRepository()
+		return
+	}
+	if err := storagesqlite.RunMigrations(ctx, db.Conn()); err != nil {
+		_ = db.Close()
+		wailsruntime.LogWarningf(ctx, "SQLite migrations failed: %v", err)
+		a.chapterRepo = store.NewMemoryChapterRepository()
+		return
+	}
+	a.chapterRepo = storagesqlite.NewRepository(db)
+	wailsruntime.LogInfof(ctx, "Local chapter database: %s", dbPath)
+}
+
+func sourceCountsForPersist(k domain.Katha, s ActivitySummaryDTO) domain.SourceActivityCounts {
+	act := int(k.Generation.Diagnostics.ActivityCount)
+	if act == 0 {
+		act = s.CommitCount + s.PullRequestCount + s.IssueCount
+	}
+	return domain.SourceActivityCounts{
+		Activity: act,
+		Commits:  s.CommitCount,
+		PRs:      s.PullRequestCount,
+		Issues:   s.IssueCount,
+		Repos:    s.RepositoryCount,
+	}
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.initChapterPersistence(ctx)
 	settings, err := a.settingsStore.Load(ctx)
 	if err == nil {
 		a.settings = settings
@@ -343,6 +395,9 @@ func (a *App) domReady(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.chapterRepo != nil {
+		_ = a.chapterRepo.Close()
+	}
 	width, height := wailsruntime.WindowGetSize(ctx)
 	x, y := wailsruntime.WindowGetPosition(ctx)
 
@@ -463,17 +518,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Detail:   "Ready for the writer",
 	})
 
-	var recentTitles []string
-	if stories, errList := a.journalStore.List(a.ctx); errList == nil {
-		for _, s := range stories {
-			if t := strings.TrimSpace(s.Title); t != "" {
-				recentTitles = append(recentTitles, t)
-				if len(recentTitles) >= 5 {
-					break
-				}
-			}
-		}
-	}
+	recentTitles, _ := a.chapterRepo.RecentChapterTitles(a.ctx, 5)
 	req := domain.GenerationRequest{
 		PreferOllama: true,
 		ModelName:    modelName,
@@ -532,10 +577,15 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Progress: 92,
 		Detail:   "Saving your chapter",
 	})
-	if err := a.journalStore.Save(a.ctx, katha); err != nil {
-		a.unloadOllamaJournalModel(modelName)
-		a.emitGenerationFailed(92, fmt.Sprintf("Save failed: %v", err))
-		return KathaDTO{}, err
+	counts := sourceCountsForPersist(katha, activitySummary)
+	if err := a.chapterRepo.SaveChapter(a.ctx, &katha, counts); err != nil {
+		wailsruntime.LogWarningf(a.ctx, "Could not save chapter locally: %v", err)
+		a.emitGenerationProgress(domain.GenerationProgress{
+			Stage:    "save_failed",
+			Label:    generationProgressLabel("save_failed"),
+			Progress: 92,
+			Detail:   "",
+		})
 	}
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -562,15 +612,56 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 }
 
 func (a *App) History() ([]KathaDTO, error) {
-	stories, err := a.journalStore.List(a.ctx)
+	summaries, err := a.chapterRepo.ListRecentChapters(a.ctx, 50)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]KathaDTO, 0, len(stories))
-	for _, story := range stories {
+	result := make([]KathaDTO, 0, len(summaries))
+	for _, sum := range summaries {
+		story, err := a.chapterRepo.GetChapter(a.ctx, sum.ID)
+		if err != nil {
+			continue
+		}
 		result = append(result, toDTO(story))
 	}
 	return result, nil
+}
+
+// RecentChapters returns lightweight chapter rows (newest first).
+func (a *App) RecentChapters(limit int) ([]ChapterSummaryDTO, error) {
+	summaries, err := a.chapterRepo.ListRecentChapters(a.ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChapterSummaryDTO, 0, len(summaries))
+	for _, s := range summaries {
+		out = append(out, ChapterSummaryDTO{
+			ID:         s.ID,
+			Title:      s.Title,
+			RangeType:  s.RangeType,
+			RangeStart: s.RangeStart,
+			RangeEnd:   s.RangeEnd,
+			CreatedAt:  s.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return out, nil
+}
+
+// GetChapter loads a full chapter by id from local storage.
+func (a *App) GetChapter(id string) (KathaDTO, error) {
+	k, err := a.chapterRepo.GetChapter(a.ctx, id)
+	if err != nil {
+		return KathaDTO{}, err
+	}
+	return toDTO(k), nil
+}
+
+// GetLocalDataPath returns the filesystem path of the SQLite chapter database.
+func (a *App) GetLocalDataPath() string {
+	if a.chapterRepo == nil {
+		return ""
+	}
+	return a.chapterRepo.Path()
 }
 
 func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
@@ -597,8 +688,8 @@ func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
 // paint immediately while a background readiness probe runs separately.
 func (a *App) GetStartupContext() (StartupContextDTO, error) {
 	hasChapters := false
-	if a.journalStore != nil {
-		if stories, err := a.journalStore.List(a.ctx); err == nil && len(stories) > 0 {
+	if a.chapterRepo != nil {
+		if summaries, err := a.chapterRepo.ListRecentChapters(a.ctx, 1); err == nil && len(summaries) > 0 {
 			hasChapters = true
 		}
 	}
@@ -864,6 +955,8 @@ func generationProgressLabel(stage string) string {
 		return "Almost there…"
 	case "complete":
 		return "Your chapter is ready."
+	case "save_failed":
+		return "Saved in memory only"
 	case "failed":
 		return "Something paused the writing"
 	default:

@@ -10,10 +10,11 @@ import {
 } from "react";
 import {
   CheckLocalWriter,
+  GetChapter,
   GetSetupStatus,
   GetStartupContext,
-  History,
   OpenGitHubTokenSettings,
+  RecentChapters,
   RemoveGitHubToken,
   RunModelTest,
   RunSetup,
@@ -48,6 +49,7 @@ import {
 } from "./lib/localWriterStatus";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
+  ChapterSummary,
   GenerationDiagnostics,
   GenerationProgress,
   GenerationStageDiagnostics,
@@ -301,7 +303,8 @@ function App() {
   const [rawOpen, setRawOpen] = useState(false);
   const [pastDrawerOpen, setPastDrawerOpen] = useState(false);
   const [active, setActive] = useState<KathaEntry | null>(null);
-  const [entries, setEntries] = useState<KathaEntry[]>([]);
+  const [chapterSummaries, setChapterSummaries] = useState<ChapterSummary[]>([]);
+  const [persistWarning, setPersistWarning] = useState("");
   const [error, setError] = useState("");
   const [generationFailure, setGenerationFailure] =
     useState<GenerationFailureState | null>(null);
@@ -359,14 +362,28 @@ function App() {
     return () => window.clearTimeout(t);
   }, [loading]);
 
-  const reloadHistory = useCallback(async () => {
-    const result = await History();
-    const normalized = (result as unknown[]).map(toEntry);
-    setEntries(normalized);
-    if (result.length > 0) {
-      setActive((prev) => prev ?? normalized[0]);
-    }
-    return normalized;
+  const reloadChapterSummaries = useCallback(async () => {
+    const rows = await RecentChapters(50);
+    const list = (rows as unknown[]).map((r) => {
+      const x = (r ?? {}) as Record<string, unknown>;
+      return {
+        id: String(x.id ?? ""),
+        title: String(x.title ?? ""),
+        rangeType: String(x.rangeType ?? ""),
+        rangeStart: String(x.rangeStart ?? ""),
+        rangeEnd: String(x.rangeEnd ?? ""),
+        createdAt: String(x.createdAt ?? ""),
+      } satisfies ChapterSummary;
+    });
+    setChapterSummaries(list);
+    return list;
+  }, []);
+
+  const loadChapterById = useCallback(async (id: string) => {
+    const raw = await GetChapter(id);
+    const entry = toEntry(raw);
+    setActive(entry);
+    return entry;
   }, []);
 
   const runReadinessProbe = useCallback(async () => {
@@ -408,16 +425,28 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     const bootstrap = async () => {
-      const historyPromise = reloadHistory().catch((e) => {
+      const historyPromise = reloadChapterSummaries().catch((e) => {
         if (!cancelled) setError(`${e}`);
-        return [] as KathaEntry[];
+        return [] as ChapterSummary[];
       });
       const ctxPromise = GetStartupContext().catch((e) => {
         if (!cancelled) setError(`${e}`);
         return null;
       });
-      const [history, ctx] = await Promise.all([historyPromise, ctxPromise]);
+      const [summaries, ctx] = await Promise.all([historyPromise, ctxPromise]);
       if (cancelled) return;
+
+      if (!cancelled) {
+        if (summaries.length === 0) {
+          setActive(null);
+        } else {
+          try {
+            await loadChapterById(summaries[0].id);
+          } catch (e) {
+            if (!cancelled) setError(`${e}`);
+          }
+        }
+      }
 
       if (ctx) {
         startupContextRef.current = {
@@ -433,7 +462,7 @@ function App() {
         const isFirstTime =
           !ctx.setupCompleted &&
           !ctx.githubConnected &&
-          (history?.length ?? 0) === 0;
+          (summaries?.length ?? 0) === 0;
         setShowSetupScreen(isFirstTime);
 
         const cache = readReadyCache();
@@ -458,7 +487,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [reloadHistory]);
+  }, [reloadChapterSummaries, loadChapterById]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -509,6 +538,7 @@ function App() {
     setGenProgress(INITIAL_GENERATION_PROGRESS);
     setGenIndeterminate(false);
     setError("");
+    setPersistWarning("");
     setGenerationFailure(null);
     setEmptyActivityMessage("");
     EventsOff(KATHA_GENERATION_PROGRESS);
@@ -524,6 +554,11 @@ function App() {
           typeof p.progress === "number" && Number.isFinite(p.progress) ? p.progress : 0;
         genEventsReceivedRef.current = true;
         setGenIndeterminate(false);
+        if (p.stage === "save_failed") {
+          setPersistWarning(
+            "Katha wrote this chapter, but could not save it locally.",
+          );
+        }
         setGenProgress({
           stage: typeof p.stage === "string" ? p.stage : "unknown",
           label: typeof p.label === "string" ? p.label : "Working…",
@@ -540,7 +575,7 @@ function App() {
       setRevealStage(1);
       setRevealToken((n) => n + 1);
       setActive(result);
-      await reloadHistory();
+      await reloadChapterSummaries();
       window.requestAnimationFrame(() => {
         chapterTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -631,7 +666,7 @@ function App() {
         }
       }
       if (!status.needsOnboarding && status.testPassed) {
-        await reloadHistory();
+        await reloadChapterSummaries();
       }
     } catch (e) {
       setSetupStatus((prev) => ({
@@ -669,7 +704,7 @@ function App() {
       setSetupStepIndex(5);
       setSetupInProgress(false);
     }
-  }, [localWriterMeta?.endpoint, reloadHistory]);
+  }, [localWriterMeta?.endpoint, reloadChapterSummaries]);
 
   const runModelTest = useCallback(async () => {
     setSetupModelTesting(true);
@@ -697,14 +732,14 @@ function App() {
         setShowLocalWriterBlocker(false);
       }
       if (!status.needsOnboarding && status.testPassed) {
-        await reloadHistory();
+        await reloadChapterSummaries();
       }
     } catch (e) {
       setError(`${e}`);
     } finally {
       setSetupModelTesting(false);
     }
-  }, [localWriterMeta?.endpoint, reloadHistory]);
+  }, [localWriterMeta?.endpoint, reloadChapterSummaries]);
 
   const verifyGitHub = useCallback(async (token: string) => {
     setGitHubVerifying(true);
@@ -817,6 +852,23 @@ function App() {
           className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
         >
           {error}
+        </motion.div>
+      )}
+      {!loading && persistWarning && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          role="status"
+          className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          <p>{persistWarning}</p>
+          <button
+            type="button"
+            onClick={() => setPersistWarning("")}
+            className="mt-2 text-xs font-semibold text-amber-800 underline-offset-2 hover:underline"
+          >
+            Dismiss
+          </button>
         </motion.div>
       )}
       {!loading && emptyActivityMessage && (
@@ -1056,7 +1108,7 @@ function App() {
                           onCustomToChange={setCustomTo}
                           onOpenSetup={() => setShowSetupScreen(true)}
                           onOpenPastChapters={() => setPastDrawerOpen(true)}
-                          showPastChaptersLink={entries.length > 0}
+                          showPastChaptersLink={chapterSummaries.length > 0}
                           localWriterStatus={localWriterStatus}
                           onRetryLocalWriter={() => void runReadinessProbe()}
                         />
@@ -1119,11 +1171,10 @@ function App() {
                 >
                   <div className="xl:sticky xl:top-8">
                     <PastChapters
-                      entries={entries}
+                      summaries={chapterSummaries}
                       active={active}
-                      onSelect={(entry) => {
-                        setRevealStage(4);
-                        setActive(entry);
+                      onSelectChapter={(id) => {
+                        void loadChapterById(id).then(() => setRevealStage(4));
                       }}
                     />
                   </div>
@@ -1136,11 +1187,10 @@ function App() {
       <PastChaptersDrawer
         open={!focusMode && pastDrawerOpen}
         onClose={() => setPastDrawerOpen(false)}
-        entries={entries}
+        summaries={chapterSummaries}
         active={active}
-        onSelect={(entry) => {
-          setRevealStage(4);
-          setActive(entry);
+        onSelectChapter={(id) => {
+          void loadChapterById(id).then(() => setRevealStage(4));
         }}
       />
 

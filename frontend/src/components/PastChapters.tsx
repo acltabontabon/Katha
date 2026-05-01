@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { format, isValid, parseISO } from "date-fns";
 import { useMemo } from "react";
-import type { KathaEntry } from "../types";
+import type { ChapterSummary, KathaEntry } from "../types";
 
 const MAX_VISIBLE = 5;
 
@@ -9,28 +9,39 @@ const MAX_VISIBLE = 5;
 const DOT_TOP = "top-2";
 
 type Props = {
-  entries: KathaEntry[];
+  summaries: ChapterSummary[];
   active: KathaEntry | null;
-  onSelect: (entry: KathaEntry) => void;
+  onSelectChapter: (id: string) => void;
   /** Hide title blurb when nested in the mobile drawer (drawer has its own header). */
   embedded?: boolean;
 };
 
-function rangeLabel(entry: KathaEntry): string {
-  const from = parseISO(entry.range.from);
-  const to = parseISO(entry.range.to);
+function rangeLabelFromSummary(s: ChapterSummary): string {
+  const from = parseISO(s.rangeStart);
+  const to = parseISO(s.rangeEnd);
   if (!isValid(from) || !isValid(to)) return "";
   return `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`;
 }
 
 /** Newest-first slice; if active is outside the top slice, keep it plus the newest others (still max MAX_VISIBLE). */
-function visibleChapterEntries(entries: KathaEntry[], active: KathaEntry | null): KathaEntry[] {
-  const head = entries.slice(0, MAX_VISIBLE);
+function visibleChapterSummaries(
+  summaries: ChapterSummary[],
+  active: KathaEntry | null,
+): ChapterSummary[] {
+  const head = summaries.slice(0, MAX_VISIBLE);
   if (!active || head.some((e) => e.id === active.id)) {
     return head;
   }
-  const others = entries.filter((e) => e.id !== active.id).slice(0, MAX_VISIBLE - 1);
-  const merged = [active, ...others];
+  const others = summaries.filter((e) => e.id !== active.id).slice(0, MAX_VISIBLE - 1);
+  const activeSummary: ChapterSummary = {
+    id: active.id,
+    title: active.title,
+    rangeType: active.range.preset,
+    rangeStart: active.range.from,
+    rangeEnd: active.range.to,
+    createdAt: active.createdAt,
+  };
+  const merged = [activeSummary, ...others];
   return merged.sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
@@ -62,15 +73,15 @@ const itemVariants = {
 };
 
 export function PastChapters({
-  entries,
+  summaries,
   active,
-  onSelect,
+  onSelectChapter,
   embedded = false,
 }: Props) {
   const reduceMotion = useReducedMotion();
   const visibleEntries = useMemo(
-    () => visibleChapterEntries(entries, active),
-    [entries, active],
+    () => visibleChapterSummaries(summaries, active),
+    [summaries, active],
   );
   const compact = visibleEntries.length <= 1;
   const n = visibleEntries.length;
@@ -124,7 +135,7 @@ export function PastChapters({
               </div>
               <button
                 type="button"
-                onClick={() => onSelect(entry)}
+                onClick={() => onSelectChapter(entry.id)}
                 className="group min-w-0 cursor-pointer rounded-md py-0 text-left focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600/35"
               >
                 <p
@@ -141,7 +152,7 @@ export function PastChapters({
                     selected ? "text-ink-500" : "text-ink-400/85 group-hover:text-ink-500"
                   }`}
                 >
-                  {rangeLabel(entry)}
+                  {rangeLabelFromSummary(entry)}
                 </p>
               </button>
             </motion.li>
