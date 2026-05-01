@@ -432,11 +432,11 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     const bootstrap = async () => {
-      const historyPromise = reloadChapterSummaries().catch((e) => {
+      const historyPromise = reloadChapterSummaries().catch((e: unknown) => {
         if (!cancelled) setError(`${e}`);
         return [] as ChapterSummary[];
       });
-      const ctxPromise = GetStartupContext().catch((e) => {
+      const ctxPromise = GetStartupContext().catch((e: unknown) => {
         if (!cancelled) setError(`${e}`);
         return null;
       });

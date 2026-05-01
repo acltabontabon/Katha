@@ -2,6 +2,13 @@
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "Katha",
   "outputfilename": "Katha",
+  "info": {
+    "companyName": "Katha",
+    "productName": "Katha",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright © 2026 Alvin Cris Tabontabon",
+    "comments": "https://github.com/acltabontabon/Katha"
+  },
   "frontend:install": "npm install",
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",

@@ -38,6 +38,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Release tags must match repo VERSION (SemVer without "v", e.g. tag v0.1.0 ↔ VERSION 0.1.0).
+      - name: Verify version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$v" != "$tag" ]; then
+            echo "::error::VERSION ($v) must match git tag $GITHUB_REF_NAME (SemVer after v should be $tag)"
+            exit 1
+          fi
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -60,7 +71,16 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      # main.go embeds frontend/dist; go test ./... compiles package main and fails if dist is missing.
+      # go:embed requires frontend/dist; wails generate module compiles main and also needs dist.
+      # frontend/wailsjs/ is gitignored; tsc needs those bindings before the real Vite build.
+      - name: Placeholder web dist (for embed + Wails generate)
+        run: |
+          mkdir -p frontend/dist
+          printf '%s\n' '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body></body></html>' > frontend/dist/index.html
+
+      - name: Generate Wails bindings
+        run: wails generate module
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
@@ -74,6 +94,7 @@ jobs:
         run: wails build -platform darwin/arm64
 
       - name: Package app
+        id: package
         run: |
           APP_PATH=$(find build/bin -maxdepth 1 -name "*.app" -type d | head -n 1)
           if [ -z "$APP_PATH" ]; then
@@ -81,18 +102,24 @@ jobs:
             find build -maxdepth 4 \( -type f -o -type d \)
             exit 1
           fi
-          echo "Packaging: $APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Katha-macos.zip
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            ZIP="Katha-macos-${GITHUB_REF_NAME}.zip"
+          else
+            ZIP="Katha-macos.zip"
+          fi
+          echo "Packaging: $APP_PATH -> $ZIP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP"
+          echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Katha-macos
-          path: Katha-macos.zip
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Katha-macos-{0}', github.ref_name) || 'Katha-macos' }}
+          path: ${{ steps.package.outputs.zip_path }}
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Katha-macos.zip
+          files: ${{ steps.package.outputs.zip_path }}
           generate_release_notes: true

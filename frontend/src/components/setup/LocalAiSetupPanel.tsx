@@ -58,7 +58,7 @@ export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
 
   useEffect(() => {
     void GetLocalDataPath()
-      .then((p) => setLocalDataPath(typeof p === "string" ? p : ""))
+      .then((p: unknown) => setLocalDataPath(typeof p === "string" ? p : ""))
       .catch(() => setLocalDataPath(""));
   }, []);
 

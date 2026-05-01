@@ -77,6 +77,17 @@ GitHub Actions builds Katha for macOS on every push to `main`, on pull requests,
 
 These CI builds are **unsigned**. macOS may show a Gatekeeper warning; you can open the app via **right-click → Open** the first time. Code signing and notarization are planned for smoother distribution later.
 
+Tagged workflow runs upload **`Katha-macos-vX.Y.Z.zip`** (for example `Katha-macos-v0.1.0.zip`). Other runs use **`Katha-macos.zip`**.
+
+### Versioning and changelog
+
+Katha follows [Semantic Versioning](https://semver.org/). The canonical app version lives in the **`VERSION`** file at the repository root (for example `0.1.0`). Git tags use a **`v`** prefix (for example `v0.1.0`).
+
+- **`wails.json`** `info.productVersion` and **`frontend/package.json`** `version` should match **`VERSION`** when you cut a release.
+- Human-facing release notes live in **`CHANGELOG.md`** ([Keep a Changelog](https://keepachangelog.com/) style). GitHub Releases also get auto-generated notes from merged changes.
+
+**Cutting a release:** update `VERSION`, `CHANGELOG.md`, `wails.json` → `info.productVersion`, and `frontend/package.json` → `version`; run `npm install` in `frontend` so `package-lock.json` stays in sync; commit; then create and push tag `vX.Y.Z`. CI checks that the tag matches `VERSION` before publishing the release asset.
+
 ## Status
 
 Early stage. Built for personal use first.
