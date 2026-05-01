@@ -1,0 +1,87 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"Katha/internal/domain"
+)
+
+// MemoryChapterRepository implements domain.ChapterRepository in-process (fallback when SQLite fails).
+type MemoryChapterRepository struct {
+	store *MemoryJournalStore
+}
+
+// NewMemoryChapterRepository builds an in-memory chapter store.
+func NewMemoryChapterRepository() *MemoryChapterRepository {
+	return &MemoryChapterRepository{store: NewMemoryJournalStore()}
+}
+
+func (m *MemoryChapterRepository) Path() string { return ":memory:" }
+
+func (m *MemoryChapterRepository) Close() error { return nil }
+
+func (m *MemoryChapterRepository) SaveChapter(ctx context.Context, k *domain.Katha, _ domain.SourceActivityCounts) error {
+	if k == nil {
+		return fmt.Errorf("store: nil katha")
+	}
+	domain.AssignChapterID(k)
+	return m.store.Save(ctx, *k)
+}
+
+func (m *MemoryChapterRepository) ListRecentChapters(ctx context.Context, limit int) ([]domain.ChapterSummary, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	stories, err := m.store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.ChapterSummary
+	for i, s := range stories {
+		if i >= limit {
+			break
+		}
+		out = append(out, domain.ChapterSummary{
+			ID:         s.ID,
+			Title:      s.Title,
+			RangeType:  string(s.Range.Preset),
+			RangeStart: s.Range.From.UTC().Format(time.RFC3339),
+			RangeEnd:   s.Range.To.UTC().Format(time.RFC3339),
+			CreatedAt:  s.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+func (m *MemoryChapterRepository) GetChapter(ctx context.Context, id string) (domain.Katha, error) {
+	return m.store.GetByID(ctx, id)
+}
+
+func (m *MemoryChapterRepository) DeleteChapter(ctx context.Context, id string) error {
+	return m.store.Delete(ctx, id)
+}
+
+func (m *MemoryChapterRepository) RecentChapterTitles(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+	stories, err := m.store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var titles []string
+	for i, s := range stories {
+		if i >= limit {
+			break
+		}
+		if t := s.Title; t != "" {
+			titles = append(titles, t)
+		}
+	}
+	return titles, nil
+}
+
+// Ensure MemoryChapterRepository satisfies domain.ChapterRepository.
+var _ domain.ChapterRepository = (*MemoryChapterRepository)(nil)
