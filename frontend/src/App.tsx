@@ -28,6 +28,7 @@ import {
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
+import { ChapterPageTransition } from "./components/ChapterPageTransition";
 import { ChapterJournalActions } from "./components/ChapterJournalActions";
 import { ContinueStorySection } from "./components/ContinueStorySection";
 import { EmptyStoryState } from "./components/EmptyStoryState";
@@ -43,6 +44,10 @@ import { StorySections } from "./components/StorySections";
 import { SetupScreen } from "./components/setup/SetupScreen";
 import { WriteNextChapterSticky } from "./components/WriteNextChapterSticky";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
+import {
+  pageTurnSignBetweenChapters,
+  type PageTurnDirection,
+} from "./lib/chapterPageTurn";
 import {
   diagnosticsFromCheckPayload,
   isCacheFresh,
@@ -346,6 +351,7 @@ function App() {
   const [focusMode, setFocusMode] = useState(false);
   const [revealStage, setRevealStage] = useState(4);
   const [revealToken, setRevealToken] = useState(0);
+  const [chapterPageDirection, setChapterPageDirection] = useState<PageTurnDirection>(1);
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
   const [showSetupScreen, setShowSetupScreen] = useState(false);
   const [setupInProgress, setSetupInProgress] = useState(false);
@@ -371,6 +377,8 @@ function App() {
   const [setupProbeBusy, setSetupProbeBusy] = useState(false);
   const [showLocalWriterBlocker, setShowLocalWriterBlocker] = useState(false);
   const chapterTopRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<KathaEntry | null>(null);
+  const chapterSummariesRef = useRef<ChapterSummary[]>([]);
   const continueSectionRef = useRef<HTMLElement | null>(null);
   const startupContextRef = useRef<{
     setupCompleted: boolean;
@@ -382,6 +390,9 @@ function App() {
   } | null>(null);
   const probingRef = useRef(false);
   const [appSemVer, setAppSemVer] = useState("");
+
+  activeRef.current = active;
+  chapterSummariesRef.current = chapterSummaries;
 
   useEffect(() => {
     void GetAppVersion()
@@ -431,6 +442,12 @@ function App() {
   const loadChapterById = useCallback(async (id: string) => {
     const raw = await GetChapter(id);
     const entry = toEntry(raw);
+    const prevId = activeRef.current?.id;
+    if (prevId && prevId !== entry.id) {
+      setChapterPageDirection(
+        pageTurnSignBetweenChapters(prevId, entry.id, chapterSummariesRef.current),
+      );
+    }
     setActive(entry);
     return entry;
   }, []);
@@ -676,6 +693,12 @@ function App() {
       const result = toEntry(await WriteKatha(preset, fromISO, toISO, ""));
       setRevealStage(1);
       setRevealToken((n) => n + 1);
+      const prevId = activeRef.current?.id;
+      if (prevId && prevId !== result.id) {
+        setChapterPageDirection(
+          pageTurnSignBetweenChapters(prevId, result.id, chapterSummariesRef.current),
+        );
+      }
       setActive(result);
       await reloadChapterSummaries();
       window.requestAnimationFrame(() => {
@@ -1356,27 +1379,21 @@ function App() {
                         onRetry={() => void write()}
                       >
                         <div ref={chapterTopRef}>
-                          <AnimatePresence initial={false}>
-                            <motion.div
-                              key={activeChapterPresentationKey}
-                              initial={{ opacity: 0, y: 12 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -8 }}
-                              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                              className="space-y-0"
-                            >
-                              <ChapterHero
-                                entry={active}
-                                revealStage={revealStage}
-                                focusMode={focusMode}
-                              />
-                              <StorySections
-                                entry={active}
-                                revealStage={revealStage}
-                                focusMode={focusMode}
-                              />
-                            </motion.div>
-                          </AnimatePresence>
+                          <ChapterPageTransition
+                            chapterId={active.id}
+                            direction={chapterPageDirection}
+                          >
+                            <ChapterHero
+                              entry={active}
+                              revealStage={revealStage}
+                              focusMode={focusMode}
+                            />
+                            <StorySections
+                              entry={active}
+                              revealStage={revealStage}
+                              focusMode={focusMode}
+                            />
+                          </ChapterPageTransition>
                         </div>
                       </ChapterRenderBoundary>
                       <ContinueStorySection

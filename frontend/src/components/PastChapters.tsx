@@ -1,6 +1,6 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { LayoutGroup, motion, useAnimate, useReducedMotion } from "framer-motion";
 import { format, isValid, parseISO } from "date-fns";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ChapterSummary, KathaEntry } from "../types";
 
 const MAX_VISIBLE = 5;
@@ -64,13 +64,43 @@ const listVariants = {
 };
 
 const itemVariants = {
-  hidden: { opacity: 0, x: 4 },
+  hidden: { opacity: 0, x: 10 },
   visible: {
     opacity: 1,
     x: 0,
-    transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
   },
 };
+
+/** +1 → slide in from the right (going to an older row / lower in newest-first list). */
+function slideSignForSelectionChange(
+  prevId: string,
+  nextId: string,
+  visible: ChapterSummary[],
+  allSummaries: ChapterSummary[],
+): number {
+  const pool = allSummaries.length > 0 ? allSummaries : visible;
+  const row = (id: string) => visible.find((e) => e.id === id) ?? pool.find((e) => e.id === id);
+  const oldIdx = visible.findIndex((e) => e.id === prevId);
+  const newIdx = visible.findIndex((e) => e.id === nextId);
+  if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
+    return newIdx > oldIdx ? 1 : -1;
+  }
+  const a = row(prevId);
+  const b = row(nextId);
+  if (a && b) {
+    const ta = new Date(a.createdAt).getTime();
+    const tb = new Date(b.createdAt).getTime();
+    if (ta !== tb) return tb < ta ? 1 : -1;
+  }
+  return 1;
+}
+
+const layoutSpring = { type: "spring" as const, stiffness: 380, damping: 34, mass: 0.85 };
+const slidePx = 26;
+const slideEase = [0.25, 0.46, 0.45, 0.94] as const;
+const slideDuration = 0.36;
+const activeDotLayoutId = "past-chapters-active-dot";
 
 export function PastChapters({
   summaries,
@@ -86,6 +116,37 @@ export function PastChapters({
   const compact = visibleEntries.length <= 1;
   const n = visibleEntries.length;
 
+  const [listRef, animateList] = useAnimate();
+  const prevActiveIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const id = active?.id;
+    if (reduceMotion) {
+      if (id) prevActiveIdRef.current = id;
+      return;
+    }
+    if (!id) {
+      prevActiveIdRef.current = undefined;
+      return;
+    }
+    if (prevActiveIdRef.current === id) return;
+    if (prevActiveIdRef.current === undefined) {
+      prevActiveIdRef.current = id;
+      return;
+    }
+    const prevId = prevActiveIdRef.current;
+    const sign = slideSignForSelectionChange(prevId, id, visibleEntries, summaries);
+    const el = listRef.current;
+    if (el) {
+      void animateList(
+        el,
+        { x: [sign * slidePx, 0] },
+        { duration: slideDuration, ease: slideEase },
+      );
+    }
+    prevActiveIdRef.current = id;
+  }, [active?.id, animateList, listRef, reduceMotion, summaries, visibleEntries]);
+
   return (
     <nav aria-label="Your recent chapters" className={compact ? "space-y-3" : "space-y-4"}>
       {!embedded && (
@@ -96,69 +157,82 @@ export function PastChapters({
           <h2 className="font-serif text-base font-medium text-ink-800">Your recent chapters</h2>
         </header>
       )}
-      <motion.ul
-        className="flex flex-col"
-        initial={reduceMotion ? false : "hidden"}
-        animate={reduceMotion ? undefined : "visible"}
-        variants={reduceMotion ? undefined : listVariants}
-      >
-        {visibleEntries.map((entry, index) => {
-          const selected = active?.id === entry.id;
-          const rank = index;
-          const titleMuted = inactiveTitleClass(rank, visibleEntries.length);
-          const isFirst = index === 0;
-          const isLast = index === n - 1;
+      <LayoutGroup id="past-chapters-list">
+        <div className="-mx-1 overflow-x-hidden px-1">
+          <motion.ul
+            ref={listRef}
+            className="flex flex-col will-change-transform"
+            initial={reduceMotion ? false : "hidden"}
+            animate={reduceMotion ? undefined : "visible"}
+            variants={reduceMotion ? undefined : listVariants}
+          >
+          {visibleEntries.map((entry, index) => {
+            const selected = active?.id === entry.id;
+            const rank = index;
+            const titleMuted = inactiveTitleClass(rank, visibleEntries.length);
+            const isFirst = index === 0;
+            const isLast = index === n - 1;
 
-          return (
-            <motion.li
-              key={entry.id}
-              variants={reduceMotion ? undefined : itemVariants}
-              className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 py-3"
-            >
-              <div
-                className="relative min-h-[2.5rem] w-full max-w-[32px] justify-self-center self-stretch"
-                aria-hidden
+            return (
+              <motion.li
+                key={entry.id}
+                variants={reduceMotion ? undefined : itemVariants}
+                className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 py-3"
               >
-                {/* Rail: bridges previous row pb + this row pt (py-3 each) into dot center */}
-                {!isFirst ? (
-                  <span className="absolute -top-6 left-1/2 z-0 h-9 w-px -translate-x-1/2 bg-parchment-200/55" />
-                ) : null}
-                {/* Rail: from dot center through this row pb + next row pt */}
-                {!isLast ? (
-                  <span className="absolute left-1/2 top-3 -bottom-6 z-0 w-px -translate-x-1/2 bg-parchment-200/55" />
-                ) : null}
-                <span
-                  className={`absolute left-1/2 z-[1] box-border h-2 w-2 -translate-x-1/2 rounded-full ${DOT_TOP} ${
-                    selected ? "bg-accent-500" : "bg-parchment-200/90"
-                  }`}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => onSelectChapter(entry.id)}
-                className="group min-w-0 cursor-pointer rounded-md py-0 text-left focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600/35"
-              >
-                <p
-                  className={`font-serif text-sm font-medium leading-snug transition-colors duration-200 line-clamp-2 ${
-                    selected
-                      ? "text-accent-600"
-                      : `${titleMuted} group-hover:text-ink-700 group-hover:underline group-hover:decoration-parchment-300 group-hover:underline-offset-2`
-                  }`}
+                <div
+                  className="relative min-h-[2.5rem] w-full max-w-[32px] justify-self-center self-stretch"
+                  aria-hidden
                 >
-                  {entry.title}
-                </p>
-                <p
-                  className={`mt-1 font-sans text-[11px] leading-relaxed transition-colors duration-200 ${
-                    selected ? "text-ink-500" : "text-ink-400/85 group-hover:text-ink-500"
-                  }`}
+                  {/* Rail: bridges previous row pb + this row pt (py-3 each) into dot center */}
+                  {!isFirst ? (
+                    <span className="absolute -top-6 left-1/2 z-0 h-9 w-px -translate-x-1/2 bg-parchment-200/55" />
+                  ) : null}
+                  {/* Rail: from dot center through this row pb + next row pt */}
+                  {!isLast ? (
+                    <span className="absolute left-1/2 top-3 -bottom-6 z-0 w-px -translate-x-1/2 bg-parchment-200/55" />
+                  ) : null}
+                  {selected && !reduceMotion ? (
+                    <motion.span
+                      layoutId={activeDotLayoutId}
+                      transition={layoutSpring}
+                      className={`absolute left-1/2 z-[1] box-border h-2 w-2 -translate-x-1/2 rounded-full ${DOT_TOP} bg-accent-500`}
+                    />
+                  ) : (
+                    <span
+                      className={`absolute left-1/2 z-[1] box-border h-2 w-2 -translate-x-1/2 rounded-full ${DOT_TOP} ${
+                        selected ? "bg-accent-500" : "bg-parchment-200/90"
+                      }`}
+                    />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectChapter(entry.id)}
+                  className="group min-w-0 cursor-pointer rounded-md py-0 text-left focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600/35"
                 >
-                  {rangeLabelFromSummary(entry)}
-                </p>
-              </button>
-            </motion.li>
-          );
-        })}
-      </motion.ul>
+                  <p
+                    className={`font-serif text-sm font-medium leading-snug transition-colors duration-300 ease-out line-clamp-2 ${
+                      selected
+                        ? "text-accent-600"
+                        : `${titleMuted} group-hover:text-ink-700 group-hover:underline group-hover:decoration-parchment-300 group-hover:underline-offset-2`
+                    }`}
+                  >
+                    {entry.title}
+                  </p>
+                  <p
+                    className={`mt-1 font-sans text-[11px] leading-relaxed transition-colors duration-300 ease-out ${
+                      selected ? "text-ink-500" : "text-ink-400/85 group-hover:text-ink-500"
+                    }`}
+                  >
+                    {rangeLabelFromSummary(entry)}
+                  </p>
+                </button>
+              </motion.li>
+            );
+          })}
+          </motion.ul>
+        </div>
+      </LayoutGroup>
     </nav>
   );
 }
