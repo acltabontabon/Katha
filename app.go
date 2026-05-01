@@ -708,21 +708,21 @@ func generationProgressLabel(stage string) string {
 	case "curating_evidence":
 		return "Choosing what belongs in the story..."
 	case "repo_summary":
-		return "Understanding each project..."
+		return "Seeing how each thread connects..."
 	case "synthesis":
-		return "Finding the thread of the narrative..."
+		return "Finding the story in your recent work..."
 	case "final_story":
-		return "Writing the narrative..."
+		return "Letting the chapter find its shape..."
 	case "saving":
 		return "Placing this chapter in your journal..."
 	case "unloading":
-		return "Releasing the local model..."
+		return "Almost there…"
 	case "complete":
-		return "Your Katha is ready."
+		return "Your chapter is ready."
 	case "failed":
-		return "Generation stopped"
+		return "Something paused the writing"
 	default:
-		return "Working..."
+		return "Still writing…"
 	}
 }
 

@@ -9,6 +9,48 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  /** Loading card title + stepped “…” (baseline-aligned, fixed slot to avoid shift). */
+  .loading-title {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+
+  .loading-title .ellipsis {
+    display: inline-flex;
+    align-items: baseline;
+    flex-shrink: 0;
+    font: inherit;
+  }
+
+  .loading-title .ellipsis::after {
+    content: "";
+    display: inline-block;
+    min-width: 3ch;
+    font: inherit;
+    line-height: inherit;
+    vertical-align: baseline;
+    transform: translateY(0.05em);
+    animation: ellipsisSteps 1.2s infinite steps(3);
+  }
+
+  @keyframes ellipsisSteps {
+    0% {
+      content: "";
+    }
+    33% {
+      content: ".";
+    }
+    66% {
+      content: "..";
+    }
+    100% {
+      content: "...";
+    }
+  }
+}
+
 @layer utilities {
   @keyframes katha-skeleton-shimmer {
     0% {

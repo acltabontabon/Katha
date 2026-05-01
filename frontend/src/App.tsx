@@ -1,6 +1,13 @@
 import { motion } from "framer-motion";
 import { AnimatePresence } from "./components/ui/AnimatePresence";
-import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Component,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   GetSetupStatus,
   History,
@@ -16,6 +23,7 @@ import {
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
+import { ContinueStorySection } from "./components/ContinueStorySection";
 import { EmptyStoryState } from "./components/EmptyStoryState";
 import { KathaHeader } from "./components/KathaHeader";
 import { KathaTimelineDrawer } from "./components/KathaTimelineDrawer";
@@ -27,7 +35,7 @@ import { PastChapters } from "./components/PastChapters";
 import { PastChaptersDrawer } from "./components/PastChaptersDrawer";
 import { StorySections } from "./components/StorySections";
 import { SetupScreen } from "./components/setup/SetupScreen";
-import { Toolbar } from "./components/ToolbarMotion";
+import { WriteNextChapterSticky } from "./components/WriteNextChapterSticky";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
@@ -268,6 +276,8 @@ function App() {
     useState<GitHubVerificationResult | null>(null);
   const [githubVerifying, setGitHubVerifying] = useState(false);
   const [isXlViewport, setIsXlViewport] = useState(false);
+  const chapterTopRef = useRef<HTMLDivElement>(null);
+  const continueSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1280px)");
@@ -387,6 +397,9 @@ function App() {
       setRevealToken((n) => n + 1);
       setActive(result);
       await reloadHistory();
+      window.requestAnimationFrame(() => {
+        chapterTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     } catch (e) {
       const text = `${e}`;
       const failure = parseGenerationFailure(text);
@@ -787,55 +800,58 @@ function App() {
                     </AnimatePresence>
                   ) : null}
                   {active && !loading ? (
-                    <ChapterRenderBoundary
-                      resetKey={`${active.id}-${revealToken}`}
-                      onRetry={() => void write()}
-                    >
-                      <AnimatePresence initial={false}>
-                        <motion.div
-                          key={`${active.id}-${preset}-${revealToken}`}
-                          initial={{ opacity: 0, y: 12 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                          className="space-y-0"
-                        >
-                          <ChapterHero
-                            entry={active}
-                            revealStage={revealStage}
-                            focusMode={focusMode}
-                          />
-                          <StorySections
-                            entry={active}
-                            revealStage={revealStage}
-                            focusMode={focusMode}
-                          />
-                        </motion.div>
-                      </AnimatePresence>
-                    </ChapterRenderBoundary>
-                  ) : null}
-                  {active ? (
-                    <Toolbar
-                      preset={preset}
-                      onPresetChange={(v) => void applyPreset(v)}
-                      customFrom={customFrom}
-                      customTo={customTo}
-                      onCustomFromChange={setCustomFrom}
-                      onCustomToChange={setCustomTo}
-                      loading={loading}
-                      onGenerate={write}
-                      onRegenerate={write}
-                      onCopy={copyKatha}
-                      onExportMarkdown={exportMarkdown}
-                      onToggleRaw={() => setRawOpen((o) => !o)}
-                      rawOpen={rawOpen}
-                      hasActiveChapter
-                      focusMode={focusMode}
-                      onToggleFocusMode={() => setFocusMode((v) => !v)}
-                      onOpenSetup={() => setShowSetupScreen(true)}
-                      onOpenPastChapters={() => setPastDrawerOpen(true)}
-                      showPastChaptersInMenu={!focusMode && !isXlViewport}
-                    />
+                    <>
+                      <ChapterRenderBoundary
+                        resetKey={`${active.id}-${revealToken}`}
+                        onRetry={() => void write()}
+                      >
+                        <div ref={chapterTopRef}>
+                          <AnimatePresence initial={false}>
+                            <motion.div
+                              key={`${active.id}-${preset}-${revealToken}`}
+                              initial={{ opacity: 0, y: 12 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: -8 }}
+                              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                              className="space-y-0"
+                            >
+                              <ChapterHero
+                                entry={active}
+                                revealStage={revealStage}
+                                focusMode={focusMode}
+                              />
+                              <StorySections
+                                entry={active}
+                                revealStage={revealStage}
+                                focusMode={focusMode}
+                              />
+                            </motion.div>
+                          </AnimatePresence>
+                        </div>
+                      </ChapterRenderBoundary>
+                      <ContinueStorySection
+                        ref={continueSectionRef}
+                        preset={preset}
+                        onPresetChange={(v) => void applyPreset(v)}
+                        customFrom={customFrom}
+                        customTo={customTo}
+                        onCustomFromChange={setCustomFrom}
+                        onCustomToChange={setCustomTo}
+                        loading={loading}
+                        onPrimaryAction={() => void write()}
+                        progress={loading ? genProgress ?? INITIAL_GENERATION_PROGRESS : null}
+                        onOpenSetup={() => setShowSetupScreen(true)}
+                        onOpenPastChapters={() => setPastDrawerOpen(true)}
+                        showPastChaptersLink={!focusMode && !isXlViewport}
+                        onCopy={copyKatha}
+                        onExportMarkdown={exportMarkdown}
+                        onToggleRaw={() => setRawOpen((o) => !o)}
+                        rawOpen={rawOpen}
+                        onToggleFocusMode={() => setFocusMode((v) => !v)}
+                        focusMode={focusMode}
+                        onRegenerate={() => void write()}
+                      />
+                    </>
                   ) : null}
                 </div>
 
@@ -874,6 +890,12 @@ function App() {
         open={rawOpen}
         onClose={() => setRawOpen(false)}
         entry={active}
+      />
+
+      <WriteNextChapterSticky
+        show={Boolean(active) && !loading && !showSetupScreen && !setupGateLoading}
+        sectionRef={continueSectionRef}
+        observeKey={active?.id}
       />
     </AppShell>
   );
