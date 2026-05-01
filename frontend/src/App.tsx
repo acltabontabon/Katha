@@ -46,6 +46,7 @@ import { SetupScreen } from "./components/setup/SetupScreen";
 import { WriteNextChapterSticky } from "./components/WriteNextChapterSticky";
 import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import {
+  diagnosticsFromCheckPayload,
   isCacheFresh,
   type LocalWriterStatus,
   readReadyCache,
@@ -53,6 +54,7 @@ import {
 } from "./lib/localWriterStatus";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
+  LocalAIDiagnostics,
   ChapterSummary,
   GenerationDiagnostics,
   GenerationProgress,
@@ -192,6 +194,9 @@ function parseGenerationFailure(raw: string): GenerationFailureState | null {
 function friendlyFailureAction(code: string): string {
   switch (code) {
     case "not_running":
+      return "Open Local AI setup.";
+    case "install_needed":
+    case "start_needed":
       return "Open Local AI setup.";
     case "model_missing":
       return "Open Local AI setup.";
@@ -339,6 +344,9 @@ function App() {
     lastCheckedAt: string | null;
     errorMessage?: string;
   } | null>(null);
+  const [localAIDiagnostics, setLocalAIDiagnostics] = useState<LocalAIDiagnostics | null>(null);
+  const [setupProbeBusy, setSetupProbeBusy] = useState(false);
+  const [savedOllamaHost, setSavedOllamaHost] = useState("");
   const [showLocalWriterBlocker, setShowLocalWriterBlocker] = useState(false);
   const chapterTopRef = useRef<HTMLDivElement>(null);
   const continueSectionRef = useRef<HTMLElement | null>(null);
@@ -347,13 +355,16 @@ function App() {
     githubConnected: boolean;
     modelName: string;
     endpoint: string;
+    ollamaHost: string;
   } | null>(null);
   const probingRef = useRef(false);
   const [appSemVer, setAppSemVer] = useState("");
 
   useEffect(() => {
     void GetAppVersion()
-      .then((v) => setAppSemVer(typeof v === "string" ? v.trim() : ""))
+      .then((v: unknown) =>
+        setAppSemVer(typeof v === "string" ? v.trim() : ""),
+      )
       .catch(() => setAppSemVer(""));
   }, []);
 
@@ -401,30 +412,58 @@ function App() {
     return entry;
   }, []);
 
+  const applyCheckLocalWriterResult = useCallback((probe: unknown) => {
+    if (!probe || typeof probe !== "object") return;
+    const p = probe as Record<string, unknown>;
+    const next = (p.status as LocalWriterStatus) ?? "error";
+    setLocalWriterStatus(next);
+    setLocalWriterMeta({
+      modelName: String(p.modelName ?? ""),
+      endpoint: String(p.endpoint ?? ""),
+      lastCheckedAt: typeof p.checkedAt === "string" ? p.checkedAt : null,
+      errorMessage:
+        typeof p.errorMessage === "string" && p.errorMessage.trim() ? p.errorMessage : undefined,
+    });
+    setLocalAIDiagnostics(diagnosticsFromCheckPayload(p));
+    if (next === "ready" && typeof p.checkedAt === "string") {
+      writeReadyCache({
+        ready: true,
+        checkedAt: p.checkedAt,
+        modelName: String(p.modelName ?? ""),
+        endpoint: String(p.endpoint ?? ""),
+      });
+    }
+  }, []);
+
+  const recheckLocalWriterForSetup = useCallback(async () => {
+    setSetupProbeBusy(true);
+    try {
+      const probe = await CheckLocalWriter();
+      applyCheckLocalWriterResult(probe);
+    } catch (e) {
+      setLocalWriterStatus("error");
+      setLocalAIDiagnostics(null);
+      setLocalWriterMeta({
+        modelName: startupContextRef.current?.modelName ?? "",
+        endpoint: startupContextRef.current?.endpoint ?? "",
+        lastCheckedAt: new Date().toISOString(),
+        errorMessage: `${e}`,
+      });
+    } finally {
+      setSetupProbeBusy(false);
+    }
+  }, [applyCheckLocalWriterResult]);
+
   const runReadinessProbe = useCallback(async () => {
     if (probingRef.current) return localWriterStatus;
     probingRef.current = true;
     try {
       const probe = await CheckLocalWriter();
-      const next = (probe?.status as LocalWriterStatus) ?? "error";
-      setLocalWriterStatus(next);
-      setLocalWriterMeta({
-        modelName: probe?.modelName ?? "",
-        endpoint: probe?.endpoint ?? "",
-        lastCheckedAt: probe?.checkedAt ?? null,
-        errorMessage: probe?.errorMessage || undefined,
-      });
-      if (next === "ready" && probe?.checkedAt) {
-        writeReadyCache({
-          ready: true,
-          checkedAt: probe.checkedAt,
-          modelName: probe.modelName ?? "",
-          endpoint: probe.endpoint ?? "",
-        });
-      }
-      return next;
+      applyCheckLocalWriterResult(probe);
+      return (probe?.status as LocalWriterStatus) ?? "error";
     } catch (e) {
       setLocalWriterStatus("error");
+      setLocalAIDiagnostics(null);
       setLocalWriterMeta({
         modelName: startupContextRef.current?.modelName ?? "",
         endpoint: startupContextRef.current?.endpoint ?? "",
@@ -435,7 +474,12 @@ function App() {
     } finally {
       probingRef.current = false;
     }
-  }, [localWriterStatus]);
+  }, [applyCheckLocalWriterResult, localWriterStatus]);
+
+  useEffect(() => {
+    if (!showSetupScreen) return;
+    void recheckLocalWriterForSetup();
+  }, [showSetupScreen, recheckLocalWriterForSetup]);
 
   useEffect(() => {
     let cancelled = false;
@@ -464,11 +508,15 @@ function App() {
       }
 
       if (ctx) {
+        const rawCtx = ctx as { ollamaHost?: string };
+        const host = typeof rawCtx.ollamaHost === "string" ? rawCtx.ollamaHost : "";
+        setSavedOllamaHost(host);
         startupContextRef.current = {
           setupCompleted: ctx.setupCompleted,
           githubConnected: ctx.githubConnected,
           modelName: ctx.modelName ?? "",
           endpoint: ctx.ollamaEndpoint ?? "",
+          ollamaHost: host,
         };
         if (ctx.selectedDefaultRange) {
           setPreset(ctx.selectedDefaultRange as RangePreset);
@@ -891,6 +939,12 @@ function App() {
     setShowSetupScreen(false);
   }, []);
 
+  const ollamaReachDisplay = (() => {
+    const e = (localWriterMeta?.endpoint || "").trim();
+    if (!e) return "127.0.0.1:11434";
+    return e.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  })();
+
   const storyAlerts = (
     <>
       {showLocalWriterBlocker && !loading ? (
@@ -902,13 +956,19 @@ function App() {
         >
           <p className="font-semibold">
             {localWriterStatus === "model_missing"
-              ? "The storytelling model isn't on this Mac yet."
-              : "Local writer is not ready yet."}
+              ? "Local writer is running, but qwen3:8b is not installed yet."
+              : localWriterStatus === "install_needed"
+                ? "Katha could not reach Ollama and did not find the Ollama CLI in this app's environment."
+                : localWriterStatus === "start_needed"
+                  ? `Katha could not reach Ollama at ${ollamaReachDisplay}.`
+                  : "Local writer is not ready yet."}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-amber-900/90">
             {localWriterStatus === "model_missing"
               ? "Open Local AI setup to download the model, or try again once it's installed."
-              : "Open setup or try again once Ollama is running."}
+              : localWriterStatus === "install_needed" || localWriterStatus === "start_needed"
+                ? "Open Local AI setup to install or start the server, or use Check again after Ollama is running."
+                : "Open setup or try again once Ollama is running."}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
@@ -1151,6 +1211,11 @@ function App() {
                 gitlabVerifying={gitlabVerifying}
                 showDetails={setupShowDetails}
                 onToggleDetails={() => setSetupShowDetails((prev) => !prev)}
+                localAIDiagnostics={localAIDiagnostics}
+                onRecheckLocalWriter={() => void recheckLocalWriterForSetup()}
+                setupProbeBusy={setupProbeBusy}
+                savedOllamaHost={savedOllamaHost}
+                onOllamaHostSaved={setSavedOllamaHost}
               />
             </motion.div>
           ) : (

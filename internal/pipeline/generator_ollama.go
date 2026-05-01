@@ -18,6 +18,7 @@ import (
 
 	"Katha/internal/bootstrap"
 	"Katha/internal/domain"
+	"Katha/internal/ollama"
 )
 
 var (
@@ -56,12 +57,11 @@ func stripThinkingTraces(s string) string {
 }
 
 const (
-	ollamaGenerateEndpoint = "http://127.0.0.1:11434/api/generate"
-	maxActivitiesTotal     = 200
-	maxActivitiesPerRepo   = 45
-	stage1CommitLimit      = 15
-	stage1PromptMaxChars   = 6000
-	stage2PromptMaxChars   = 4500
+	maxActivitiesTotal   = 200
+	maxActivitiesPerRepo = 45
+	stage1CommitLimit    = 15
+	stage1PromptMaxChars = 6000
+	stage2PromptMaxChars = 4500
 	// stage3TotalPromptMax is the combined budget for system + user prompts sent to Ollama for the final story.
 	stage3TotalPromptMax           = 9600
 	ollamaStage1Timeout            = 90 * time.Second
@@ -383,7 +383,7 @@ func (g OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity doma
 	diag := domain.GenerationDiagnostics{
 		Provider:      "ollama",
 		ModelName:     modelName,
-		Endpoint:      ollamaGenerateEndpoint,
+		Endpoint:      ollama.APIURL("/api/generate"),
 		StartedAt:     startedAt.Format(time.RFC3339),
 		ActivityCount: len(rawActivities),
 		FinalResult:   "failed",
@@ -2607,7 +2607,7 @@ func (g OllamaJournalGenerator) postOllamaGenerate(ctx context.Context, modelNam
 	if err != nil {
 		return stageResult{}, 0, "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollamaGenerateEndpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollama.APIURL("/api/generate"), bytes.NewReader(body))
 	if err != nil {
 		return stageResult{}, 0, "", err
 	}
@@ -2665,7 +2665,7 @@ func (g OllamaJournalGenerator) unloadModel(ctx context.Context, modelName strin
 		"stream":     false,
 	}
 	body, _ := json.Marshal(payload)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollamaGenerateEndpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollama.APIURL("/api/generate"), bytes.NewReader(body))
 	if err != nil {
 		return true, "failure", err
 	}

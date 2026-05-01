@@ -269,6 +269,21 @@ export interface SetupStatus {
   downloadLastStatus?: string;
 }
 
+/** Mirrors backend LocalAIDiagnosticsDTO / CheckLocalWriter payload. */
+export interface LocalAIDiagnostics {
+  apiReachable: boolean;
+  apiEndpoint: string;
+  apiError: string;
+  cliFound: boolean;
+  cliPath: string;
+  expectedModel: string;
+  installedModels: string[];
+  modelAvailable: boolean;
+  lastCheckAt: string;
+  platform: string;
+  appDataPath: string;
+}
+
 export interface GitHubVerificationResult {
   connected: boolean;
   username: string;

@@ -1,7 +1,11 @@
+import type { LocalAIDiagnostics } from "../types";
+
 export type LocalWriterStatus =
   | "checking"
   | "ready"
   | "not_running"
+  | "install_needed"
+  | "start_needed"
   | "model_missing"
   | "error";
 
@@ -87,6 +91,10 @@ export function statusLabel(status: LocalWriterStatus): string {
       return "Checking local writer\u2026";
     case "not_running":
       return "Local writer unavailable";
+    case "install_needed":
+      return "Install local writer";
+    case "start_needed":
+      return "Start local writer";
     case "model_missing":
       return "Model missing";
     case "error":
@@ -94,6 +102,29 @@ export function statusLabel(status: LocalWriterStatus): string {
     default:
       return "Checking local writer\u2026";
   }
+}
+
+export function diagnosticsFromCheckPayload(raw: unknown): LocalAIDiagnostics | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const d = r.diagnostics;
+  if (!d || typeof d !== "object") return null;
+  const x = d as Record<string, unknown>;
+  return {
+    apiReachable: Boolean(x.apiReachable),
+    apiEndpoint: String(x.apiEndpoint ?? ""),
+    apiError: String(x.apiError ?? ""),
+    cliFound: Boolean(x.cliFound),
+    cliPath: String(x.cliPath ?? ""),
+    expectedModel: String(x.expectedModel ?? ""),
+    installedModels: Array.isArray(x.installedModels)
+      ? x.installedModels.map((v) => String(v))
+      : [],
+    modelAvailable: Boolean(x.modelAvailable),
+    lastCheckAt: String(x.lastCheckAt ?? ""),
+    platform: String(x.platform ?? ""),
+    appDataPath: String(x.appDataPath ?? ""),
+  };
 }
 
 export const LOCAL_WRITER_FRESH_WINDOW_MS = FRESH_WINDOW_MS;

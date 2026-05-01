@@ -5,6 +5,7 @@ import { AnimatePresence } from "../ui/AnimatePresence";
 import type {
   GitHubVerificationResult,
   GitLabVerificationResult,
+  LocalAIDiagnostics,
   SetupStatus,
 } from "../../types";
 import { ConnectSourcePanel } from "./ConnectSourcePanel";
@@ -54,6 +55,11 @@ type Props = {
   onToggleDetails: () => void;
   welcomeDismissed: boolean;
   onDismissWelcome: () => void;
+  localAIDiagnostics: LocalAIDiagnostics | null;
+  onRecheckLocalWriter: () => void;
+  setupProbeBusy: boolean;
+  savedOllamaHost: string;
+  onOllamaHostSaved: (host: string) => void;
 };
 
 export function SetupWizard({
@@ -80,6 +86,11 @@ export function SetupWizard({
   onToggleDetails,
   welcomeDismissed,
   onDismissWelcome,
+  localAIDiagnostics,
+  onRecheckLocalWriter,
+  setupProbeBusy,
+  savedOllamaHost,
+  onOllamaHostSaved,
 }: Props) {
   const [tokenInput, setTokenInput] = useState("");
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -126,6 +137,11 @@ export function SetupWizard({
     showDetails,
     onToggleDetails,
     onDismissWelcome,
+    localAIDiagnostics,
+    onRecheckLocalWriter,
+    setupProbeBusy,
+    savedOllamaHost,
+    onOllamaHostSaved,
   });
 
   return (
@@ -266,6 +282,11 @@ function renderStage({
   showDetails,
   onToggleDetails,
   onDismissWelcome,
+  localAIDiagnostics,
+  onRecheckLocalWriter,
+  setupProbeBusy,
+  savedOllamaHost,
+  onOllamaHostSaved,
 }: {
   stage: JourneyStage;
   status: SetupStatus | null;
@@ -304,6 +325,11 @@ function renderStage({
   showDetails: boolean;
   onToggleDetails: () => void;
   onDismissWelcome: () => void;
+  localAIDiagnostics: LocalAIDiagnostics | null;
+  onRecheckLocalWriter: () => void;
+  setupProbeBusy: boolean;
+  savedOllamaHost: string;
+  onOllamaHostSaved: (host: string) => void;
 }) {
   if (stage === "welcome") {
     return (
@@ -376,7 +402,16 @@ function renderStage({
           transition={{ duration: 0.2, ease: "easeOut" }}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <LocalAiSetupPanel status={status} inProgress={inProgress} onSetup={onSetup} />
+          <LocalAiSetupPanel
+            status={status}
+            inProgress={inProgress}
+            onSetup={onSetup}
+            diagnostics={localAIDiagnostics}
+            onCheckAgain={onRecheckLocalWriter}
+            checkBusy={setupProbeBusy}
+            savedOllamaHost={savedOllamaHost}
+            onOllamaHostSaved={onOllamaHostSaved}
+          />
         </motion.div>
       );
     case "connect-source":

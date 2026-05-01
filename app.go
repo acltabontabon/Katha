@@ -17,6 +17,7 @@ import (
 	"Katha/internal/credentials"
 	"Katha/internal/domain"
 	intgithub "Katha/internal/integration/github"
+	"Katha/internal/ollama"
 	"Katha/internal/pipeline"
 	"Katha/internal/source"
 	srcgithub "Katha/internal/source/github"
@@ -320,20 +321,37 @@ type StartupContextDTO struct {
 	SelectedDefaultRange  string `json:"selectedDefaultRange"`
 	ModelName             string `json:"modelName"`
 	OllamaEndpoint        string `json:"ollamaEndpoint"`
+	OllamaHost            string `json:"ollamaHost,omitempty"`
 	LastKnownLocalAIReady bool   `json:"lastKnownLocalAIReady"`
 	LastLocalAIReadyAt    string `json:"lastLocalAIReadyAt"`
 	HasSavedChapters      bool   `json:"hasSavedChapters"`
 }
 
+// LocalAIDiagnosticsDTO mirrors bootstrap.LocalAIDiagnostics for the Wails API.
+type LocalAIDiagnosticsDTO struct {
+	APIReachable    bool     `json:"apiReachable"`
+	APIEndpoint     string   `json:"apiEndpoint"`
+	APIError        string   `json:"apiError"`
+	CLIFound        bool     `json:"cliFound"`
+	CLIPath         string   `json:"cliPath"`
+	ExpectedModel   string   `json:"expectedModel"`
+	InstalledModels []string `json:"installedModels"`
+	ModelAvailable  bool     `json:"modelAvailable"`
+	LastCheckAt     string   `json:"lastCheckAt"`
+	Platform        string   `json:"platform"`
+	AppDataPath     string   `json:"appDataPath"`
+}
+
 type LocalWriterStatusDTO struct {
-	Status       string `json:"status"`
-	Installed    bool   `json:"installed"`
-	Running      bool   `json:"running"`
-	ModelPresent bool   `json:"modelPresent"`
-	ModelName    string `json:"modelName"`
-	Endpoint     string `json:"endpoint"`
-	ErrorMessage string `json:"errorMessage"`
-	CheckedAt    string `json:"checkedAt"`
+	Status       string                `json:"status"`
+	Installed    bool                  `json:"installed"`
+	Running      bool                  `json:"running"`
+	ModelPresent bool                  `json:"modelPresent"`
+	ModelName    string                `json:"modelName"`
+	Endpoint     string                `json:"endpoint"`
+	ErrorMessage string                `json:"errorMessage"`
+	CheckedAt    string                `json:"checkedAt"`
+	Diagnostics  LocalAIDiagnosticsDTO `json:"diagnostics"`
 }
 
 // ChapterSummaryDTO is a lightweight row for the recent-chapters list.
@@ -413,9 +431,11 @@ func sourceCountsForPersist(k domain.Katha, s ActivitySummaryDTO) domain.SourceA
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.initChapterPersistence(ctx)
+	ollama.SetAppHostOverride("")
 	settings, err := a.settingsStore.Load(ctx)
 	if err == nil {
 		a.settings = settings
+		ollama.SetAppHostOverride(strings.TrimSpace(settings.OllamaHost))
 		a.setupCompleted = settings.SetupCompleted || settings.LocalAIReady
 		a.defaultModelName = bootstrap.DefaultModel
 		needsModelPersist := false
@@ -806,7 +826,8 @@ func (a *App) GetStartupContext() (StartupContextDTO, error) {
 		GitLabHost:            a.settings.GitLabHost,
 		SelectedDefaultRange:  a.selectedRange(),
 		ModelName:             a.defaultModelName,
-		OllamaEndpoint:        bootstrap.DefaultEndpoint,
+		OllamaEndpoint:        ollama.ResolveBaseURL(),
+		OllamaHost:            strings.TrimSpace(a.settings.OllamaHost),
 		LastKnownLocalAIReady: a.settings.LastLocalAIReadyAt != "" && a.settings.LastLocalAIReadyModel == a.defaultModelName,
 		LastLocalAIReadyAt:    a.settings.LastLocalAIReadyAt,
 		HasSavedChapters:      hasChapters,
@@ -819,6 +840,13 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 	modelName := a.defaultModelName
 	probe := a.bootstrapper.Probe(a.ctx, modelName)
 	now := time.Now().UTC().Format(time.RFC3339)
+	appData := ""
+	if a.chapterRepo != nil {
+		appData = a.chapterRepo.Path()
+	}
+	d := probe.Diagnostics
+	d.LastCheckAt = now
+	d.AppDataPath = appData
 	dto := LocalWriterStatusDTO{
 		Status:       probe.Status,
 		Installed:    probe.Installed,
@@ -828,6 +856,19 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 		Endpoint:     probe.Endpoint,
 		ErrorMessage: probe.ErrorMessage,
 		CheckedAt:    now,
+		Diagnostics: LocalAIDiagnosticsDTO{
+			APIReachable:    d.APIReachable,
+			APIEndpoint:     d.APIEndpoint,
+			APIError:        d.APIError,
+			CLIFound:        d.CLIFound,
+			CLIPath:         d.CLIPath,
+			ExpectedModel:   d.ExpectedModel,
+			InstalledModels: append([]string(nil), d.InstalledModels...),
+			ModelAvailable:  d.ModelAvailable,
+			LastCheckAt:     d.LastCheckAt,
+			Platform:        d.Platform,
+			AppDataPath:     d.AppDataPath,
+		},
 	}
 	if probe.Status == bootstrap.ProbeStatusReady {
 		a.settings.LastLocalAIReadyAt = now
@@ -835,6 +876,14 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 		_ = a.settingsStore.Save(a.ctx, a.settings)
 	}
 	return dto, nil
+}
+
+// SetOllamaHost persists an optional Ollama API base URL (e.g. http://127.0.0.1:11434).
+// Pass an empty string to clear the override and use OLLAMA_HOST / the default.
+func (a *App) SetOllamaHost(host string) error {
+	a.settings.OllamaHost = strings.TrimSpace(host)
+	ollama.SetAppHostOverride(a.settings.OllamaHost)
+	return a.settingsStore.Save(a.ctx, a.settings)
 }
 
 // computeNeedsOnboarding decides whether the legacy SetupStatusDTO should

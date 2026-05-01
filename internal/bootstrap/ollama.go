@@ -16,12 +16,13 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"Katha/internal/ollama"
 )
 
 const (
 	DefaultModel         = "qwen3:8b"
-	DefaultEndpoint      = "http://127.0.0.1:11434"
-	ollamaEndpoint       = DefaultEndpoint
+	DefaultEndpoint      = ollama.DefaultBaseURL
 	manualInstallURLMac  = "https://ollama.com/download/mac"
 	testPrompt           = "Write one short, grounded sentence about a productive coding day. Plain English. No filler."
 	defaultHTTPTimeout   = 25 * time.Second
@@ -76,23 +77,40 @@ type OllamaBootstrapper interface {
 	TestModel(ctx context.Context, modelName string) error
 }
 
+// LocalAIDiagnostics captures API vs CLI state for the Local AI setup panel.
+type LocalAIDiagnostics struct {
+	APIReachable    bool     `json:"apiReachable"`
+	APIEndpoint     string   `json:"apiEndpoint"`
+	APIError        string   `json:"apiError"`
+	CLIFound        bool     `json:"cliFound"`
+	CLIPath         string   `json:"cliPath"`
+	ExpectedModel   string   `json:"expectedModel"`
+	InstalledModels []string `json:"installedModels"`
+	ModelAvailable  bool     `json:"modelAvailable"`
+	LastCheckAt     string   `json:"lastCheckAt"`
+	Platform        string   `json:"platform"`
+	AppDataPath     string   `json:"appDataPath"`
+}
+
 // ReadinessProbe is a lightweight, non-generating snapshot of local-AI health.
-// Status is one of: "ready", "not_running", "model_missing", "error".
+// Status is one of: "ready", "start_needed", "install_needed", "model_missing", "error".
 type ReadinessProbe struct {
-	Status       string `json:"status"`
-	Installed    bool   `json:"installed"`
-	Running      bool   `json:"running"`
-	ModelPresent bool   `json:"modelPresent"`
-	ModelName    string `json:"modelName"`
-	Endpoint     string `json:"endpoint"`
-	ErrorMessage string `json:"errorMessage"`
+	Status       string             `json:"status"`
+	Installed    bool               `json:"installed"`
+	Running      bool               `json:"running"`
+	ModelPresent bool               `json:"modelPresent"`
+	ModelName    string             `json:"modelName"`
+	Endpoint     string             `json:"endpoint"`
+	ErrorMessage string             `json:"errorMessage"`
+	Diagnostics  LocalAIDiagnostics `json:"diagnostics"`
 }
 
 const (
-	ProbeStatusReady        = "ready"
-	ProbeStatusNotRunning   = "not_running"
-	ProbeStatusModelMissing = "model_missing"
-	ProbeStatusError        = "error"
+	ProbeStatusReady         = "ready"
+	ProbeStatusStartNeeded   = "start_needed"
+	ProbeStatusInstallNeeded = "install_needed"
+	ProbeStatusModelMissing  = "model_missing"
+	ProbeStatusError         = "error"
 )
 
 type DefaultOllamaBootstrapper struct {
@@ -105,90 +123,212 @@ func NewOllamaBootstrapper() *DefaultOllamaBootstrapper {
 	}
 }
 
+func (b *DefaultOllamaBootstrapper) baseURL() string {
+	return ollama.ResolveBaseURL()
+}
+
+type apiTagsResult struct {
+	OK      bool
+	Status  int
+	Models  []string
+	ErrText string
+}
+
+func displayOllamaAddr(base string) string {
+	base = strings.TrimSuffix(strings.TrimSpace(base), "/")
+	if strings.HasPrefix(base, "http://") {
+		return strings.TrimPrefix(base, "http://")
+	}
+	if strings.HasPrefix(base, "https://") {
+		return strings.TrimPrefix(base, "https://")
+	}
+	return base
+}
+
+func (b *DefaultOllamaBootstrapper) fetchAPITags(ctx context.Context, base string) apiTagsResult {
+	u := strings.TrimSuffix(base, "/") + "/api/tags"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return apiTagsResult{ErrText: err.Error()}
+	}
+	res, err := b.httpClient.Do(req)
+	if err != nil {
+		return apiTagsResult{ErrText: err.Error()}
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		msg := strings.TrimSpace(string(body))
+		if msg == "" {
+			msg = http.StatusText(res.StatusCode)
+		}
+		return apiTagsResult{Status: res.StatusCode, ErrText: msg}
+	}
+	models, err := parseTagsModelsJSON(body)
+	if err != nil {
+		return apiTagsResult{Status: res.StatusCode, ErrText: err.Error()}
+	}
+	return apiTagsResult{OK: true, Status: res.StatusCode, Models: models}
+}
+
+// parseTagsModelsJSON extracts model names from GET /api/tags JSON.
+func parseTagsModelsJSON(body []byte) ([]string, error) {
+	var parsed struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(parsed.Models))
+	for _, m := range parsed.Models {
+		if n := strings.TrimSpace(m.Name); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+func modelInstalledInList(want string, names []string) bool {
+	want = strings.TrimSpace(want)
+	for _, n := range names {
+		if strings.EqualFold(strings.TrimSpace(n), want) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *DefaultOllamaBootstrapper) lookupOllamaCLI(ctx context.Context) (path string, ok bool) {
+	_ = ctx
+	// Only LookPath reflects what a GUI app can run as `ollama` without an absolute path
+	// (same as Start's exec.CommandContext(ctx, "ollama", "serve")).
+	if p, err := exec.LookPath("ollama"); err == nil && p != "" {
+		return p, true
+	}
+	return "", false
+}
+
 func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName string) SetupStatus {
 	model := resolveModel(modelName)
+	base := b.baseURL()
 	status := SetupStatus{
 		CurrentStep:     string(StepCheckingOllama),
-		ProgressMessage: "Looking for Ollama on your system…",
+		ProgressMessage: "Checking your local writer…",
 		CanOpenOllama:   runtime.GOOS == "darwin",
 	}
-	status.Installed = b.IsInstalled(ctx)
-	if !status.Installed {
-		status.ActionableMessage = "I couldn't find Ollama on this machine yet."
-		status.SuggestedActions = []string{
-			"Click Set up local AI to install it automatically.",
-			"If install does not start, install Ollama manually and retry.",
+	tags := b.fetchAPITags(ctx, base)
+	cliPath, cliFound := b.lookupOllamaCLI(ctx)
+	_ = cliPath
+
+	if tags.OK {
+		status.Installed = true
+		status.Running = true
+		if !cliFound {
+			status.ProgressMessage = "Local writer is running. The Ollama CLI was not found, but Katha can still use the local server."
+		} else {
+			status.ProgressMessage = "Checking whether your local writer is responding…"
 		}
+		if !modelInstalledInList(model, tags.Models) {
+			status.ErrorCode = string(ErrCodeModelNotFound)
+			status.ActionableMessage = fmt.Sprintf("Local writer is running, but %s is not installed yet.", model)
+			status.SuggestedActions = []string{
+				"Click Set up local AI to download the model.",
+				"Keep this app open while the download finishes.",
+				fmt.Sprintf("Or run: ollama pull %s", model),
+			}
+			return status
+		}
+		status.ProgressMessage = "Checking for the storytelling model…"
+		status.ModelAvailable = true
+		if err := b.TestModel(ctx, model); err != nil {
+			friendly, action, code, suggestions := friendlyError(err)
+			status.ErrorMessage = friendly
+			status.ActionableMessage = action
+			status.Details = err.Error()
+			status.ErrorCode = string(code)
+			status.SuggestedActions = suggestions
+			return status
+		}
+		status.TestPassed = true
+		preview, _ := b.testModelPreview(ctx, model)
+		status.TestPreview = preview
+		status.CurrentStep = string(StepCompleted)
+		status.ProgressMessage = "Local writer is ready."
 		return status
 	}
-	status.ProgressMessage = "Checking whether Ollama is responding…"
-	status.Running = b.IsRunning(ctx)
-	if !status.Running {
+
+	status.Running = false
+	status.Installed = cliFound
+	reachErr := fmt.Sprintf("Katha could not reach Ollama at %s.", displayOllamaAddr(base))
+	if cliFound {
 		status.ErrorCode = string(ErrCodeNotRunning)
-		status.ActionableMessage = "Ollama isn't running yet. Let's try starting it again."
+		status.ActionableMessage = reachErr
 		status.SuggestedActions = []string{
-			"Click Check Again to rerun the full readiness check.",
-			"Open Ollama manually, then click Retry.",
-			"Restart the app if needed.",
+			"Open the Ollama app or run `ollama serve`, then click Check Again.",
+			"Confirm nothing else is blocking the API port.",
 		}
 		return status
 	}
-	status.ProgressMessage = "Checking for the storytelling model…"
-	status.ModelAvailable = b.isModelAvailable(ctx, model)
-	if !status.ModelAvailable {
-		status.ErrorCode = string(ErrCodeModelNotFound)
-		status.ActionableMessage = "The storytelling model isn't ready yet. I'll download it now."
-		status.SuggestedActions = []string{
-			"Click Set up local AI to download the default model.",
-			"Keep this app open while the download finishes.",
-		}
-		return status
+	status.ActionableMessage = reachErr + " Ollama may not be installed on this Mac."
+	status.SuggestedActions = []string{
+		"Click Set up local AI to install it automatically.",
+		"If install does not start, install Ollama manually from " + manualInstallURLMac + ".",
 	}
-	if err := b.TestModel(ctx, model); err != nil {
-		friendly, action, code, suggestions := friendlyError(err)
-		status.ErrorMessage = friendly
-		status.ActionableMessage = action
-		status.Details = err.Error()
-		status.ErrorCode = string(code)
-		status.SuggestedActions = suggestions
-		return status
-	}
-	status.TestPassed = true
-	preview, _ := b.testModelPreview(ctx, model)
-	status.TestPreview = preview
-	status.CurrentStep = string(StepCompleted)
-	status.ProgressMessage = "Local writer is ready."
 	return status
 }
 
 // Probe runs a lightweight local-AI readiness check that does not generate.
-// It only inspects whether Ollama is installed, reachable, and whether the
-// requested model is present in the local model list.
 func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string) ReadinessProbe {
 	model := resolveModel(modelName)
+	base := b.baseURL()
+	diag := LocalAIDiagnostics{
+		APIEndpoint:   base,
+		ExpectedModel: model,
+		Platform:      runtime.GOOS,
+	}
+	tags := b.fetchAPITags(ctx, base)
+	diag.APIReachable = tags.OK
+	if !tags.OK && tags.ErrText != "" {
+		diag.APIError = tags.ErrText
+	}
+	diag.InstalledModels = append([]string(nil), tags.Models...)
+	cliPath, cliOK := b.lookupOllamaCLI(ctx)
+	diag.CLIFound = cliOK
+	diag.CLIPath = cliPath
+
 	probe := ReadinessProbe{
-		ModelName: model,
-		Endpoint:  ollamaEndpoint,
+		ModelName:   model,
+		Endpoint:    base,
+		Diagnostics: diag,
 	}
-	probe.Installed = b.IsInstalled(ctx)
-	probe.Running = b.IsRunning(ctx)
-	if !probe.Running {
-		if probe.Installed {
-			probe.Status = ProbeStatusNotRunning
-			probe.ErrorMessage = "Ollama is installed but not reachable."
-		} else {
-			probe.Status = ProbeStatusNotRunning
-			probe.ErrorMessage = "Ollama is not installed or not reachable."
+
+	if tags.OK {
+		probe.Running = true
+		probe.Installed = true
+		probe.ModelPresent = modelInstalledInList(model, tags.Models)
+		diag.ModelAvailable = probe.ModelPresent
+		probe.Diagnostics = diag
+		if !probe.ModelPresent {
+			probe.Status = ProbeStatusModelMissing
+			probe.ErrorMessage = fmt.Sprintf("Local writer is running, but %s is not installed yet.", model)
+			return probe
 		}
+		probe.Status = ProbeStatusReady
 		return probe
 	}
-	probe.ModelPresent = b.isModelAvailable(ctx, model)
-	if !probe.ModelPresent {
-		probe.Status = ProbeStatusModelMissing
-		probe.ErrorMessage = fmt.Sprintf("Model %s is not available locally.", model)
+
+	probe.Running = false
+	probe.Installed = cliOK
+	diag.ModelAvailable = false
+	probe.Diagnostics = diag
+	probe.ErrorMessage = fmt.Sprintf("Katha could not reach Ollama at %s.", displayOllamaAddr(base))
+	if cliOK {
+		probe.Status = ProbeStatusStartNeeded
 		return probe
 	}
-	probe.Status = ProbeStatusReady
+	probe.Status = ProbeStatusInstallNeeded
 	return probe
 }
 
@@ -196,7 +336,7 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 	model := resolveModel(modelName)
 	status := SetupStatus{
 		CurrentStep:     string(StepCheckingOllama),
-		ProgressMessage: "Looking for Ollama on your system…",
+		ProgressMessage: "Checking your local writer…",
 		CanOpenOllama:   runtime.GOOS == "darwin",
 	}
 	emit := func() {
@@ -204,48 +344,73 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 			onProgress(status)
 		}
 	}
-	status.Installed = b.IsInstalled(ctx)
-	emit()
-	if !status.Installed {
-		status.CurrentStep = string(StepInstalling)
-		status.ProgressMessage = "Installing Ollama via Homebrew…"
+	base := b.baseURL()
+	tags := b.fetchAPITags(ctx, base)
+	readyForModel := false
+	if tags.OK {
+		status.Installed = true
+		status.Running = true
+		status.ProgressMessage = "Local writer is already running."
 		emit()
-		if err := b.installOllama(ctx, func(msg string) {
-			status.ProgressMessage = msg
-			emit()
-		}); err != nil {
-			return withError(status, err)
-		}
-		status.Installed = b.IsInstalled(ctx)
-		if !status.Installed {
-			return withError(status, errors.New("ollama installation was attempted but Ollama is still unavailable"))
-		}
+		readyForModel = true
 	}
 
-	status.CurrentStep = string(StepStarting)
-	status.ProgressMessage = "Starting Ollama in the background…"
-	emit()
-	if !b.IsRunning(ctx) {
-		if err := b.Start(ctx); err != nil {
-			return withError(status, err)
+	if !readyForModel {
+		_, cliFound := b.lookupOllamaCLI(ctx)
+		status.Installed = cliFound
+		emit()
+
+		if !cliFound {
+			if runtime.GOOS != "darwin" {
+				return withError(status, newBootstrapError(ErrCodeInstallUnsupported, errors.New("automatic installation is currently available on macOS only")))
+			}
+			status.CurrentStep = string(StepInstalling)
+			status.ProgressMessage = "Installing Ollama via Homebrew…"
+			emit()
+			if err := b.installOllama(ctx, func(msg string) {
+				status.ProgressMessage = msg
+				emit()
+			}); err != nil {
+				return withError(status, err)
+			}
+			tags = b.fetchAPITags(ctx, base)
+			if tags.OK {
+				status.Installed = true
+				status.Running = true
+				readyForModel = true
+			} else {
+				_, cliAfter := b.lookupOllamaCLI(ctx)
+				if !cliAfter {
+					return withError(status, newBootstrapError(ErrCodeNotReachable, fmt.Errorf("after install, Katha still could not reach Ollama at %s", displayOllamaAddr(base))))
+				}
+				status.Installed = true
+			}
+		}
+
+		if !readyForModel {
+			status.CurrentStep = string(StepStarting)
+			status.ProgressMessage = "Starting Ollama in the background…"
+			emit()
+			if !b.fetchAPITags(ctx, base).OK {
+				if err := b.Start(ctx); err != nil {
+					return withError(status, err)
+				}
+				time.Sleep(startupGracePeriod)
+				status.ProgressMessage = "Waiting for Ollama to accept connections…"
+				emit()
+				if err := waitForRunning(ctx, b, defaultStartupWait); err != nil {
+					return withError(status, newBootstrapError(ErrCodeTimeout, fmt.Errorf("ollama server fails to start: %w", err)))
+				}
+			}
+			tags = b.fetchAPITags(ctx, base)
+			if !tags.OK {
+				return withError(status, newBootstrapError(ErrCodeNotReachable, fmt.Errorf("Katha could not reach Ollama at %s", displayOllamaAddr(base))))
+			}
+			status.Installed = true
+			status.Running = true
+			emit()
 		}
 	}
-	time.Sleep(startupGracePeriod)
-	status.ProgressMessage = "Waiting for Ollama to accept connections…"
-	emit()
-	status.Running = b.IsRunning(ctx)
-	if !status.Running {
-		startErr := b.Start(ctx)
-		if startErr != nil {
-			return withError(status, startErr)
-		}
-		time.Sleep(startupGracePeriod)
-		status.Running = b.IsRunning(ctx)
-		if !status.Running {
-			return withError(status, newBootstrapError(ErrCodeNotReachable, errors.New("ollama did not become reachable after retrying startup")))
-		}
-	}
-	emit()
 
 	status.CurrentStep = string(StepDownloading)
 	status.DownloadCompleted = 0
@@ -299,33 +464,37 @@ func (b *DefaultOllamaBootstrapper) RunModelTest(ctx context.Context, modelName 
 		ProgressMessage: "Verifying the model can generate a Katha…",
 		CanOpenOllama:   runtime.GOOS == "darwin",
 	}
-	status.Installed = b.IsInstalled(ctx)
-	if !status.Installed {
-		status.ErrorCode = string(ErrCodeUnknown)
-		status.ActionableMessage = "I couldn't find Ollama on this machine yet."
-		status.SuggestedActions = []string{
-			"Run full setup to install Ollama.",
-		}
-		return status
-	}
-	status.Running = b.IsRunning(ctx)
-	if !status.Running {
+	base := b.baseURL()
+	tags := b.fetchAPITags(ctx, base)
+	if !tags.OK {
+		_, cliFound := b.lookupOllamaCLI(ctx)
+		status.Installed = cliFound
+		status.Running = false
 		status.ErrorCode = string(ErrCodeNotRunning)
-		status.ActionableMessage = "Ollama isn't running yet. Please start it, then test again."
-		status.SuggestedActions = []string{
-			"Open Ollama manually, then click Test again.",
+		status.ActionableMessage = fmt.Sprintf("Katha could not reach Ollama at %s.", displayOllamaAddr(base))
+		if cliFound {
+			status.SuggestedActions = []string{
+				"Open Ollama manually, then click Test again.",
+			}
+		} else {
+			status.SuggestedActions = []string{
+				"Run full setup to install Ollama.",
+			}
 		}
 		return status
 	}
-	status.ModelAvailable = b.isModelAvailable(ctx, model)
-	if !status.ModelAvailable {
+	status.Installed = true
+	status.Running = true
+	if !modelInstalledInList(model, tags.Models) {
 		status.ErrorCode = string(ErrCodeModelNotFound)
-		status.ActionableMessage = "The storytelling model isn't ready yet. Run setup to download it."
+		status.ActionableMessage = fmt.Sprintf("Local writer is running, but %s is not installed yet.", model)
 		status.SuggestedActions = []string{
 			"Run full setup to download the model.",
+			fmt.Sprintf("Or run: ollama pull %s", model),
 		}
 		return status
 	}
+	status.ModelAvailable = true
 	preview, err := b.testModelPreview(ctx, model)
 	if err != nil {
 		return withError(status, err)
@@ -339,21 +508,12 @@ func (b *DefaultOllamaBootstrapper) RunModelTest(ctx context.Context, modelName 
 }
 
 func (b *DefaultOllamaBootstrapper) IsInstalled(ctx context.Context) bool {
-	cmd := exec.CommandContext(ctx, "ollama", "--version")
-	return cmd.Run() == nil
+	_, ok := b.lookupOllamaCLI(ctx)
+	return ok
 }
 
 func (b *DefaultOllamaBootstrapper) IsRunning(ctx context.Context) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ollamaEndpoint+"/api/tags", nil)
-	if err != nil {
-		return false
-	}
-	res, err := b.httpClient.Do(req)
-	if err != nil {
-		return false
-	}
-	defer res.Body.Close()
-	return res.StatusCode >= 200 && res.StatusCode < 300
+	return b.fetchAPITags(ctx, b.baseURL()).OK
 }
 
 func (b *DefaultOllamaBootstrapper) Start(ctx context.Context) error {
@@ -396,7 +556,8 @@ func (b *DefaultOllamaBootstrapper) pullModelStream(ctx context.Context, model s
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollamaEndpoint+"/api/pull", bytes.NewReader(body))
+	u := strings.TrimSuffix(b.baseURL(), "/") + "/api/pull"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -488,7 +649,8 @@ func (b *DefaultOllamaBootstrapper) testModelPreview(ctx context.Context, modelN
 		"prompt": testPrompt,
 	}
 	body, _ := json.Marshal(payload)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollamaEndpoint+"/api/generate", bytes.NewReader(body))
+	u := strings.TrimSuffix(b.baseURL(), "/") + "/api/generate"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -524,32 +686,11 @@ func (b *DefaultOllamaBootstrapper) testModelPreview(ctx context.Context, modelN
 }
 
 func (b *DefaultOllamaBootstrapper) isModelAvailable(ctx context.Context, modelName string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ollamaEndpoint+"/api/tags", nil)
-	if err != nil {
+	tags := b.fetchAPITags(ctx, b.baseURL())
+	if !tags.OK {
 		return false
 	}
-	res, err := b.httpClient.Do(req)
-	if err != nil {
-		return false
-	}
-	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return false
-	}
-	var parsed struct {
-		Models []struct {
-			Name string `json:"name"`
-		} `json:"models"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&parsed); err != nil {
-		return false
-	}
-	for _, model := range parsed.Models {
-		if model.Name == modelName {
-			return true
-		}
-	}
-	return false
+	return modelInstalledInList(modelName, tags.Models)
 }
 
 func (b *DefaultOllamaBootstrapper) installOllama(ctx context.Context, onFoundOffPATH func(msg string)) error {
@@ -673,7 +814,7 @@ func friendlyError(err error) (string, string, BootstrapErrorCode, []string) {
 			"Keep your internet connection active during download.",
 		}
 	case ErrCodeModelPullFailed:
-		return "The model download did not finish.", "Check your internet connection and retry.", code, []string{
+		return "The model download did not finish.", fmt.Sprintf("Katha could not download %s. Check your connection or try running `ollama pull %s`.", DefaultModel, DefaultModel), code, []string{
 			"Retry the setup.",
 			"Verify your network connection.",
 		}

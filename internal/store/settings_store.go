@@ -10,11 +10,13 @@ import (
 )
 
 type AppSettings struct {
-	SetupCompleted        bool   `json:"setupCompleted"`
-	LocalAIReady          bool   `json:"localAIReady"`
-	GitHubConnected       bool   `json:"githubConnected"`
-	SelectedDefaultRange  string `json:"selectedDefaultRange"`
-	ModelName             string `json:"modelName"`
+	SetupCompleted       bool   `json:"setupCompleted"`
+	LocalAIReady         bool   `json:"localAIReady"`
+	GitHubConnected      bool   `json:"githubConnected"`
+	SelectedDefaultRange string `json:"selectedDefaultRange"`
+	ModelName            string `json:"modelName"`
+	// OllamaHost is an optional full base URL (e.g. http://127.0.0.1:11434). Empty uses OLLAMA_HOST / default.
+	OllamaHost            string `json:"ollamaHost,omitempty"`
 	GitHubUsername        string `json:"githubUsername"`
 	GitHubAvatarURL       string `json:"githubAvatarUrl"`
 	LastLocalAIReadyAt    string `json:"lastLocalAIReadyAt"`

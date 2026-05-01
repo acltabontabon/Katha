@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
 import { AnimatePresence } from "../ui/AnimatePresence";
-import { Check, Loader2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { GetLocalDataPath } from "../../../wailsjs/go/main/App";
+import { GetLocalDataPath, SetOllamaHost } from "../../../wailsjs/go/main/App";
 import { useSourceProvider } from "../../hooks/useSourceProvider";
-import type { SetupStatus } from "../../types";
+import type { LocalAIDiagnostics, SetupStatus } from "../../types";
 import { SetupActionPanel } from "./SetupActionPanel";
 
 const MODEL_LABEL = "qwen3:8b";
@@ -45,22 +45,54 @@ function stepIndex(currentStep: string): number {
   return 0;
 }
 
+function diagRow(label: string, value: string): JSX.Element {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-x-2 gap-y-0.5 border-b border-parchment-200/60 py-1 last:border-b-0">
+      <span className="font-medium text-ink-600">{label}</span>
+      <span className="break-all font-mono text-[10px] text-ink-700">{value || "—"}</span>
+    </div>
+  );
+}
+
 type Props = {
   status: SetupStatus | null;
   inProgress: boolean;
   onSetup: () => void;
+  diagnostics: LocalAIDiagnostics | null;
+  onCheckAgain: () => void;
+  checkBusy: boolean;
+  savedOllamaHost: string;
+  onOllamaHostSaved?: (host: string) => void;
 };
 
-export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
+export function LocalAiSetupPanel({
+  status,
+  inProgress,
+  onSetup,
+  diagnostics,
+  onCheckAgain,
+  checkBusy,
+  savedOllamaHost,
+  onOllamaHostSaved,
+}: Props) {
   const { activityLabel } = useSourceProvider();
   const [elapsedMs, setElapsedMs] = useState(0);
   const [localDataPath, setLocalDataPath] = useState("");
+  const [showDiag, setShowDiag] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [hostDraft, setHostDraft] = useState(savedOllamaHost);
+  const [hostSaving, setHostSaving] = useState(false);
+  const [hostMessage, setHostMessage] = useState("");
 
   useEffect(() => {
     void GetLocalDataPath()
       .then((p: unknown) => setLocalDataPath(typeof p === "string" ? p : ""))
       .catch(() => setLocalDataPath(""));
   }, []);
+
+  useEffect(() => {
+    setHostDraft(savedOllamaHost);
+  }, [savedOllamaHost]);
 
   useEffect(() => {
     if (!inProgress) {
@@ -86,6 +118,28 @@ export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
     ? Math.min(100, Math.max(0, Math.round((downloadDone * 100) / downloadTotal)))
     : null;
   const onDownloadStep = currentStep === "Downloading model" && inProgress;
+
+  const onSaveHost = async () => {
+    setHostMessage("");
+    setHostSaving(true);
+    try {
+      const trimmed = hostDraft.trim();
+      await SetOllamaHost(trimmed);
+      onOllamaHostSaved?.(trimmed);
+      setHostMessage("Saved. Katha will use this URL for the Ollama API.");
+      await onCheckAgain();
+    } catch (e) {
+      setHostMessage(`${e}`);
+    } finally {
+      setHostSaving(false);
+    }
+  };
+
+  const d = diagnostics;
+  const modelsPreview =
+    d?.installedModels?.length && d.installedModels.length > 12
+      ? `${d.installedModels.slice(0, 12).join(", ")}… (${d.installedModels.length} total)`
+      : (d?.installedModels ?? []).join(", ");
 
   return (
     <div className="flex h-full min-h-0 max-h-full flex-col">
@@ -189,7 +243,86 @@ export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
           primaryAction={onSetup}
           primaryDisabled={inProgress}
           primaryLoading={inProgress}
+          secondaryLabel={checkBusy ? "Checking…" : "Check again"}
+          secondaryAction={() => void onCheckAgain()}
+          secondaryDisabled={inProgress || checkBusy}
         />
+      </div>
+
+      <div className="mt-3 shrink-0 rounded-2xl border border-parchment-200/80 bg-parchment-50/80">
+        <button
+          type="button"
+          onClick={() => setShowDiag((v) => !v)}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-ink-700"
+        >
+          {showDiag ? (
+            <ChevronDown className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+          )}
+          Show details
+        </button>
+        {showDiag && d ? (
+          <div className="border-t border-parchment-200/70 px-3 py-2 text-[11px] leading-snug">
+            {diagRow("apiReachable", String(d.apiReachable))}
+            {diagRow("apiEndpoint", d.apiEndpoint)}
+            {diagRow("apiError", d.apiError)}
+            {diagRow("cliFound", String(d.cliFound))}
+            {diagRow("cliPath", d.cliPath)}
+            {diagRow("expectedModel", d.expectedModel)}
+            {diagRow("installedModels", modelsPreview || "—")}
+            {diagRow("modelAvailable", String(d.modelAvailable))}
+            {diagRow("lastCheckAt", d.lastCheckAt)}
+            {diagRow("platform", d.platform)}
+            {diagRow("appDataPath", d.appDataPath || localDataPath)}
+          </div>
+        ) : showDiag ? (
+          <p className="border-t border-parchment-200/70 px-3 py-2 text-[11px] text-ink-500">
+            Run &quot;Check again&quot; to load diagnostics.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="mt-2 shrink-0 rounded-2xl border border-parchment-200/60 bg-parchment-50/50">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-ink-600"
+        >
+          {showAdvanced ? (
+            <ChevronDown className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+          )}
+          Advanced: Ollama API URL
+        </button>
+        {showAdvanced ? (
+          <div className="space-y-2 border-t border-parchment-200/60 px-3 py-2">
+            <p className="text-[11px] leading-snug text-ink-500">
+              Override the default <span className="font-mono">http://127.0.0.1:11434</span>. You can also set the{" "}
+              <span className="font-mono">OLLAMA_HOST</span> environment variable when launching Katha. Leave empty to
+              use the default / env.
+            </p>
+            <input
+              type="url"
+              value={hostDraft}
+              onChange={(e) => setHostDraft(e.target.value)}
+              placeholder="http://127.0.0.1:11434"
+              className="w-full rounded-xl border border-parchment-300 bg-white px-3 py-2 font-mono text-[11px] text-ink-800 shadow-inner"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={hostSaving}
+                onClick={() => void onSaveHost()}
+                className="rounded-xl bg-accent-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {hostSaving ? "Saving…" : "Save URL"}
+              </button>
+              {hostMessage ? <span className="text-[11px] text-ink-600">{hostMessage}</span> : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-auto shrink-0 space-y-2 pt-3 text-[11px] leading-snug text-ink-500">
@@ -201,8 +334,8 @@ export function LocalAiSetupPanel({ status, inProgress, onSetup }: Props) {
         ) : null}
         <p>Your chapters are stored locally on this device.</p>
         <p>
-          Katha processes your {activityLabel} activity locally through Ollama. Your activity is not sent to
-          external AI services.
+          Katha processes your {activityLabel} activity locally through Ollama. Your activity is not sent to external AI
+          services.
         </p>
       </div>
     </div>

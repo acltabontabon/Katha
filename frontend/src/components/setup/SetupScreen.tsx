@@ -2,6 +2,7 @@ import { useState } from "react";
 import type {
   GitHubVerificationResult,
   GitLabVerificationResult,
+  LocalAIDiagnostics,
   SetupStatus,
 } from "../../types";
 import { SetupWizard } from "./SetupWizard";
@@ -38,6 +39,11 @@ type Props = {
   gitlabVerifying: boolean;
   showDetails: boolean;
   onToggleDetails: () => void;
+  localAIDiagnostics: LocalAIDiagnostics | null;
+  onRecheckLocalWriter: () => void;
+  setupProbeBusy: boolean;
+  savedOllamaHost: string;
+  onOllamaHostSaved: (host: string) => void;
 };
 
 export function SetupScreen({
@@ -63,6 +69,11 @@ export function SetupScreen({
   gitlabVerifying,
   showDetails,
   onToggleDetails,
+  localAIDiagnostics,
+  onRecheckLocalWriter,
+  setupProbeBusy,
+  savedOllamaHost,
+  onOllamaHostSaved,
 }: Props) {
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
@@ -91,6 +102,11 @@ export function SetupScreen({
       onToggleDetails={onToggleDetails}
       welcomeDismissed={welcomeDismissed}
       onDismissWelcome={() => setWelcomeDismissed(true)}
+      localAIDiagnostics={localAIDiagnostics}
+      onRecheckLocalWriter={onRecheckLocalWriter}
+      setupProbeBusy={setupProbeBusy}
+      savedOllamaHost={savedOllamaHost}
+      onOllamaHostSaved={onOllamaHostSaved}
     />
   );
 }
