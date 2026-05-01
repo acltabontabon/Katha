@@ -15,14 +15,12 @@ import {
   GetSetupStatus,
   GetStartupContext,
   OpenGitHubTokenSettings,
-  OpenGitLabTokenSettings,
   RecentChapters,
   RemoveGitHubToken,
   RemoveGitLabToken,
   RunModelTest,
   RunSetup,
   SetSelectedDefaultRange,
-  SkipSourceForNow,
   VerifyGitHubToken,
   VerifyGitLabToken,
   WriteKatha,
@@ -377,6 +375,7 @@ function App() {
   const startupContextRef = useRef<{
     setupCompleted: boolean;
     githubConnected: boolean;
+    gitlabConnected: boolean;
     modelName: string;
     endpoint: string;
     ollamaHost: string;
@@ -550,6 +549,7 @@ function App() {
         startupContextRef.current = {
           setupCompleted: ctx.setupCompleted,
           githubConnected: ctx.githubConnected,
+          gitlabConnected: ctx.gitlabConnected,
           modelName: ctx.modelName ?? "",
           endpoint: ctx.ollamaEndpoint ?? "",
           ollamaHost: host,
@@ -563,7 +563,8 @@ function App() {
           !ctx.githubConnected &&
           !ctx.gitlabConnected &&
           (summaries?.length ?? 0) === 0;
-        setShowSetupScreen(isFirstTime);
+        const noSourceConnected = !ctx.githubConnected && !ctx.gitlabConnected;
+        setShowSetupScreen(isFirstTime || noSourceConnected);
 
         const cache = readReadyCache();
         const optimistic = isCacheFresh(
@@ -907,7 +908,17 @@ function App() {
         }
         const status = (await GetSetupStatus()) as SetupStatus;
         setSetupStatus(status);
-        setShowSetupScreen(status.needsOnboarding);
+        if (result.connected && startupContextRef.current) {
+          startupContextRef.current = {
+            ...startupContextRef.current,
+            gitlabConnected: true,
+          };
+        }
+        if (result.connected) {
+          setShowSetupScreen(status.needsOnboarding);
+        } else {
+          setShowSetupScreen(true);
+        }
       } catch (e) {
         setGitLabVerification({
           connected: false,
@@ -919,6 +930,7 @@ function App() {
           errorMessage: "Could not verify GitLab. Check host and token.",
           details: `${e}`,
         });
+        setShowSetupScreen(true);
       } finally {
         setGitLabVerifying(false);
       }
@@ -941,7 +953,17 @@ function App() {
       }
       const status = (await GetSetupStatus()) as SetupStatus;
       setSetupStatus(status);
-      setShowSetupScreen(status.needsOnboarding);
+      if (result.connected && startupContextRef.current) {
+        startupContextRef.current = {
+          ...startupContextRef.current,
+          githubConnected: true,
+        };
+      }
+      if (result.connected) {
+        setShowSetupScreen(status.needsOnboarding);
+      } else {
+        setShowSetupScreen(true);
+      }
     } catch (e) {
       setGitHubVerification({
         connected: false,
@@ -952,15 +974,10 @@ function App() {
         errorMessage: "I couldn't reach GitHub. Check your internet connection.",
         details: `${e}`,
       });
+      setShowSetupScreen(true);
     } finally {
       setGitHubVerifying(false);
     }
-  }, []);
-
-  const skipSource = useCallback(async () => {
-    const status = (await SkipSourceForNow()) as SetupStatus;
-    setSetupStatus(status);
-    setShowSetupScreen(status.needsOnboarding);
   }, []);
 
   const removeGitHubToken = useCallback(async () => {
@@ -968,6 +985,12 @@ function App() {
     setGitHubVerification(null);
     const status = (await GetSetupStatus()) as SetupStatus;
     setSetupStatus(status);
+    if (startupContextRef.current) {
+      startupContextRef.current = {
+        ...startupContextRef.current,
+        githubConnected: false,
+      };
+    }
     setShowSetupScreen(true);
   }, []);
 
@@ -976,6 +999,12 @@ function App() {
     setGitLabVerification(null);
     const status = (await GetSetupStatus()) as SetupStatus;
     setSetupStatus(status);
+    if (startupContextRef.current) {
+      startupContextRef.current = {
+        ...startupContextRef.current,
+        gitlabConnected: false,
+      };
+    }
     setShowSetupScreen(true);
   }, []);
 
@@ -989,6 +1018,10 @@ function App() {
   }, []);
 
   const dismissSetup = useCallback(() => {
+    const ctx = startupContextRef.current;
+    if (ctx && !ctx.githubConnected && !ctx.gitlabConnected) {
+      return;
+    }
     setShowSetupScreen(false);
   }, []);
 
@@ -1024,7 +1057,7 @@ function App() {
               : localWriterStatus === "not_installed" ||
                   localWriterStatus === "not_running" ||
                   localWriterStatus === "endpoint_unreachable"
-                ? "Open Local AI setup to install or start the server, or use Check again after Ollama is running."
+                ? "Open Local AI setup to install or start the server, then use Retry check below once Ollama is running."
                 : "Open setup or try again once Ollama is running."}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1244,11 +1277,9 @@ function App() {
                 testingModel={setupModelTesting}
                 onDismissSetup={dismissSetup}
                 onVerifyGitHub={(token) => void verifyGitHub(token)}
-                onSkipSource={() => void skipSource()}
                 onOpenGitHubTokenSettings={() => void OpenGitHubTokenSettings()}
                 onRemoveGitHubToken={() => void removeGitHubToken()}
                 onVerifyGitLab={(args) => void verifyGitLab(args)}
-                onOpenGitLabTokenSettings={(host) => void OpenGitLabTokenSettings(host)}
                 onRemoveGitLabToken={() => void removeGitLabToken()}
                 githubVerification={githubVerification}
                 githubVerifying={githubVerifying}

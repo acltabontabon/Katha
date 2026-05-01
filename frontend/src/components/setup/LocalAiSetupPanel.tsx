@@ -15,10 +15,10 @@ const OLLAMA_DOWNLOAD_MAC = "https://ollama.com/download/mac";
 
 const SETUP_TASK_LABELS = [
   "Checking this Mac",
-  "Setting up the writing space",
-  "Bringing in the language pack",
-  "Warming up the local engine",
-  "Testing a first response",
+  "Preparing the workspace",
+  "Installing language support",
+  "Starting the local engine",
+  "Trying the first response",
 ] as const;
 
 /** Download → load → test: hide auxiliary controls; show task list only. */
@@ -125,33 +125,33 @@ function inProgressDisplayCopy(phase: SetupProgressPhase): { headline: string; s
   switch (phase) {
     case "checking":
       return {
-        headline: "Checking local setup",
-        sub: "Katha is checking whether everything is ready on this Mac.",
+        headline: "Looking this Mac over",
+        sub: "Katha is seeing whether this desk is ready for chapters.",
       };
     case "installing":
       return {
-        headline: "Looking for the writing engine",
-        sub: "Katha is setting up what it needs to turn your work into chapters.",
+        headline: "Setting things up behind the scenes",
+        sub: "A quiet step—then the story can move forward.",
       };
     case "starting":
       return {
-        headline: "Starting the local service",
-        sub: "Getting Ollama ready to answer.",
+        headline: "Waking the writer on this Mac",
+        sub: "What Katha needs to work privately here is almost within reach.",
       };
     case "downloading":
       return {
-        headline: "Downloading the language pack",
-        sub: "This may take a few minutes. Katha will move on when it is ready.",
+        headline: "Bringing in the language pack",
+        sub: "This can take a few minutes. Katha will continue once everything is ready.",
       };
     case "loading":
       return {
-        headline: "Loading the model",
-        sub: "Almost there—this part is usually quicker than the download.",
+        headline: "Getting the writer ready",
+        sub: "Almost there—this part is usually quicker than the wait before it.",
       };
     case "testing":
       return {
-        headline: "Running a quick check",
-        sub: "Katha sends a short prompt to confirm everything works.",
+        headline: "One gentle test before we go",
+        sub: "A small hello to be sure Katha can answer here when you need it.",
       };
   }
 }
@@ -164,13 +164,13 @@ function calmCopy(
     case "checking":
       if (options.awaitingFirstCheck) {
         return {
-          headline: "Local setup",
+          headline: "Before we begin",
           sub: "When you’re ready, check once to see if this Mac is prepared for chapters.",
         };
       }
       return {
-        headline: "Checking local setup",
-        sub: "Katha is checking whether everything is ready on this Mac.",
+        headline: "Taking a look around",
+        sub: "Katha is seeing whether everything needed for chapters is in place.",
       };
     case "ready":
       return {
@@ -194,8 +194,8 @@ function calmCopy(
       };
     case "model_missing":
       return {
-        headline: "Language pack needed",
-        sub: "Download the language pack Katha uses to turn your work into chapters.",
+        headline: "Still gathering words",
+        sub: "Bring in the pack Katha uses to turn your work into chapters.",
       };
     case "endpoint_unreachable":
       return {
@@ -243,12 +243,12 @@ function resolvePrimaryAction(args: {
   switch (status) {
     case "checking":
       if (awaitingFirstCheck && !checkBusy) {
-        return { label: "Check again", onClick: onCheckAgain, disabled: false, loading: false };
+        return { label: "Refresh status", onClick: onCheckAgain, disabled: false, loading: false };
       }
       if (checkBusy) {
-        return { label: "Checking local setup…", onClick: onCheckAgain, disabled: true, loading: true };
+        return { label: "Checking this Mac…", onClick: onCheckAgain, disabled: true, loading: true };
       }
-      return { label: "Check again", onClick: onCheckAgain, disabled: false, loading: false };
+      return { label: "Refresh status", onClick: onCheckAgain, disabled: false, loading: false };
     case "ready":
     case "server_running_cli_missing":
       return { label: "Continue", onClick: onCheckAgain, disabled: false, loading: false };
@@ -257,9 +257,9 @@ function resolvePrimaryAction(args: {
     case "not_running":
       return { label: "Start local setup", onClick: onSetup, disabled: false, loading: false };
     case "model_missing":
-      return { label: "Download language pack", onClick: onSetup, disabled: false, loading: false };
+      return { label: "Bring in the language pack", onClick: onSetup, disabled: false, loading: false };
     case "endpoint_unreachable":
-      return { label: "Check again", onClick: onCheckAgain, disabled: false, loading: false };
+      return { label: "Refresh status", onClick: onCheckAgain, disabled: false, loading: false };
     case "error":
     default:
       return { label: "Try again", onClick: onCheckAgain, disabled: false, loading: false };
@@ -303,8 +303,8 @@ export function LocalAiSetupPanel({
         return inProgressDisplayCopy(setupPhase);
       }
       return {
-        headline: "Checking local setup",
-        sub: "Katha is finishing a step in the background.",
+        headline: "Continuing preparation",
+        sub: "Katha will continue once this part is done.",
       };
     }
     return calmCopy(panelStatus, { awaitingFirstCheck });
@@ -342,6 +342,7 @@ export function LocalAiSetupPanel({
     () => (inProgress ? computeSetupTaskStates(currentStep) : null),
     [inProgress, currentStep],
   );
+  const showProgressTaskList = inProgress && taskRowStates;
 
   const showStatusSpinner = inProgress || (panelStatus === "checking" && checkBusy);
 
@@ -367,30 +368,28 @@ export function LocalAiSetupPanel({
   })();
 
   const showMainActionPanel = !inProgress;
-  const showSecondaryInPanel =
-    showMainActionPanel && !checkBusy && primary.label !== "Check again";
 
   return (
-    <div className="flex h-full min-h-0 max-h-full flex-col">
-      <h1 className="shrink-0 font-serif text-2xl font-semibold tracking-tight text-ink-900 sm:text-[1.65rem]">
-        Prepare for local writing
+    <div className="flex h-full min-h-0 max-h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
+      <h1 className="shrink-0 break-words font-serif text-2xl font-semibold tracking-tight text-ink-900 sm:text-[1.65rem]">
+        {inProgress ? "Preparing your writing space" : "Your writing space"}
       </h1>
 
-      <div className="mt-3 flex shrink-0 items-start gap-3">
-        <div className="mt-1.5 flex shrink-0">
+      <div className="mt-[24px] flex min-w-0 max-w-full shrink-0 items-start gap-3">
+        <div className="mt-0.5 flex shrink-0">
           {showStatusSpinner ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600/90" aria-hidden />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-600/90" aria-hidden />
           ) : (
-            <span className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`} aria-hidden />
+            <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${statusDotClass}`} aria-hidden />
           )}
         </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-medium text-ink-900">{headline}</p>
-          <p className="text-sm leading-relaxed text-ink-600">{sub}</p>
+        <div className="min-w-0 max-w-full flex-1 space-y-2">
+          <p className="break-words text-sm font-medium leading-snug text-ink-900">{headline}</p>
+          <p className="break-words text-sm leading-relaxed text-ink-600">{sub}</p>
         </div>
       </div>
 
-      <div className="mt-1.5 shrink-0">
+      <div className="mt-4 w-full min-w-0 max-w-full shrink-0">
         <AnimatePresence>
           {onDownloadStep ? (
             <motion.div
@@ -419,7 +418,7 @@ export function LocalAiSetupPanel({
                       }}
                     />
                   </div>
-                  <p className="mt-1 text-[11px] tabular-nums text-ink-500">
+                  <p className="mt-2 min-w-0 max-w-full break-words text-[11px] tabular-nums leading-snug text-ink-500">
                     {downloadPct}% · {formatBytes(downloadDone)} / {formatBytes(downloadTotal)}
                   </p>
                 </>
@@ -438,30 +437,33 @@ export function LocalAiSetupPanel({
         </AnimatePresence>
       </div>
 
-      {suppressAuxiliaryUI && taskRowStates ? (
-        <div className="mt-4 shrink-0 border-t border-parchment-200/70 pt-3">
-          <p className="text-[11px] font-medium tracking-wide text-ink-500">What Katha is doing</p>
-          <ul className="mt-2.5 space-y-2" aria-label="Setup progress">
+      {showProgressTaskList ? (
+        <div className="mt-8 w-full min-w-0 max-w-full shrink-0 border-t border-parchment-200/70 pt-7">
+          <p className="text-[11px] font-medium tracking-wide text-ink-500">Setup progress</p>
+          <ul className="mt-5 min-w-0 space-y-0" aria-label="Setup progress">
             {SETUP_TASK_LABELS.map((label, i) => {
               const row = taskRowStates[i] ?? "pending";
               return (
-                <li key={label} className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                <li
+                  key={label}
+                  className="flex min-h-9 min-w-0 items-center gap-2.5 sm:min-h-10"
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                     {row === "complete" ? (
-                      <Check className="h-3 w-3 text-ink-400" strokeWidth={2.2} aria-hidden />
+                      <Check className="h-3 w-3 text-emerald-700/45" strokeWidth={2.2} aria-hidden />
                     ) : row === "active" ? (
                       <Loader2 className="h-3 w-3 animate-spin text-accent-600/90" aria-hidden />
                     ) : (
-                      <span className="block h-1.5 w-1.5 rounded-full bg-parchment-300" aria-hidden />
+                      <span className="block h-1.5 w-1.5 rounded-full bg-parchment-300/90" aria-hidden />
                     )}
                   </span>
                   <span
-                    className={`text-[11px] leading-snug ${
+                    className={`min-w-0 flex-1 break-words text-[11px] leading-snug ${
                       row === "active"
                         ? "font-medium text-accent-800/95"
                         : row === "complete"
-                          ? "text-ink-500"
-                          : "text-ink-400/90"
+                          ? "font-normal text-ink-500/90"
+                          : "font-normal text-ink-400/75"
                     }`}
                   >
                     {label}
@@ -480,23 +482,9 @@ export function LocalAiSetupPanel({
             primaryAction={() => void primary.onClick()}
             primaryDisabled={primary.disabled}
             primaryLoading={primary.loading}
-            secondaryLabel={showSecondaryInPanel ? "Check again" : undefined}
-            secondaryAction={showSecondaryInPanel ? () => void onCheckAgain() : undefined}
-            secondaryDisabled={inProgress || checkBusy}
           />
         </div>
-      ) : suppressAuxiliaryUI ? null : (
-        <div className="mt-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => void onCheckAgain()}
-            disabled={checkBusy}
-            className="text-xs font-medium text-ink-500 underline-offset-2 hover:text-ink-600 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Check again
-          </button>
-        </div>
-      )}
+      ) : null}
 
       {panelStatus === "not_installed" && !inProgress ? (
         <p className="mt-2 text-xs text-ink-500">
@@ -513,29 +501,19 @@ export function LocalAiSetupPanel({
         </p>
       ) : null}
 
-      <div
-        className={`mt-auto shrink-0 text-[11px] leading-snug text-ink-500 ${
-          suppressAuxiliaryUI ? "pt-10" : "space-y-2 pt-3"
-        }`}
-      >
-        {suppressAuxiliaryUI ? (
-          <p>Your chapters stay on this device, and your source activity is processed locally.</p>
-        ) : (
-          <>
-            {localDataPath ? (
-              <p>
-                <span className="font-medium text-ink-600">Local data:</span>{" "}
-                <span className="break-all font-mono text-[10px] text-ink-600">{localDataPath}</span>
-              </p>
-            ) : null}
-            <p>Your chapters are stored locally on this device.</p>
+      {!showProgressTaskList ? (
+        <div className="mt-auto min-w-0 max-w-full shrink-0 space-y-2 pt-3 text-[11px] leading-snug text-ink-500">
+          {localDataPath ? (
             <p>
-              Katha processes your {activityLabel} activity on this device through your local setup. Your activity is
-              not sent to external AI services.
+              <span className="font-medium text-ink-600">Local data:</span>{" "}
+              <span className="break-all font-mono text-[10px] text-ink-600">{localDataPath}</span>
             </p>
-          </>
-        )}
-      </div>
+          ) : null}
+          <p className="break-words">
+            Katha processes your {activityLabel} activity on this device. It is not sent to external AI services.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

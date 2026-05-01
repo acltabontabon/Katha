@@ -18,7 +18,6 @@ type Props = {
   testingModel: boolean;
   onDismissSetup: () => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipSource: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
   onVerifyGitLab: (args: {
@@ -32,7 +31,6 @@ type Props = {
     includeIssues: boolean;
     commitEmailAliases: string;
   }) => void;
-  onOpenGitLabTokenSettings: (host: string) => void;
   onRemoveGitLabToken: () => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
@@ -54,11 +52,9 @@ export function SetupScreen({
   testingModel,
   onDismissSetup,
   onVerifyGitHub,
-  onSkipSource,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
   onVerifyGitLab,
-  onOpenGitLabTokenSettings,
   onRemoveGitLabToken,
   githubVerification,
   githubVerifying,
@@ -81,12 +77,10 @@ export function SetupScreen({
       testingModel={testingModel}
       onDismissSetup={onDismissSetup}
       onVerifyGitHub={onVerifyGitHub}
-      onSkipSource={onSkipSource}
       onOpenGitHubTokenSettings={onOpenGitHubTokenSettings}
       onRemoveGitHubToken={onRemoveGitHubToken}
       onRemoveGitLabToken={onRemoveGitLabToken}
       onVerifyGitLab={onVerifyGitLab}
-      onOpenGitLabTokenSettings={onOpenGitLabTokenSettings}
       githubVerification={githubVerification}
       githubVerifying={githubVerifying}
       gitlabVerification={gitlabVerification}

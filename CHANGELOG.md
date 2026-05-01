@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Setup:** failed GitHub/GitLab verify no longer closes the setup screen if onboarding was already complete.
+### Changed
+- **`GetSetupStatus`:** skips Ollama generate; uses reachability + saved “last good” test when the model still matches.
+- **Setup:** no GitHub/GitLab → setup on launch; **Back to Katha** ignored until a source is connected.
+
 ## [0.1.6] - 2026-05-01
 ### Added
 - **GitLab (personal journal):** activity is limited to work **authored as the signed-in user**—commits matched by account / public / **additional commit emails** (multiline setup field), merge requests and issues by **author id**, and project/user events by **`author_id`**. Teammate activity is not sent to the model.

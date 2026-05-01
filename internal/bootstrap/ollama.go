@@ -68,6 +68,8 @@ type SetupStatus struct {
 
 type OllamaBootstrapper interface {
 	CheckStatus(ctx context.Context, modelName string) SetupStatus
+	// CheckStatusSkipGenerate checks reachability and model presence without calling TestModel or /api/generate.
+	CheckStatusSkipGenerate(ctx context.Context, modelName string) SetupStatus
 	Bootstrap(ctx context.Context, modelName string, onProgress func(SetupStatus)) SetupStatus
 	RunModelTest(ctx context.Context, modelName string) SetupStatus
 	Probe(ctx context.Context, modelName string) ReadinessProbe
@@ -326,6 +328,14 @@ func isCustomEndpoint(base string) bool {
 }
 
 func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName string) SetupStatus {
+	return b.checkStatusCore(ctx, modelName, true)
+}
+
+func (b *DefaultOllamaBootstrapper) CheckStatusSkipGenerate(ctx context.Context, modelName string) SetupStatus {
+	return b.checkStatusCore(ctx, modelName, false)
+}
+
+func (b *DefaultOllamaBootstrapper) checkStatusCore(ctx context.Context, modelName string, runGenerate bool) SetupStatus {
 	model := resolveModel(modelName)
 	base := b.baseURL()
 	status := SetupStatus{
@@ -357,6 +367,11 @@ func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName s
 		}
 		status.ProgressMessage = "Checking for the storytelling model…"
 		status.ModelAvailable = true
+		if !runGenerate {
+			status.CurrentStep = string(StepCompleted)
+			status.ProgressMessage = "Local writer is reachable and the model is installed."
+			return status
+		}
 		if err := b.TestModel(ctx, model); err != nil {
 			friendly, action, code, suggestions := friendlyError(err)
 			status.ErrorMessage = friendly

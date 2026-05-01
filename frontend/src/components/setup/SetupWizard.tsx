@@ -32,7 +32,6 @@ type Props = {
   testingModel: boolean;
   onDismissSetup: () => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipSource: () => void;
   onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
   onRemoveGitLabToken: () => void;
@@ -47,7 +46,6 @@ type Props = {
     includeIssues: boolean;
     commitEmailAliases: string;
   }) => void;
-  onOpenGitLabTokenSettings: (host: string) => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
   gitlabVerification: GitLabVerificationResult | null;
@@ -69,12 +67,10 @@ export function SetupWizard({
   testingModel,
   onDismissSetup,
   onVerifyGitHub,
-  onSkipSource,
   onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
   onRemoveGitLabToken,
   onVerifyGitLab,
-  onOpenGitLabTokenSettings,
   githubVerification,
   githubVerifying,
   gitlabVerification,
@@ -117,12 +113,9 @@ export function SetupWizard({
     tokenInput,
     onTokenInput: setTokenInput,
     onVerifyGitHub,
-    onSkipSource,
-    onOpenGitHubTokenSettings,
     onRemoveGitHubToken,
     onRemoveGitLabToken,
     onVerifyGitLab,
-    onOpenGitLabTokenSettings,
     onOpenHelpModal: () => setShowHelpModal(true),
     showTokenHint,
     onShowTokenHint: () => setShowTokenHint(true),
@@ -139,25 +132,53 @@ export function SetupWizard({
   return (
     <section className="mx-auto flex h-[calc(100vh-96px)] w-full max-w-[1140px] px-5 py-4 lg:px-7 lg:py-5">
       <div className="grid h-full w-full max-h-[calc(100vh-96px)] grid-cols-1 overflow-hidden rounded-3xl border border-parchment-200/80 bg-parchment-50/95 shadow-paper lg:grid-cols-[65%_35%]">
-        <div className="flex min-h-0 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-col">
           <div
-            className={`mx-auto flex min-h-0 w-full max-w-[740px] flex-1 flex-col px-6 py-5 sm:px-8 sm:py-6 ${
-              isWelcomeStage || activeStage === "local-ai" ? "overflow-hidden" : "overflow-auto"
-            }`}
+            className={`mx-auto flex min-h-0 min-w-0 w-full max-w-[740px] flex-1 flex-col px-6 sm:px-8 ${
+              activeStage === "local-ai" ? "pt-4 pb-5 sm:pt-5 sm:pb-6" : "py-5 sm:py-6"
+            } ${activeStage === "local-ai" ? "overflow-hidden" : "overflow-y-auto"}`}
           >
             <AnimatePresence mode="wait" initial={false}>
-              <div key={activeStage}>{stageNode}</div>
+              <div key={activeStage} className="flex h-full min-h-0 flex-1 flex-col">
+                {stageNode}
+              </div>
             </AnimatePresence>
           </div>
         </div>
-        <aside className="border-t border-parchment-200/60 bg-parchment-100/35 px-6 py-6 lg:border-l lg:border-t-0">
-          <div className={`space-y-4 ${isWelcomeStage ? "pt-1" : ""}`}>
-            <SetupIllustration stage={activeStage} />
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Setup journey</p>
-            {activeStage === "local-ai" && inProgress ? (
-              <p className="text-xs leading-snug text-ink-600">Your local setup is in progress.</p>
+        <aside className="flex min-h-0 flex-col border-t border-parchment-200/60 bg-parchment-100/35 px-6 py-6 lg:h-full lg:border-l lg:border-t-0">
+          <div
+            className={`flex min-h-0 flex-1 flex-col gap-4 ${
+              isWelcomeStage || activeStage === "connect-source"
+                ? "lg:min-h-0 lg:gap-5"
+                : ""
+            }`}
+          >
+            <div className="shrink-0 space-y-4">
+              <SetupIllustration stage={activeStage} />
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                Your setup journey
+              </p>
+              <SetupProgress activeStage={activeStage} failedStage={failedStage} compact={isWelcomeStage} />
+            </div>
+            {isWelcomeStage ? (
+              <div className="mt-auto min-h-0 shrink-0 border-t border-parchment-200/50 pt-6 lg:pt-7">
+                <p className="text-sm leading-relaxed text-ink-600">
+                  We&apos;ll check your local tools, connect your workspace, and prepare your first
+                  story.
+                </p>
+              </div>
             ) : null}
-            <SetupProgress activeStage={activeStage} failedStage={failedStage} compact={isWelcomeStage} />
+            {activeStage === "connect-source" ? (
+              <div className="mt-auto min-h-0 shrink-0 border-t border-parchment-200/50 pt-6 lg:pt-7">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  Next in your story
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-ink-600">
+                  After your source is connected, Katha will gather recent activity and shape it into
+                  your first chapter.
+                </p>
+              </div>
+            ) : null}
           </div>
         </aside>
       </div>
@@ -218,7 +239,7 @@ export function SetupWizard({
                     Works with GitLab.com and self-managed GitLab. Token stays local on this device.
                     Katha only reads activity — it does not write to GitLab.
                   </p>
-                  <p>Use “Open token page” in setup to jump to your host&apos;s token settings.</p>
+                  <p>Create a token in your GitLab browser (User Settings → Access tokens).</p>
                 </section>
               </div>
               <div className="flex items-center justify-between border-t border-parchment-200/80 px-5 py-4">
@@ -258,12 +279,9 @@ function renderStage({
   tokenInput,
   onTokenInput,
   onVerifyGitHub,
-  onSkipSource,
-  onOpenGitHubTokenSettings,
   onRemoveGitHubToken,
   onRemoveGitLabToken,
   onVerifyGitLab,
-  onOpenGitLabTokenSettings,
   onOpenHelpModal,
   showTokenHint,
   onShowTokenHint,
@@ -288,8 +306,6 @@ function renderStage({
   tokenInput: string;
   onTokenInput: (value: string) => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipSource: () => void;
-  onOpenGitHubTokenSettings: () => void;
   onRemoveGitHubToken: () => void;
   onRemoveGitLabToken: () => void;
   onVerifyGitLab: (args: {
@@ -303,7 +319,6 @@ function renderStage({
     includeIssues: boolean;
     commitEmailAliases: string;
   }) => void;
-  onOpenGitLabTokenSettings: (host: string) => void;
   onOpenHelpModal: () => void;
   showTokenHint: boolean;
   onShowTokenHint: () => void;
@@ -323,9 +338,9 @@ function renderStage({
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, y: -12 }}
         transition={{ duration: 0.35, ease: "easeOut" }}
-        className="flex h-full items-center justify-center"
+        className="flex h-full min-h-0 flex-col items-center justify-center"
       >
-        <div className="mx-auto max-w-2xl space-y-4 text-center">
+        <div className="mx-auto max-w-2xl space-y-4 px-1 text-center sm:px-0">
           <h1 className="font-serif text-5xl font-semibold text-ink-900">Katha</h1>
           <p className="text-xl text-ink-700">Your work, told as a story.</p>
           <p className="mx-auto max-w-xl text-base leading-7 text-ink-600">
@@ -383,7 +398,7 @@ function renderStage({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
-          className="flex min-h-0 flex-1 flex-col"
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
         >
           <LocalAiSetupPanel
             status={status}
@@ -398,23 +413,20 @@ function renderStage({
     case "connect-source":
       return (
         <SetupStage
+          rhythm="connect"
           title="Connect a source"
-          body="Katha reads activity from GitHub or GitLab (including self-managed) and turns it into your chapter."
-          status="Tokens stay on this device. Katha only reads activity — it does not write to your source."
+          body="Choose where Katha should read your work activity from. Your token stays on this Mac, and Katha only reads activity."
         >
           <ConnectSourcePanel
             status={status}
             tokenInput={tokenInput}
             onTokenInput={onTokenInput}
             onVerifyGitHub={onVerifyGitHub}
-            onSkipSource={onSkipSource}
-            onOpenGitHubTokenSettings={onOpenGitHubTokenSettings}
             githubVerification={githubVerification}
             githubVerifying={githubVerifying}
             gitlabVerification={gitlabVerification}
             gitlabVerifying={gitlabVerifying}
             onVerifyGitLab={onVerifyGitLab}
-            onOpenGitLabTokenSettings={onOpenGitLabTokenSettings}
             showTokenHint={showTokenHint}
             onShowTokenHint={onShowTokenHint}
             onOpenHelpModal={onOpenHelpModal}

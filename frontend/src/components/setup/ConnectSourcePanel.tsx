@@ -15,8 +15,6 @@ type Props = {
   tokenInput: string;
   onTokenInput: (v: string) => void;
   onVerifyGitHub: (token: string) => void;
-  onSkipSource: () => void;
-  onOpenGitHubTokenSettings: () => void;
   githubVerification: GitHubVerificationResult | null;
   githubVerifying: boolean;
   gitlabVerification: GitLabVerificationResult | null;
@@ -32,7 +30,6 @@ type Props = {
     includeIssues: boolean;
     commitEmailAliases: string;
   }) => void;
-  onOpenGitLabTokenSettings: (host: string) => void;
   showTokenHint: boolean;
   onShowTokenHint: () => void;
   onOpenHelpModal: () => void;
@@ -43,14 +40,11 @@ export function ConnectSourcePanel({
   tokenInput,
   onTokenInput,
   onVerifyGitHub,
-  onSkipSource,
-  onOpenGitHubTokenSettings,
   githubVerification,
   githubVerifying,
   gitlabVerification,
   gitlabVerifying,
   onVerifyGitLab,
-  onOpenGitLabTokenSettings,
   showTokenHint,
   onShowTokenHint,
   onOpenHelpModal,
@@ -58,12 +52,6 @@ export function ConnectSourcePanel({
   const [provider, setProvider] = useState<SourceProviderChoice>("github");
   const [glHost, setGlHost] = useState("https://gitlab.com");
   const [glToken, setGlToken] = useState("");
-  const [glScope, setGlScope] = useState<"user" | "group" | "projects">("user");
-  const [glGroup, setGlGroup] = useState("");
-  const [glProjects, setGlProjects] = useState("");
-  const [glArchived, setGlArchived] = useState(false);
-  const [glMRs, setGlMRs] = useState(true);
-  const [glIssues, setGlIssues] = useState(true);
   const [glCommitEmails, setGlCommitEmails] = useState("");
 
   useEffect(() => {
@@ -98,6 +86,10 @@ export function ConnectSourcePanel({
     };
   }, [provider, gitlabVerification?.connected]);
 
+  const tokenLabelClass = "block text-xs font-medium text-ink-600";
+  const tokenInputClass =
+    "mt-[10px] w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none";
+
   return (
     <>
       <div className="rounded-2xl border border-parchment-200/80 bg-parchment-50/80 px-4 py-3 text-sm text-ink-700">
@@ -126,18 +118,8 @@ export function ConnectSourcePanel({
         </div>
       </div>
 
-      {status?.localAIReady ? (
-        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/85 px-4 py-3 text-sm text-emerald-950">
-          <p className="font-medium">Your local writer is ready.</p>
-          <p className="mt-1 text-xs text-emerald-900/90">
-            Next, connect GitHub or GitLab so Katha can read your activity. Your token stays on this
-            device.
-          </p>
-        </div>
-      ) : null}
-
       {provider === "github" ? (
-        <>
+        <div className="mt-6 min-w-0">
           {githubVerification?.connected ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}
@@ -156,20 +138,31 @@ export function ConnectSourcePanel({
               ) : null}
             </motion.div>
           ) : null}
-          <label className="block text-xs font-medium uppercase tracking-wide text-ink-500">
-            GitHub token
+          <div className={`min-w-0 ${githubVerification?.connected ? "mt-4" : ""}`}>
+            <div className="flex flex-wrap items-baseline gap-x-1 text-xs leading-normal">
+              <label htmlFor="connect-github-token" className="font-medium text-ink-600">
+                GitHub Token
+              </label>
+              <span className="text-ink-500">(</span>
+              <button
+                type="button"
+                onClick={onOpenHelpModal}
+                className="font-medium text-accent-700 underline-offset-2 hover:underline"
+              >
+                Show steps
+              </button>
+              <span className="text-ink-500">)</span>
+            </div>
             <input
+              id="connect-github-token"
               type="password"
               value={tokenInput}
               onChange={(event) => onTokenInput(event.target.value)}
               placeholder="ghp_... or github_pat_..."
-              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
+              className={tokenInputClass}
             />
-          </label>
-          <p className="mt-2 text-xs text-ink-500">
-            Fine-grained token with read-only repository access is recommended.
-          </p>
-          <div className="mt-5">
+          </div>
+          <div className="mt-[22px]">
             <button
               type="button"
               onClick={() => {
@@ -185,12 +178,23 @@ export function ConnectSourcePanel({
               {githubVerifying ? "Reading your GitHub activity..." : "Verify GitHub"}
             </button>
           </div>
+          {!githubVerifying &&
+          githubVerification &&
+          !githubVerification.connected &&
+          githubVerification.errorMessage?.trim() ? (
+            <p
+              className="mt-3 rounded-xl border border-rose-200/70 bg-rose-50/80 px-3 py-2 text-sm leading-relaxed text-rose-900/95"
+              role="alert"
+            >
+              {githubVerification.errorMessage}
+            </p>
+          ) : null}
           {showTokenHint && tokenInput.trim().length === 0 ? (
             <p className="mt-2 text-xs text-amber-700">Paste your GitHub token to continue.</p>
           ) : null}
-        </>
+        </div>
       ) : (
-        <>
+        <div className="mt-6 min-w-0">
           {gitlabVerification?.connected ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}
@@ -211,143 +215,54 @@ export function ConnectSourcePanel({
             </motion.div>
           ) : null}
 
-          <label className="block text-xs font-medium uppercase tracking-wide text-ink-500">
+          <label className={`${tokenLabelClass} ${gitlabVerification?.connected ? "mt-4" : ""}`}>
             GitLab host
             <input
               type="text"
               value={glHost}
               onChange={(e) => setGlHost(e.target.value)}
               placeholder="https://gitlab.com or https://gitlab.company.com"
-              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
+              className={tokenInputClass}
             />
           </label>
 
-          <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-ink-500">
-            Personal access token
+          <div className="mt-4 min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-1 text-xs leading-normal">
+              <label htmlFor="connect-gitlab-token" className="font-medium text-ink-600">
+                GitLab Token
+              </label>
+              <span className="text-ink-500">(</span>
+              <button
+                type="button"
+                onClick={onOpenHelpModal}
+                className="font-medium text-accent-700 underline-offset-2 hover:underline"
+              >
+                Show steps
+              </button>
+              <span className="text-ink-500">)</span>
+            </div>
             <input
+              id="connect-gitlab-token"
               type="password"
               value={glToken}
               onChange={(e) => setGlToken(e.target.value)}
-              placeholder="glpat-..."
-              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
+              placeholder="glpat_..."
+              className={tokenInputClass}
             />
-          </label>
-          <p className="mt-2 text-xs text-ink-500">
-            Your token and chapters stay on this device. Katha only reads activity; it does not write
-            to GitLab. Suggested scopes: <code className="rounded bg-parchment-100 px-1">read_api</code>,{" "}
-            <code className="rounded bg-parchment-100 px-1">read_repository</code>.
-          </p>
-          <p className="mt-2 text-xs text-ink-500/90">
-            Katha only writes about activity tied to your GitLab identity.
-          </p>
+          </div>
 
-          <fieldset className="mt-4 space-y-2">
-            <legend className="text-xs font-medium uppercase tracking-wide text-ink-500">
-              Scope
-            </legend>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="gl-scope"
-                checked={glScope === "user"}
-                onChange={() => setGlScope("user")}
-                className="accent-accent-600"
-              />
-              My projects (membership)
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="gl-scope"
-                checked={glScope === "group"}
-                onChange={() => setGlScope("group")}
-                className="accent-accent-600"
-              />
-              Group
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="gl-scope"
-                checked={glScope === "projects"}
-                onChange={() => setGlScope("projects")}
-                className="accent-accent-600"
-              />
-              Specific projects
-            </label>
-          </fieldset>
-
-          {glScope === "group" ? (
-            <label className="mt-3 block text-xs font-medium uppercase tracking-wide text-ink-500">
-              Group path
-              <input
-                type="text"
-                value={glGroup}
-                onChange={(e) => setGlGroup(e.target.value)}
-                placeholder="e.g. my-team/platform"
-                className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
-              />
-            </label>
-          ) : null}
-
-          {glScope === "projects" ? (
-            <label className="mt-3 block text-xs font-medium uppercase tracking-wide text-ink-500">
-              Project paths (one per line)
-              <textarea
-                value={glProjects}
-                onChange={(e) => setGlProjects(e.target.value)}
-                placeholder={"group/subgroup/project\nanother/group/proj"}
-                rows={4}
-                className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
-              />
-            </label>
-          ) : null}
-
-          <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-ink-500">
+          <label className="mt-4 block text-xs font-medium text-ink-600">
             Additional commit emails
             <textarea
               value={glCommitEmails}
               onChange={(e) => setGlCommitEmails(e.target.value)}
               placeholder={"you@company.com\nalias@other.org"}
               rows={3}
-              className="mt-2 w-full rounded-2xl border border-parchment-200 bg-white px-3 py-2 text-sm text-ink-700 focus:border-accent-400 focus:outline-none"
+              className={tokenInputClass}
             />
-            <span className="mt-1 block font-normal normal-case tracking-normal text-ink-500/85">
-              Use this if your Git commits use a different company email. One address per line.
-            </span>
           </label>
 
-          <div className="mt-4 space-y-2 rounded-2xl border border-parchment-200/80 bg-white/60 px-3 py-3 text-sm">
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={glArchived}
-                onChange={(e) => setGlArchived(e.target.checked)}
-                className="accent-accent-600"
-              />
-              Include archived projects
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={glMRs}
-                onChange={(e) => setGlMRs(e.target.checked)}
-                className="accent-accent-600"
-              />
-              Include merge requests
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={glIssues}
-                onChange={(e) => setGlIssues(e.target.checked)}
-                className="accent-accent-600"
-              />
-              Include issues
-            </label>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-2">
+          <div className="mt-[22px]">
             <button
               type="button"
               onClick={() => {
@@ -358,12 +273,12 @@ export function ConnectSourcePanel({
                 onVerifyGitLab({
                   host: glHost.trim() || "https://gitlab.com",
                   token: glToken.trim(),
-                  scope: glScope,
-                  groupPath: glGroup.trim(),
-                  projectPaths: glProjects,
-                  includeArchived: glArchived,
-                  includeMergeRequests: glMRs,
-                  includeIssues: glIssues,
+                  scope: "user",
+                  groupPath: "",
+                  projectPaths: "",
+                  includeArchived: false,
+                  includeMergeRequests: true,
+                  includeIssues: true,
                   commitEmailAliases: glCommitEmails,
                 });
               }}
@@ -372,51 +287,23 @@ export function ConnectSourcePanel({
             >
               {gitlabVerifying ? "Verifying GitLab..." : "Verify GitLab"}
             </button>
-            <button
-              type="button"
-              onClick={() => onOpenGitLabTokenSettings(glHost)}
-              className="inline-flex items-center rounded-2xl border border-parchment-200 bg-parchment-50 px-4 py-2.5 text-sm font-medium text-ink-700"
-            >
-              Open token page
-            </button>
           </div>
+          {!gitlabVerifying &&
+          gitlabVerification &&
+          !gitlabVerification.connected &&
+          gitlabVerification.errorMessage?.trim() ? (
+            <p
+              className="mt-3 rounded-xl border border-rose-200/70 bg-rose-50/80 px-3 py-2 text-sm leading-relaxed text-rose-900/95"
+              role="alert"
+            >
+              {gitlabVerification.errorMessage}
+            </p>
+          ) : null}
           {showTokenHint && provider === "gitlab" && !glToken.trim() ? (
             <p className="mt-2 text-xs text-amber-700">Paste your GitLab token to continue.</p>
           ) : null}
-        </>
+        </div>
       )}
-
-      <div className="mt-3">
-        <button
-          type="button"
-          onClick={onSkipSource}
-          disabled={githubVerifying || gitlabVerifying}
-          className="text-sm font-medium text-ink-500 underline-offset-2 hover:text-ink-700 hover:underline disabled:opacity-60"
-        >
-          Skip for now
-        </button>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="text-xs text-ink-500">
-          Need help creating a token?{" "}
-          <button
-            type="button"
-            onClick={onOpenHelpModal}
-            className="font-medium text-accent-700 underline-offset-2 hover:underline"
-          >
-            Show steps
-          </button>
-        </p>
-        {provider === "github" ? (
-          <button
-            type="button"
-            onClick={onOpenGitHubTokenSettings}
-            className="text-xs font-medium text-accent-700 underline-offset-2 hover:underline"
-          >
-            Open GitHub token page
-          </button>
-        ) : null}
-      </div>
     </>
   );
 }

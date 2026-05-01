@@ -848,15 +848,33 @@ func (a *App) GetLocalDataPath() string {
 	return a.chapterRepo.Path()
 }
 
+// trustPersistedLocalAITest returns true when settings record a successful model test for the
+// same model we are checking, so GetSetupStatus can avoid re-running /api/generate after source-only updates.
+func (a *App) trustPersistedLocalAITest(modelName string) bool {
+	if !a.settings.LocalAIReady {
+		return false
+	}
+	if m := strings.TrimSpace(a.settings.LastLocalAIReadyModel); m != "" {
+		return strings.EqualFold(m, modelName)
+	}
+	if m := strings.TrimSpace(a.settings.ModelName); m != "" {
+		return strings.EqualFold(m, modelName)
+	}
+	return true
+}
+
 func (a *App) GetSetupStatus() (SetupStatusDTO, error) {
 	modelName := a.defaultModelName
-	status := a.bootstrapper.CheckStatus(a.ctx, modelName)
+	status := a.bootstrapper.CheckStatusSkipGenerate(a.ctx, modelName)
 	dto := toSetupDTO(status, modelName, a.setupCompleted, false)
 	if dto.Installed && !dto.Running && a.setupCompleted {
 		if err := a.bootstrapper.Start(a.ctx); err == nil {
-			status = a.bootstrapper.CheckStatus(a.ctx, modelName)
+			status = a.bootstrapper.CheckStatusSkipGenerate(a.ctx, modelName)
 			dto = toSetupDTO(status, modelName, a.setupCompleted, true)
 		}
+	}
+	if a.trustPersistedLocalAITest(modelName) && dto.Installed && dto.Running && dto.ModelAvailable && !dto.TestPassed {
+		dto.TestPassed = true
 	}
 	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
 	dto.GitHubConnected = a.settings.GitHubConnected
@@ -988,13 +1006,17 @@ func (a *App) SetOllamaHost(host string) error {
 }
 
 // computeNeedsOnboarding decides whether the legacy SetupStatusDTO should
-// flag onboarding. We only treat true first-time users as needing onboarding;
-// returning users whose Ollama happens to be off should reach the main UI.
+// flag onboarding. Without GitHub or GitLab, the app should stay in setup.
+// After setup is marked complete, only a missing source forces onboarding;
+// returning users whose Ollama is off still reach the main UI (local-writer messaging).
 func (a *App) computeNeedsOnboarding(localAIReady bool) bool {
+	if !a.anySourceConnected() {
+		return true
+	}
 	if a.setupCompleted {
 		return false
 	}
-	return !localAIReady || !a.anySourceConnected()
+	return !localAIReady
 }
 
 func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
