@@ -1,0 +1,93 @@
+# Build Katha as a native macOS app (Wails) and upload a zip artifact.
+#
+# Distribution notes (unsigned builds):
+# - macOS Gatekeeper may warn on first open. Users can right-click the app -> Open,
+#   or use System Settings -> Privacy & Security, until signing/notarization is added.
+#
+# Future signing / notarization (not implemented yet — add secrets in repo settings):
+# - APPLE_DEVELOPER_ID_CERTIFICATE_BASE64
+# - APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD
+# - APPLE_ID
+# - APPLE_APP_SPECIFIC_PASSWORD
+# - APPLE_TEAM_ID
+# Then add steps after `wails build`: import cert, codesign, notarytool submit, staple.
+
+name: Build macOS
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  # Required for softprops/action-gh-release when pushing version tags (same-repo pushes).
+  contents: write
+
+env:
+  # Wails macOS builds use the native webview; CGO should stay enabled.
+  CGO_ENABLED: "1"
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run Go tests
+        run: go test ./...
+
+      # Default: Apple Silicon binary. To try a universal binary instead, use:
+      #   wails build -platform darwin/universal
+      - name: Build macOS app
+        run: wails build -platform darwin/arm64
+
+      - name: Package app
+        run: |
+          APP_PATH=$(find build/bin -maxdepth 1 -name "*.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in build/bin"
+            find build -maxdepth 4 \( -type f -o -type d \)
+            exit 1
+          fi
+          echo "Packaging: $APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Katha-macos.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Katha-macos
+          path: Katha-macos.zip
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Katha-macos.zip
+          generate_release_notes: true
