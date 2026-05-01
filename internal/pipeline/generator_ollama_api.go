@@ -16,7 +16,7 @@ import (
 	"Katha/internal/ollama"
 )
 
-func (g OllamaJournalGenerator) executeStage(ctx context.Context, modelName string, stageName string, systemPrompt string, userPrompt string, maxChars int, keepAlive any, ollamaTimeout time.Duration, repoCount int, evidenceCount int, callOpts ollamaCallOpts, validate func(string) error) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) executeStage(ctx context.Context, modelName string, stageName string, systemPrompt string, userPrompt string, maxChars int, keepAlive any, ollamaTimeout time.Duration, repoCount int, evidenceCount int, callOpts ollamaCallOpts, validate func(string) error) (string, domain.GenerationStageDiagnostics, error) {
 	if callOpts.Format == nil {
 		callOpts.Format = "json"
 	}
@@ -136,7 +136,7 @@ func (g OllamaJournalGenerator) executeStage(ctx context.Context, modelName stri
 	return result.text, diag, nil
 }
 
-func (g OllamaJournalGenerator) callOllama(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, requestTimeout time.Duration, stageName string, opts ollamaCallOpts) (stageResult, error) {
+func (g *OllamaJournalGenerator) callOllama(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, requestTimeout time.Duration, stageName string, opts ollamaCallOpts) (stageResult, error) {
 	systemPrompt = wrapQwen3SystemIfNeeded(modelName, systemPrompt)
 	userPrompt = wrapQwen3UserIfNeeded(modelName, userPrompt)
 	callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
@@ -240,7 +240,7 @@ func clearStageJSONParseDebug(diag *domain.GenerationStageDiagnostics) {
 }
 
 // postOllamaGenerate performs one non-streaming /api/generate request.
-func (g OllamaJournalGenerator) postOllamaGenerate(ctx context.Context, modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any, stage string) (stageResult, int, string, error) {
+func (g *OllamaJournalGenerator) postOllamaGenerate(ctx context.Context, modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any, stage string) (stageResult, int, string, error) {
 	payload := ollamaNewGeneratePayload(modelName, systemPrompt, userPrompt, keepAlive, thinkFalse, format, inference)
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -291,11 +291,11 @@ func (g OllamaJournalGenerator) postOllamaGenerate(ctx context.Context, modelNam
 }
 
 // UnloadJournalModel releases the Ollama model from memory (best-effort).
-func (g OllamaJournalGenerator) UnloadJournalModel(ctx context.Context, modelName string) (bool, string, error) {
+func (g *OllamaJournalGenerator) UnloadJournalModel(ctx context.Context, modelName string) (bool, string, error) {
 	return g.unloadModel(ctx, modelName)
 }
 
-func (g OllamaJournalGenerator) unloadModel(ctx context.Context, modelName string) (bool, string, error) {
+func (g *OllamaJournalGenerator) unloadModel(ctx context.Context, modelName string) (bool, string, error) {
 	client := &http.Client{Timeout: 3 * time.Second}
 	payload := map[string]any{
 		"model":      modelName,

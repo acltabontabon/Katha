@@ -141,6 +141,3 @@ func (s *TokenStore) deleteFromKeychain(ctx context.Context, account string) err
 	}
 	return nil
 }
-
-// GitHubTokenStore is a backward-compatible alias for TokenStore.
-type GitHubTokenStore = TokenStore

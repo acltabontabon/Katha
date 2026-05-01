@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed (internal)
-- **Go layout:** split large `app.go` / `generator_ollama.go` / `bootstrap/ollama.go` into smaller same-package files for readability; shared multiline parsing in `internal/source`; GitLab UI host string via `gitlab.DisplayHost`. No intentional API or behavior change. Follow-ups: further split `generator_ollama.go` (still large), address `go vet` copy-lock warnings on `OllamaJournalGenerator` receivers, optional GitHub client layering cleanup.
+- **Go layout:** split large `app.go` / `generator_ollama.go` / `bootstrap/ollama.go` into smaller same-package files for readability; shared multiline parsing in `internal/source`; GitLab UI host string via `gitlab.DisplayHost`. No intentional API or behavior change. Follow-ups: further split `generator_ollama.go` (still large), optional GitHub client layering cleanup.
+- **`go vet`:** `OllamaJournalGenerator` now uses pointer receivers (fixes copy-lock warnings); `NewOllamaJournalGenerator` returns `*OllamaJournalGenerator`.
+- **Dead code:** removed unused Wails-bound methods (`History`, skip/setup helpers, host/source toggles), unused `domain.ModelProvider`, unused `GitHubTokenStore` type alias, duplicate `LocalWriterStatusDTO` / internal probe JSON-alias fields, orphan setup components (`ReadyState`, `SetupStep`), empty `katha-releases/` dir; replaced `maxInt` with built-in `max`.
 - **Tests:** root `package main` tests colocated as `app_chapters_test.go` and `app_dto_map_test.go` (replacing `app_test.go` / `app_ollama_copy_test.go`); behavior unchanged.
 
 ### Fixed

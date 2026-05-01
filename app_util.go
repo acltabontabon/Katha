@@ -5,13 +5,6 @@ import (
 	"path/filepath"
 )
 
-func maxInt(a int, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 func defaultSettingsPath() string {
 	configDir, err := os.UserConfigDir()
 	if err != nil || configDir == "" {

@@ -66,10 +66,6 @@ type JournalGenerator interface {
 	Generate(ctx context.Context, rangeActivity RangeActivity, weekly WeeklyActivity, rawActivities []RawActivity, req GenerationRequest) (Katha, error)
 }
 
-type ModelProvider interface {
-	Name() string
-}
-
 type JournalStore interface {
 	Save(ctx context.Context, story Katha) error
 	List(ctx context.Context) ([]Katha, error)

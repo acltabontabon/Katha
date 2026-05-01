@@ -287,7 +287,7 @@ func (a *App) emitGenerationFailed(lastProgress int, detail string) {
 }
 
 func (a *App) unloadOllamaJournalModel(modelName string) (attempted bool, result string, unloadErr string) {
-	og, ok := a.generator.(pipeline.OllamaJournalGenerator)
+	og, ok := a.generator.(*pipeline.OllamaJournalGenerator)
 	if !ok {
 		return false, "skipped", ""
 	}

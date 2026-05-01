@@ -131,11 +131,9 @@ type ReadinessProbe struct {
 	ErrorMessage       string             `json:"errorMessage"`
 	Diagnostics        map[string]any     `json:"diagnostics"`
 	Details            LocalAIDiagnostics `json:"details"`
-	Status             string             `json:"status"` // deprecated alias for readiness
 	Installed          bool               `json:"installed"`
 	Running            bool               `json:"running"`
 	ModelPresent       bool               `json:"modelPresent"`
-	ModelName          string             `json:"modelName"` // deprecated alias for selectedModel
 }
 
 const (

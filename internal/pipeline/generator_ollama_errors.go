@@ -51,7 +51,7 @@ func (e *GenerationError) FriendlyMessage() string {
 	}
 }
 
-func (g OllamaJournalGenerator) wrapStageFailure(base domain.GenerationDiagnostics, startedAt time.Time, stage string, err error) error {
+func (g *OllamaJournalGenerator) wrapStageFailure(base domain.GenerationDiagnostics, startedAt time.Time, stage string, err error) error {
 	genErr := classifyGenerationError(err)
 	base.DurationMs = time.Since(startedAt).Milliseconds()
 	base.ErrorType = genErr.Code

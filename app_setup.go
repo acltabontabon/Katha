@@ -2,7 +2,6 @@ package main
 
 import (
 	"os/exec"
-	stdruntime "runtime"
 	"strings"
 	"time"
 
@@ -106,7 +105,6 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 	dto := LocalWriterStatusDTO{
 		Provider:           probe.Provider,
 		Status:             probe.Readiness,
-		Readiness:          probe.Readiness,
 		Endpoint:           probe.Endpoint,
 		APIServerReachable: probe.APIServerReachable,
 		APIServerStatus:    probe.APIServerStatus,
@@ -123,7 +121,6 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 		ModelAvailable:     probe.ModelAvailable,
 		ModelStatus:        probe.ModelStatus,
 		ModelName:          probe.SelectedModel,
-		SelectedModel:      probe.SelectedModel,
 		InstalledModels:    append([]string(nil), probe.InstalledModels...),
 		CanGenerate:        probe.CanGenerate,
 		CanInstall:         probe.CanInstall,
@@ -162,14 +159,6 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 		_ = a.settingsStore.Save(a.ctx, a.settings)
 	}
 	return dto, nil
-}
-
-// SetOllamaHost persists an optional Ollama API base URL (e.g. http://127.0.0.1:11434).
-// Pass an empty string to clear the override and use OLLAMA_HOST / the default.
-func (a *App) SetOllamaHost(host string) error {
-	a.settings.OllamaHost = strings.TrimSpace(host)
-	ollama.SetAppHostOverride(a.settings.OllamaHost)
-	return a.settingsStore.Save(a.ctx, a.settings)
 }
 
 // computeNeedsOnboarding decides whether the legacy SetupStatusDTO should
@@ -289,23 +278,6 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 	}, nil
 }
 
-func (a *App) SkipSourceForNow() (SetupStatusDTO, error) {
-	a.settings.GitHubConnected = false
-	a.provider = a.mockProvider
-	if a.settings.SelectedDefaultRange == "" {
-		a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
-	}
-	if err := a.settingsStore.Save(a.ctx, a.settings); err != nil {
-		return SetupStatusDTO{}, err
-	}
-	return a.GetSetupStatus()
-}
-
-// SkipGitHubForNow is a legacy alias for SkipSourceForNow.
-func (a *App) SkipGitHubForNow() (SetupStatusDTO, error) {
-	return a.SkipSourceForNow()
-}
-
 func (a *App) RemoveGitHubToken() error {
 	_ = a.credentialStore.DeleteGitHubToken(a.ctx)
 	a.settings.GitHubConnected = false
@@ -328,18 +300,6 @@ func (a *App) SetSelectedDefaultRange(rangePreset string) error {
 
 func (a *App) OpenGitHubTokenSettings() error {
 	cmd := exec.CommandContext(a.ctx, "open", "https://github.com/settings/personal-access-tokens/new")
-	return cmd.Run()
-}
-
-func (a *App) RerunSetup() (SetupStatusDTO, error) {
-	return a.RunSetup(a.defaultModelName)
-}
-
-func (a *App) OpenOllama() error {
-	if stdruntime.GOOS != "darwin" {
-		return nil
-	}
-	cmd := exec.CommandContext(a.ctx, "open", "-a", "Ollama")
 	return cmd.Run()
 }
 

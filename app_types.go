@@ -373,7 +373,6 @@ type LocalAIDiagnosticsDTO struct {
 type LocalWriterStatusDTO struct {
 	Provider           string                    `json:"provider"`
 	Status             string                    `json:"status"`
-	Readiness          string                    `json:"readiness"`
 	Endpoint           string                    `json:"endpoint"`
 	APIServerReachable bool                      `json:"apiServerReachable"`
 	APIServerStatus    string                    `json:"apiServerStatus"`
@@ -390,7 +389,6 @@ type LocalWriterStatusDTO struct {
 	ModelAvailable     bool                      `json:"modelAvailable"`
 	ModelStatus        string                    `json:"modelStatus"`
 	ModelName          string                    `json:"modelName"`
-	SelectedModel      string                    `json:"selectedModel"`
 	InstalledModels    []string                  `json:"installedModels"`
 	CanGenerate        bool                      `json:"canGenerate"`
 	CanInstall         bool                      `json:"canInstall"`

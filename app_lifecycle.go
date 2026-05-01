@@ -85,10 +85,10 @@ func (a *App) ensureActiveProviderDefaults() {
 }
 
 func (a *App) domReady(ctx context.Context) {
-	width := maxInt(a.settings.Window.Width, defaultWindowWidth)
-	height := maxInt(a.settings.Window.Height, defaultWindowHeight)
-	width = maxInt(width, minWindowWidth)
-	height = maxInt(height, minWindowHeight)
+	width := max(a.settings.Window.Width, defaultWindowWidth)
+	height := max(a.settings.Window.Height, defaultWindowHeight)
+	width = max(width, minWindowWidth)
+	height = max(height, minWindowHeight)
 
 	wailsruntime.WindowSetMinSize(ctx, minWindowWidth, minWindowHeight)
 	wailsruntime.WindowSetSize(ctx, width, height)
@@ -103,8 +103,8 @@ func (a *App) shutdown(ctx context.Context) {
 	x, y := wailsruntime.WindowGetPosition(ctx)
 
 	a.settings.Window = store.Window{
-		Width:  maxInt(width, minWindowWidth),
-		Height: maxInt(height, minWindowHeight),
+		Width:  max(width, minWindowWidth),
+		Height: max(height, minWindowHeight),
 		X:      x,
 		Y:      y,
 	}

@@ -34,8 +34,6 @@ func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string)
 		ModelStatus:        "checking",
 		Readiness:          ProbeStatusChecking,
 		LastCheckedAt:      checkedAt,
-		Status:             ProbeStatusChecking,
-		ModelName:          model,
 	}
 	if cliFound {
 		probe.CLIStatus = "found"
@@ -56,7 +54,6 @@ func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string)
 		}
 		if !probe.ModelAvailable {
 			probe.Readiness = ProbeStatusModelMissing
-			probe.Status = probe.Readiness
 			probe.ErrorMessage = fmt.Sprintf("Local writer is running, but %s is not installed yet.", model)
 			probe.CanPullModel = true
 			probe.CanGenerate = false
@@ -98,7 +95,6 @@ func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string)
 		} else {
 			probe.Readiness = ProbeStatusReady
 		}
-		probe.Status = probe.Readiness
 		probe.CanGenerate = true
 		probe.CanInstall = false
 		probe.CanStart = false
@@ -149,7 +145,6 @@ func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string)
 		probe.Readiness = ProbeStatusNotInstalled
 		probe.ErrorMessage = "Ollama is not installed."
 	}
-	probe.Status = probe.Readiness
 	probe.CanGenerate = false
 	probe.CanPullModel = false
 	probe.CanStart = probe.Readiness == ProbeStatusNotRunning

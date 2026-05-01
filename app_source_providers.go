@@ -3,8 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/url"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -329,24 +327,6 @@ func (a *App) RemoveGitLabToken() error {
 	return a.settingsStore.Save(a.ctx, a.settings)
 }
 
-func (a *App) SetActiveSourceProvider(provider string) error {
-	p := strings.ToLower(strings.TrimSpace(provider))
-	switch p {
-	case source.IDGitHub:
-		if !a.settings.GitHubConnected {
-			return errors.New("GitHub is not connected.")
-		}
-	case source.IDGitLab:
-		if !a.settings.GitLabConnected {
-			return errors.New("GitLab is not connected.")
-		}
-	default:
-		return errors.New("unknown source provider")
-	}
-	a.settings.ActiveSourceProvider = p
-	return a.settingsStore.Save(a.ctx, a.settings)
-}
-
 func (a *App) GetSourceProviderState() (SourceProviderStateDTO, error) {
 	var configured []string
 	if a.settings.GitHubConnected {
@@ -373,21 +353,4 @@ func (a *App) GetSourceProviderState() (SourceProviderStateDTO, error) {
 		GitLabIncludeArchived:    a.settings.GitLabIncludeArchived,
 		GitLabCommitEmailAliases: a.settings.GitLabCommitEmailAliases,
 	}, nil
-}
-
-func (a *App) OpenGitLabTokenSettings(host string) error {
-	raw := strings.TrimSpace(host)
-	if raw == "" {
-		raw = "https://gitlab.com"
-	}
-	if !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") {
-		raw = "https://" + raw
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		u, _ = url.Parse("https://gitlab.com")
-	}
-	tokensURL := fmt.Sprintf("%s://%s/-/profile/personal_access_tokens", u.Scheme, u.Host)
-	cmd := exec.CommandContext(a.ctx, "open", tokensURL)
-	return cmd.Run()
 }

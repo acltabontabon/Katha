@@ -243,8 +243,8 @@ type OllamaJournalGenerator struct {
 	stage1     map[string]repoInterpretation
 }
 
-func NewOllamaJournalGenerator() OllamaJournalGenerator {
-	return OllamaJournalGenerator{
+func NewOllamaJournalGenerator() *OllamaJournalGenerator {
+	return &OllamaJournalGenerator{
 		httpClient: &http.Client{Timeout: 0},
 		stage1:     map[string]repoInterpretation{},
 	}
@@ -369,7 +369,7 @@ func formatStage2PlanForStage3(s crossRepoSynthesis) string {
 	return strings.TrimSpace(b.String())
 }
 
-func (g OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
+func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
 	modelName := bootstrap.DefaultModel
 	if strings.TrimSpace(req.ModelName) != "" {
 		modelName = strings.TrimSpace(req.ModelName)
@@ -916,7 +916,7 @@ func tinyJournalToDomainKatha(parsed tinyJournalJSON, rangeActivity domain.Range
 	}
 }
 
-func (g OllamaJournalGenerator) runTinyDirectJournal(ctx context.Context, modelName string, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, prepared preparedInput, repoInventory []RepoInventoryEntry, detStoryType string) (domain.Katha, domain.GenerationStageDiagnostics, domain.StoryCanonicalDiagnostics, error) {
+func (g *OllamaJournalGenerator) runTinyDirectJournal(ctx context.Context, modelName string, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, prepared preparedInput, repoInventory []RepoInventoryEntry, detStoryType string) (domain.Katha, domain.GenerationStageDiagnostics, domain.StoryCanonicalDiagnostics, error) {
 	stageName := "direct:mini"
 	systemPrompt := kathaSystemPrompt + "\n\nTiny journal path: minimal evidence (at most two activities or two commits). Write one short_note: exactly one paragraph in \"story\"—no multi-paragraph arc, no recap paragraph, no performance-review tone. Do not invent impact. Lists: prefer 0–2 items each; empty arrays are fine.\n" + KathaFinalWritingToneInstruction
 	prepJSON, _ := json.Marshal(prepared)
@@ -970,7 +970,7 @@ func (g OllamaJournalGenerator) runTinyDirectJournal(ctx context.Context, modelN
 	return k, diag, sc, nil
 }
 
-func (g OllamaJournalGenerator) buildSupportingSections(draft *finalStoryDraft, repoInventory []RepoInventoryEntry, synthesis crossRepoSynthesis) bool {
+func (g *OllamaJournalGenerator) buildSupportingSections(draft *finalStoryDraft, repoInventory []RepoInventoryEntry, synthesis crossRepoSynthesis) bool {
 	if draft == nil {
 		return false
 	}
@@ -1076,7 +1076,7 @@ func (g OllamaJournalGenerator) buildSupportingSections(draft *finalStoryDraft, 
 	return backfill
 }
 
-func (g OllamaJournalGenerator) repairMissingRepoMentions(draft *finalStoryDraft, missing []string) {
+func (g *OllamaJournalGenerator) repairMissingRepoMentions(draft *finalStoryDraft, missing []string) {
 	if draft == nil || len(missing) == 0 {
 		return
 	}
@@ -1098,7 +1098,7 @@ func (g OllamaJournalGenerator) repairMissingRepoMentions(draft *finalStoryDraft
 	}
 }
 
-func (g OllamaJournalGenerator) runStage1(ctx context.Context, modelName string, tr domain.TimeRange, inputs []repoEvidence, req domain.GenerationRequest) ([]repoInterpretation, []domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) runStage1(ctx context.Context, modelName string, tr domain.TimeRange, inputs []repoEvidence, req domain.GenerationRequest) ([]repoInterpretation, []domain.GenerationStageDiagnostics, error) {
 	summaries := make([]repoInterpretation, 0, len(inputs))
 	diags := make([]domain.GenerationStageDiagnostics, 0, len(inputs))
 	total := len(inputs)
@@ -1140,7 +1140,7 @@ func (g OllamaJournalGenerator) runStage1(ctx context.Context, modelName string,
 	return summaries, diags, nil
 }
 
-func (g OllamaJournalGenerator) runStage1Repo(ctx context.Context, modelName string, tr domain.TimeRange, input repoEvidence, req domain.GenerationRequest) (repoInterpretation, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) runStage1Repo(ctx context.Context, modelName string, tr domain.TimeRange, input repoEvidence, req domain.GenerationRequest) (repoInterpretation, domain.GenerationStageDiagnostics, error) {
 	debug := req.Debug
 	cacheKey := strings.Join([]string{
 		input.Repo,
@@ -1225,7 +1225,7 @@ func errorIndicatesTimeout(err error) bool {
 	return err != nil && classifyGenerationError(err).Code == "timeout"
 }
 
-func (g OllamaJournalGenerator) runStage2(ctx context.Context, modelName string, tr domain.TimeRange, prepared preparedInput, interpretations []repoInterpretation, repoInventory []RepoInventoryEntry, detStoryType string, req domain.GenerationRequest) (crossRepoSynthesis, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) runStage2(ctx context.Context, modelName string, tr domain.TimeRange, prepared preparedInput, interpretations []repoInterpretation, repoInventory []RepoInventoryEntry, detStoryType string, req domain.GenerationRequest) (crossRepoSynthesis, domain.GenerationStageDiagnostics, error) {
 	debug := req.Debug
 	if req.OnGenerationProgress != nil {
 		req.OnGenerationProgress(domain.GenerationProgress{
@@ -1346,7 +1346,7 @@ func recordTitleDiagnosticsOnDiag(diag *domain.GenerationStageDiagnostics, raw, 
 	diag.TitleRejectedPatterns = rejectedTitlePatterns(raw)
 }
 
-func (g OllamaJournalGenerator) resolveChapterTitleReasons(ctx context.Context, modelName string, draft *finalStoryDraft, stage2 crossRepoSynthesis, seed Stage3TitleSeed, recent []string, diag *domain.GenerationStageDiagnostics, titleReasons []string) {
+func (g *OllamaJournalGenerator) resolveChapterTitleReasons(ctx context.Context, modelName string, draft *finalStoryDraft, stage2 crossRepoSynthesis, seed Stage3TitleSeed, recent []string, diag *domain.GenerationStageDiagnostics, titleReasons []string) {
 	if diag == nil || len(titleReasons) == 0 {
 		return
 	}
@@ -1375,7 +1375,7 @@ func (g OllamaJournalGenerator) resolveChapterTitleReasons(ctx context.Context, 
 	diag.TitleRepairReason = strings.Join(titleReasons, "; ")
 }
 
-func (g OllamaJournalGenerator) repairStage3TitleChapterJSON(ctx context.Context, modelName string, badTitle string, seed Stage3TitleSeed, recentTitles []string, stage2 crossRepoSynthesis) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairStage3TitleChapterJSON(ctx context.Context, modelName string, badTitle string, seed Stage3TitleSeed, recentTitles []string, stage2 crossRepoSynthesis) (string, domain.GenerationStageDiagnostics, error) {
 	seedBytes, _ := json.Marshal(seed)
 	recentJSON, _ := json.Marshal(capStrings(recentTitles, 5, 120))
 	themes := strings.Join(capStrings(stage2.DominantThemes, 5, 48), ", ")
@@ -1485,7 +1485,7 @@ func clampFinalStoryDraft(d *finalStoryDraft) {
 	}
 }
 
-func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, modelName string, seed Stage3TitleSeed, currentTitle string, recentTitles []string, titleSeeds []string) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, modelName string, seed Stage3TitleSeed, currentTitle string, recentTitles []string, titleSeeds []string) (string, domain.GenerationStageDiagnostics, error) {
 	seedBytes, _ := json.Marshal(seed)
 	user := "The title is too generic or conflicts with recent chapters. Create a better theme-based title using titleSeed:\n" + string(seedBytes)
 	if len(titleSeeds) > 0 {
@@ -1546,7 +1546,7 @@ func (g OllamaJournalGenerator) repairStage3TitleJSON(ctx context.Context, model
 	return t, diag, nil
 }
 
-func (g OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, modelName string, seed StoryHookSeed, currentHook string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, modelName string, seed StoryHookSeed, currentHook string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
 	pr := strings.TrimSpace(seed.PrimaryRepo)
 	if pr == "" {
 		return "", domain.GenerationStageDiagnostics{}, errors.New("no primary repo for storyHook repair")
@@ -1609,7 +1609,7 @@ func (g OllamaJournalGenerator) repairStage3StoryHookJSON(ctx context.Context, m
 	return hook, diag, nil
 }
 
-func (g OllamaJournalGenerator) repairStage3StoryReflectionJSON(ctx context.Context, modelName string, current string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairStage3StoryReflectionJSON(ctx context.Context, modelName string, current string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
 	refBytes := contextJSON
 	if len(refBytes) > 2400 {
 		refBytes = append([]byte(nil), contextJSON[:2400]...)
@@ -1666,7 +1666,7 @@ func (g OllamaJournalGenerator) repairStage3StoryReflectionJSON(ctx context.Cont
 	return refl, diag, nil
 }
 
-func (g OllamaJournalGenerator) repairStage3StoryMeaningJSON(ctx context.Context, modelName string, current string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairStage3StoryMeaningJSON(ctx context.Context, modelName string, current string, validationIssues string, contextJSON []byte) (string, domain.GenerationStageDiagnostics, error) {
 	refBytes := contextJSON
 	if len(refBytes) > 2400 {
 		refBytes = append([]byte(nil), contextJSON[:2400]...)
@@ -1809,7 +1809,7 @@ func applyStage3ValidationDiagnostics(stage *domain.GenerationStageDiagnostics, 
 	stage.Stage3ValidationDebug = &dbg
 }
 
-func (g OllamaJournalGenerator) tryRepairReflectionAndMeaningOnly(
+func (g *OllamaJournalGenerator) tryRepairReflectionAndMeaningOnly(
 	ctx context.Context,
 	modelName string,
 	draft *finalStoryDraft,
@@ -1881,7 +1881,7 @@ func (g OllamaJournalGenerator) tryRepairReflectionAndMeaningOnly(
 	return reasons
 }
 
-func (g OllamaJournalGenerator) tryRepairStoryHookOnly(
+func (g *OllamaJournalGenerator) tryRepairStoryHookOnly(
 	ctx context.Context,
 	modelName string,
 	draft *finalStoryDraft,
@@ -1922,7 +1922,7 @@ func (g OllamaJournalGenerator) tryRepairStoryHookOnly(
 	return reasons
 }
 
-func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName string, draft *finalStoryDraft, seed Stage3TitleSeed, stage3Diag *domain.GenerationStageDiagnostics, recentTitles []string, titleSeeds []string) error {
+func (g *OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName string, draft *finalStoryDraft, seed Stage3TitleSeed, stage3Diag *domain.GenerationStageDiagnostics, recentTitles []string, titleSeeds []string) error {
 	t := strings.TrimSpace(draft.Title)
 	low := strings.ToLower(t)
 	needs := t == "" || isGenericTitle(low)
@@ -1966,7 +1966,7 @@ func (g OllamaJournalGenerator) ensureStage3Title(ctx context.Context, modelName
 	return nil
 }
 
-func (g OllamaJournalGenerator) runStage3(ctx context.Context, modelName string, tr domain.TimeRange, stage1 []repoInterpretation, stage2 crossRepoSynthesis, prepared preparedInput, req domain.GenerationRequest, knownRepos []string, repoInventory []RepoInventoryEntry, detStoryType string) (finalStoryDraft, domain.GenerationStageDiagnostics, string, []string, json.RawMessage, error) {
+func (g *OllamaJournalGenerator) runStage3(ctx context.Context, modelName string, tr domain.TimeRange, stage1 []repoInterpretation, stage2 crossRepoSynthesis, prepared preparedInput, req domain.GenerationRequest, knownRepos []string, repoInventory []RepoInventoryEntry, detStoryType string) (finalStoryDraft, domain.GenerationStageDiagnostics, string, []string, json.RawMessage, error) {
 	debug := req.Debug
 	if req.OnGenerationProgress != nil {
 		req.OnGenerationProgress(domain.GenerationProgress{

@@ -21,22 +21,6 @@ func sourceCountsForPersist(k domain.Katha, s ActivitySummaryDTO) domain.SourceA
 	}
 }
 
-func (a *App) History() ([]KathaDTO, error) {
-	summaries, err := a.chapterRepo.ListRecentChapters(a.ctx, 50)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]KathaDTO, 0, len(summaries))
-	for _, sum := range summaries {
-		story, err := a.chapterRepo.GetChapter(a.ctx, sum.ID)
-		if err != nil {
-			continue
-		}
-		result = append(result, toDTO(story))
-	}
-	return result, nil
-}
-
 // RecentChapters returns lightweight chapter rows (newest first).
 func (a *App) RecentChapters(limit int) ([]ChapterSummaryDTO, error) {
 	summaries, err := a.chapterRepo.ListRecentChapters(a.ctx, limit)

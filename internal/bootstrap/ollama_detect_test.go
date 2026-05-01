@@ -50,7 +50,7 @@ func TestProbe_APIReachable_CLIMissing_readyWhenModelPresent(t *testing.T) {
 	if cliOnDisk {
 		// Release-style empty PATH still resolves Homebrew’s ollama binary → treat as full ready.
 		if p.Readiness != ProbeStatusReady {
-			t.Fatalf("status=%q msg=%q (cli on disk)", p.Status, p.ErrorMessage)
+			t.Fatalf("status=%q msg=%q (cli on disk)", p.Readiness, p.ErrorMessage)
 		}
 		if !p.Running || !p.Installed || !p.ModelPresent || !p.CanGenerate || !p.CLIFound {
 			t.Fatalf("running=%v installed=%v model=%v cli=%v", p.Running, p.Installed, p.ModelPresent, p.CLIFound)
@@ -58,7 +58,7 @@ func TestProbe_APIReachable_CLIMissing_readyWhenModelPresent(t *testing.T) {
 		return
 	}
 	if p.Readiness != ProbeStatusServerRunningCLIMissing {
-		t.Fatalf("status=%q msg=%q", p.Status, p.ErrorMessage)
+		t.Fatalf("status=%q msg=%q", p.Readiness, p.ErrorMessage)
 	}
 	if !p.Running || !p.Installed || !p.ModelPresent || !p.CanGenerate {
 		t.Fatalf("running=%v installed=%v model=%v", p.Running, p.Installed, p.ModelPresent)
@@ -80,7 +80,7 @@ func TestProbe_APIReachable_modelMissing(t *testing.T) {
 	b := NewOllamaBootstrapper()
 	p := b.Probe(context.Background(), "qwen3:8b")
 	if p.Readiness != ProbeStatusModelMissing {
-		t.Fatalf("status=%q", p.Status)
+		t.Fatalf("status=%q", p.Readiness)
 	}
 	if p.Running != true || p.ModelPresent || !p.CanPullModel {
 		t.Fatalf("running=%v modelPresent=%v", p.Running, p.ModelPresent)
@@ -108,7 +108,7 @@ func TestProbe_APIUnreachable_installNeeded(t *testing.T) {
 		return
 	}
 	if p.Readiness != ProbeStatusNotInstalled {
-		t.Fatalf("status=%q", p.Status)
+		t.Fatalf("status=%q", p.Readiness)
 	}
 	if p.CLIFound || p.APIServerReachable {
 		t.Fatal("expected no cli and no api")
@@ -135,7 +135,7 @@ func TestProbe_APIUnreachable_notRunningWhenCLIFound(t *testing.T) {
 	}
 	p := b.Probe(context.Background(), "qwen3:8b")
 	if p.Readiness != ProbeStatusNotRunning {
-		t.Fatalf("status=%q", p.Status)
+		t.Fatalf("status=%q", p.Readiness)
 	}
 	if !p.CLIFound || p.APIServerReachable {
 		t.Fatal("expected cli without api")
