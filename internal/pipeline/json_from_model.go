@@ -1,0 +1,152 @@
+package pipeline
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"Katha/internal/domain"
+)
+
+const ollamaLogPreviewRunes = 1000
+
+// JSONExtractionDiagnostics captures signals from model output before JSON parse.
+type JSONExtractionDiagnostics struct {
+	DetectedThinkingBlock bool
+	DetectedMarkdownFence bool
+	DetectedJSONCandidate bool
+	ExtractedJSONPreview  string
+}
+
+func previewRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 || s == "" {
+		return ""
+	}
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if n >= maxRunes {
+			b.WriteString("…")
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return b.String()
+}
+
+func modelTextHasRedactedThinking(s string) bool {
+	return strings.Contains(strings.ToLower(s), "<think>")
+}
+
+func modelTextHasMarkdownFence(s string) bool {
+	return strings.Contains(s, "```")
+}
+
+func modelTextStartsWithJSONDelim(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(t)
+	return r == '{' || r == '['
+}
+
+// extractBalancedJSONValue returns the substring from s[start] through the matching
+// closing bracket/brace for a JSON object or array, respecting strings and escapes.
+func extractBalancedJSONValue(s string, start int) (end int, err error) {
+	if start < 0 || start >= len(s) {
+		return -1, errors.New("invalid start index for JSON scan")
+	}
+	open := s[start]
+	if open != '{' && open != '[' {
+		return -1, errors.New("expected '{' or '[' at start of JSON value")
+	}
+	var stack []byte
+	switch open {
+	case '{':
+		stack = append(stack, '}')
+	case '[':
+		stack = append(stack, ']')
+	}
+	inStr := false
+	esc := false
+	for i := start + 1; i < len(s); i++ {
+		c := s[i]
+		if inStr {
+			if esc {
+				esc = false
+				continue
+			}
+			if c == '\\' {
+				esc = true
+				continue
+			}
+			if c == '"' {
+				inStr = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inStr = true
+		case '{':
+			stack = append(stack, '}')
+		case '[':
+			stack = append(stack, ']')
+		case '}', ']':
+			if len(stack) == 0 {
+				return -1, errors.New("unbalanced JSON delimiters")
+			}
+			want := stack[len(stack)-1]
+			if c != want {
+				return -1, fmt.Errorf("unexpected closing %q, want %q", c, want)
+			}
+			stack = stack[:len(stack)-1]
+			if len(stack) == 0 {
+				return i, nil
+			}
+		}
+	}
+	return -1, errors.New("unclosed JSON object or array")
+}
+
+// extractJSONFromModelOutput strips thinking blocks and markdown fences, then returns
+// the first balanced JSON object or array substring.
+func extractJSONFromModelOutput(raw string) (json string, diag JSONExtractionDiagnostics, err error) {
+	rawTrim := strings.TrimSpace(raw)
+	diag.DetectedThinkingBlock = thinkingTraceRE.MatchString(rawTrim) || modelTextHasRedactedThinking(rawTrim)
+	diag.DetectedMarkdownFence = modelTextHasMarkdownFence(rawTrim)
+	sanitized := SanitizeModelOutput(raw)
+	out, err := ExtractJSON(sanitized)
+	if err != nil {
+		return "", diag, err
+	}
+	diag.DetectedJSONCandidate = true
+	diag.ExtractedJSONPreview = previewRunes(out, ollamaLogPreviewRunes)
+	return out, diag, nil
+}
+
+func yesNoString(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+// ApplyJSONExtractionToStageDiagnostics copies extraction signals into stage diagnostics for the UI.
+func ApplyJSONExtractionToStageDiagnostics(diag *domain.GenerationStageDiagnostics, rawModel string, ext JSONExtractionDiagnostics, extractedJSON string) {
+	if diag == nil {
+		return
+	}
+	diag.RawModelOutputPreview = previewRunes(rawModel, ollamaLogPreviewRunes)
+	if strings.TrimSpace(extractedJSON) != "" {
+		diag.ExtractedJSONPreview = previewRunes(extractedJSON, ollamaLogPreviewRunes)
+	} else if ext.ExtractedJSONPreview != "" {
+		diag.ExtractedJSONPreview = ext.ExtractedJSONPreview
+	}
+	diag.DetectedThinkingBlock = yesNoString(ext.DetectedThinkingBlock)
+	diag.DetectedMarkdownFence = yesNoString(ext.DetectedMarkdownFence)
+	diag.DetectedJSONCandidate = yesNoString(ext.DetectedJSONCandidate || strings.TrimSpace(extractedJSON) != "")
+}
