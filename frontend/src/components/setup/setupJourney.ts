@@ -11,7 +11,7 @@ export type JourneyStage = (typeof journeyStages)[number];
 
 export const journeyStageLabels: Record<JourneyStage, string> = {
   welcome: "Welcome",
-  "local-ai": "Local AI",
+  "local-ai": "Local setup",
   "connect-source": "Connect source",
   ready: "Ready",
 };

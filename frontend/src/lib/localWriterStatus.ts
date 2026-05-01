@@ -3,9 +3,10 @@ import type { LocalAIDiagnostics } from "../types";
 export type LocalWriterStatus =
   | "checking"
   | "ready"
+  | "server_running_cli_missing"
+  | "not_installed"
   | "not_running"
-  | "install_needed"
-  | "start_needed"
+  | "endpoint_unreachable"
   | "model_missing"
   | "error";
 
@@ -87,14 +88,16 @@ export function statusLabel(status: LocalWriterStatus): string {
   switch (status) {
     case "ready":
       return "Local writer ready";
+    case "server_running_cli_missing":
+      return "Local writer ready (CLI missing)";
     case "checking":
       return "Checking local writer\u2026";
+    case "not_installed":
+      return "Install Ollama";
     case "not_running":
-      return "Local writer unavailable";
-    case "install_needed":
-      return "Install local writer";
-    case "start_needed":
-      return "Start local writer";
+      return "Start Ollama server";
+    case "endpoint_unreachable":
+      return "Endpoint unreachable";
     case "model_missing":
       return "Model missing";
     case "error":
@@ -102,6 +105,25 @@ export function statusLabel(status: LocalWriterStatus): string {
     default:
       return "Checking local writer\u2026";
   }
+}
+
+const ALLOWED_STATUSES: LocalWriterStatus[] = [
+  "checking",
+  "ready",
+  "server_running_cli_missing",
+  "not_installed",
+  "not_running",
+  "endpoint_unreachable",
+  "model_missing",
+  "error",
+];
+
+export function parseLocalWriterStatus(raw: unknown): LocalWriterStatus {
+  if (typeof raw !== "string") return "error";
+  if ((ALLOWED_STATUSES as string[]).includes(raw)) return raw as LocalWriterStatus;
+  if (raw === "install_needed") return "not_installed";
+  if (raw === "start_needed") return "not_running";
+  return "error";
 }
 
 export function diagnosticsFromCheckPayload(raw: unknown): LocalAIDiagnostics | null {
@@ -112,15 +134,34 @@ export function diagnosticsFromCheckPayload(raw: unknown): LocalAIDiagnostics | 
   const x = d as Record<string, unknown>;
   return {
     apiReachable: Boolean(x.apiReachable),
+    apiServerStatus: String(x.apiServerStatus ?? ""),
     apiEndpoint: String(x.apiEndpoint ?? ""),
     apiError: String(x.apiError ?? ""),
+    desktopAppFound: Boolean(x.desktopAppFound),
+    desktopAppPath: String(x.desktopAppPath ?? ""),
     cliFound: Boolean(x.cliFound),
     cliPath: String(x.cliPath ?? ""),
+    cliStatus: String(x.cliStatus ?? ""),
+    runningProcesses: Array.isArray(x.runningProcesses)
+      ? x.runningProcesses.map((v) => {
+          const p = (v ?? {}) as Record<string, unknown>;
+          return {
+            pid: Number(p.pid ?? 0),
+            command: String(p.command ?? ""),
+          };
+        })
+      : [],
     expectedModel: String(x.expectedModel ?? ""),
     installedModels: Array.isArray(x.installedModels)
       ? x.installedModels.map((v) => String(v))
       : [],
     modelAvailable: Boolean(x.modelAvailable),
+    modelStatus: String(x.modelStatus ?? ""),
+    readiness: String(x.readiness ?? ""),
+    canGenerate: Boolean(x.canGenerate),
+    canInstall: Boolean(x.canInstall),
+    canStart: Boolean(x.canStart),
+    canPullModel: Boolean(x.canPullModel),
     lastCheckAt: String(x.lastCheckAt ?? ""),
     platform: String(x.platform ?? ""),
     appDataPath: String(x.appDataPath ?? ""),

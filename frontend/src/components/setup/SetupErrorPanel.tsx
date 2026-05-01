@@ -4,17 +4,9 @@ type Props = {
   title: string;
   suggestions: string[];
   details?: string;
-  showDetails: boolean;
-  onToggleDetails: () => void;
 };
 
-export function SetupErrorPanel({
-  title,
-  suggestions,
-  details,
-  showDetails,
-  onToggleDetails,
-}: Props) {
+export function SetupErrorPanel({ title, suggestions, details }: Props) {
   return (
     <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-4">
       <div className="flex items-start gap-3">
@@ -29,16 +21,7 @@ export function SetupErrorPanel({
             </ul>
           )}
           {details ? (
-            <button
-              type="button"
-              onClick={onToggleDetails}
-              className="text-xs font-medium text-rose-700 underline underline-offset-2"
-            >
-              {showDetails ? "Hide details" : "Show details"}
-            </button>
-          ) : null}
-          {showDetails && details ? (
-            <pre className="max-h-32 overflow-auto rounded-xl border border-rose-200 bg-rose-100/80 p-2 text-xs text-rose-800">
+            <pre className="max-h-40 overflow-auto rounded-xl border border-rose-200 bg-rose-100/80 p-2 text-xs text-rose-800">
               {details}
             </pre>
           ) : null}

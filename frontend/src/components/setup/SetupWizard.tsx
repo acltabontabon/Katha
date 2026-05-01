@@ -51,8 +51,6 @@ type Props = {
   githubVerifying: boolean;
   gitlabVerification: GitLabVerificationResult | null;
   gitlabVerifying: boolean;
-  showDetails: boolean;
-  onToggleDetails: () => void;
   welcomeDismissed: boolean;
   onDismissWelcome: () => void;
   localAIDiagnostics: LocalAIDiagnostics | null;
@@ -82,8 +80,6 @@ export function SetupWizard({
   githubVerifying,
   gitlabVerification,
   gitlabVerifying,
-  showDetails,
-  onToggleDetails,
   welcomeDismissed,
   onDismissWelcome,
   localAIDiagnostics,
@@ -99,10 +95,13 @@ export function SetupWizard({
   const activeStage = useMemo(() => {
     if (!welcomeDismissed) return "welcome" as const;
     if (!status) return "local-ai" as const;
-    if (!status.localAIReady) return "local-ai" as const;
+    const runtimeReady =
+      localAIDiagnostics?.canGenerate === true &&
+      (localAIDiagnostics.modelAvailable || status.modelAvailable);
+    if (!runtimeReady) return "local-ai" as const;
     if (!(status.githubConnected || status.gitlabConnected)) return "connect-source" as const;
     return "ready" as const;
-  }, [status, welcomeDismissed]);
+  }, [localAIDiagnostics, status, welcomeDismissed]);
   const failedStage = status?.errorMessage
     ? stageFromBackendStep(status.currentStep)
     : null;
@@ -134,8 +133,6 @@ export function SetupWizard({
     githubVerifying,
     gitlabVerification,
     gitlabVerifying,
-    showDetails,
-    onToggleDetails,
     onDismissWelcome,
     localAIDiagnostics,
     onRecheckLocalWriter,
@@ -163,7 +160,7 @@ export function SetupWizard({
             <SetupIllustration stage={activeStage} />
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Setup journey</p>
             {activeStage === "local-ai" && inProgress ? (
-              <p className="text-xs leading-snug text-ink-600">Your local AI setup is in progress.</p>
+              <p className="text-xs leading-snug text-ink-600">Your local setup is in progress.</p>
             ) : null}
             <SetupProgress activeStage={activeStage} failedStage={failedStage} compact={isWelcomeStage} />
           </div>
@@ -279,8 +276,6 @@ function renderStage({
   githubVerifying,
   gitlabVerification,
   gitlabVerifying,
-  showDetails,
-  onToggleDetails,
   onDismissWelcome,
   localAIDiagnostics,
   onRecheckLocalWriter,
@@ -322,8 +317,6 @@ function renderStage({
   githubVerifying: boolean;
   gitlabVerification: GitLabVerificationResult | null;
   gitlabVerifying: boolean;
-  showDetails: boolean;
-  onToggleDetails: () => void;
   onDismissWelcome: () => void;
   localAIDiagnostics: LocalAIDiagnostics | null;
   onRecheckLocalWriter: () => void;
@@ -379,8 +372,6 @@ function renderStage({
               : fallbackSuggestions(stage)
           }
           details={status.details}
-          showDetails={showDetails}
-          onToggleDetails={onToggleDetails}
         />
         <SetupActionPanel
           primaryLabel="Retry setup"

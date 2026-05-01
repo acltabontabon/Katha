@@ -73,44 +73,90 @@ type OllamaBootstrapper interface {
 	IsInstalled(ctx context.Context) bool
 	IsRunning(ctx context.Context) bool
 	Start(ctx context.Context) error
+	// TryAutoStart starts Ollama when the API is unreachable: prefers `ollama serve`
+	// if the CLI is on PATH; on macOS opens Ollama.app when the CLI is missing.
+	// No-op if the server is already reachable at the configured base URL.
+	TryAutoStart(ctx context.Context) error
 	EnsureModel(ctx context.Context, modelName string) error
 	TestModel(ctx context.Context, modelName string) error
 }
 
 // LocalAIDiagnostics captures API vs CLI state for the Local AI setup panel.
 type LocalAIDiagnostics struct {
-	APIReachable    bool     `json:"apiReachable"`
-	APIEndpoint     string   `json:"apiEndpoint"`
-	APIError        string   `json:"apiError"`
-	CLIFound        bool     `json:"cliFound"`
-	CLIPath         string   `json:"cliPath"`
-	ExpectedModel   string   `json:"expectedModel"`
-	InstalledModels []string `json:"installedModels"`
-	ModelAvailable  bool     `json:"modelAvailable"`
-	LastCheckAt     string   `json:"lastCheckAt"`
-	Platform        string   `json:"platform"`
-	AppDataPath     string   `json:"appDataPath"`
+	APIReachable     bool            `json:"apiReachable"`
+	APIServerStatus  string          `json:"apiServerStatus"`
+	APIEndpoint      string          `json:"apiEndpoint"`
+	APIError         string          `json:"apiError"`
+	DesktopAppFound  bool            `json:"desktopAppFound"`
+	DesktopAppPath   string          `json:"desktopAppPath"`
+	CLIFound         bool            `json:"cliFound"`
+	CLIPath          string          `json:"cliPath"`
+	CLIStatus        string          `json:"cliStatus"`
+	RunningProcesses []OllamaProcess `json:"runningProcesses"`
+	ExpectedModel    string          `json:"expectedModel"`
+	InstalledModels  []string        `json:"installedModels"`
+	ModelAvailable   bool            `json:"modelAvailable"`
+	ModelStatus      string          `json:"modelStatus"`
+	Readiness        string          `json:"readiness"`
+	CanGenerate      bool            `json:"canGenerate"`
+	CanInstall       bool            `json:"canInstall"`
+	CanStart         bool            `json:"canStart"`
+	CanPullModel     bool            `json:"canPullModel"`
+	LastCheckAt      string          `json:"lastCheckAt"`
+	Platform         string          `json:"platform"`
+	AppDataPath      string          `json:"appDataPath"`
+}
+
+type OllamaProcess struct {
+	PID     int    `json:"pid"`
+	Command string `json:"command"`
 }
 
 // ReadinessProbe is a lightweight, non-generating snapshot of local-AI health.
-// Status is one of: "ready", "start_needed", "install_needed", "model_missing", "error".
+// Readiness is one of:
+// "ready", "server_running_cli_missing", "model_missing", "not_running",
+// "not_installed", "endpoint_unreachable", "checking", "error".
 type ReadinessProbe struct {
-	Status       string             `json:"status"`
-	Installed    bool               `json:"installed"`
-	Running      bool               `json:"running"`
-	ModelPresent bool               `json:"modelPresent"`
-	ModelName    string             `json:"modelName"`
-	Endpoint     string             `json:"endpoint"`
-	ErrorMessage string             `json:"errorMessage"`
-	Diagnostics  LocalAIDiagnostics `json:"diagnostics"`
+	Provider           string             `json:"provider"`
+	Endpoint           string             `json:"endpoint"`
+	APIServerReachable bool               `json:"apiServerReachable"`
+	APIServerStatus    string             `json:"apiServerStatus"`
+	APIServerError     string             `json:"apiServerError"`
+	CLIFound           bool               `json:"cliFound"`
+	CLIPath            string             `json:"cliPath"`
+	CLIStatus          string             `json:"cliStatus"`
+	DesktopAppFound    bool               `json:"desktopAppFound"`
+	DesktopAppPath     string             `json:"desktopAppPath"`
+	RunningProcesses   []OllamaProcess    `json:"runningProcesses"`
+	SelectedModel      string             `json:"selectedModel"`
+	InstalledModels    []string           `json:"installedModels"`
+	ModelAvailable     bool               `json:"modelAvailable"`
+	ModelStatus        string             `json:"modelStatus"`
+	Readiness          string             `json:"readiness"`
+	CanGenerate        bool               `json:"canGenerate"`
+	CanInstall         bool               `json:"canInstall"`
+	CanStart           bool               `json:"canStart"`
+	CanPullModel       bool               `json:"canPullModel"`
+	LastCheckedAt      string             `json:"lastCheckedAt"`
+	ErrorMessage       string             `json:"errorMessage"`
+	Diagnostics        map[string]any     `json:"diagnostics"`
+	Details            LocalAIDiagnostics `json:"details"`
+	Status             string             `json:"status"` // deprecated alias for readiness
+	Installed          bool               `json:"installed"`
+	Running            bool               `json:"running"`
+	ModelPresent       bool               `json:"modelPresent"`
+	ModelName          string             `json:"modelName"` // deprecated alias for selectedModel
 }
 
 const (
-	ProbeStatusReady         = "ready"
-	ProbeStatusStartNeeded   = "start_needed"
-	ProbeStatusInstallNeeded = "install_needed"
-	ProbeStatusModelMissing  = "model_missing"
-	ProbeStatusError         = "error"
+	ProbeStatusReady                   = "ready"
+	ProbeStatusServerRunningCLIMissing = "server_running_cli_missing"
+	ProbeStatusModelMissing            = "model_missing"
+	ProbeStatusNotRunning              = "not_running"
+	ProbeStatusNotInstalled            = "not_installed"
+	ProbeStatusEndpointUnreachable     = "endpoint_unreachable"
+	ProbeStatusChecking                = "checking"
+	ProbeStatusError                   = "error"
 )
 
 type DefaultOllamaBootstrapper struct {
@@ -210,6 +256,60 @@ func (b *DefaultOllamaBootstrapper) lookupOllamaCLI(ctx context.Context) (path s
 	return "", false
 }
 
+func ollamaDesktopAppPath() string {
+	return "/Applications/Ollama.app"
+}
+
+func detectDesktopApp() (string, bool) {
+	appPath := ollamaDesktopAppPath()
+	if st, err := os.Stat(appPath); err == nil && st.IsDir() {
+		return appPath, true
+	}
+	return appPath, false
+}
+
+func detectRunningOllamaProcesses(ctx context.Context) []OllamaProcess {
+	cmd := exec.CommandContext(ctx, "ps", "-axo", "pid=,command=")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(string(out), "\n")
+	outProcs := make([]OllamaProcess, 0, 2)
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		pidText := strings.TrimSpace(fields[0])
+		command := strings.TrimSpace(strings.TrimPrefix(line, pidText))
+		lower := strings.ToLower(command)
+		if !strings.Contains(lower, "ollama") {
+			continue
+		}
+		pid := 0
+		_, _ = fmt.Sscanf(pidText, "%d", &pid)
+		if pid <= 0 {
+			continue
+		}
+		outProcs = append(outProcs, OllamaProcess{
+			PID:     pid,
+			Command: command,
+		})
+	}
+	return outProcs
+}
+
+func isCustomEndpoint(base string) bool {
+	left := strings.TrimSuffix(strings.TrimSpace(base), "/")
+	right := strings.TrimSuffix(strings.TrimSpace(DefaultEndpoint), "/")
+	return !strings.EqualFold(left, right)
+}
+
 func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName string) SetupStatus {
 	model := resolveModel(modelName)
 	base := b.baseURL()
@@ -283,52 +383,177 @@ func (b *DefaultOllamaBootstrapper) CheckStatus(ctx context.Context, modelName s
 func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string) ReadinessProbe {
 	model := resolveModel(modelName)
 	base := b.baseURL()
-	diag := LocalAIDiagnostics{
-		APIEndpoint:   base,
-		ExpectedModel: model,
-		Platform:      runtime.GOOS,
-	}
+	checkedAt := time.Now().UTC().Format(time.RFC3339)
+	cliPath, cliFound := b.lookupOllamaCLI(ctx)
+	desktopPath, desktopFound := detectDesktopApp()
+	processes := detectRunningOllamaProcesses(ctx)
 	tags := b.fetchAPITags(ctx, base)
-	diag.APIReachable = tags.OK
-	if !tags.OK && tags.ErrText != "" {
-		diag.APIError = tags.ErrText
-	}
-	diag.InstalledModels = append([]string(nil), tags.Models...)
-	cliPath, cliOK := b.lookupOllamaCLI(ctx)
-	diag.CLIFound = cliOK
-	diag.CLIPath = cliPath
-
 	probe := ReadinessProbe{
-		ModelName:   model,
-		Endpoint:    base,
-		Diagnostics: diag,
+		Provider:           "ollama",
+		Endpoint:           base,
+		APIServerReachable: tags.OK,
+		APIServerStatus:    "unreachable",
+		APIServerError:     strings.TrimSpace(tags.ErrText),
+		CLIFound:           cliFound,
+		CLIPath:            cliPath,
+		CLIStatus:          "missing",
+		DesktopAppFound:    desktopFound,
+		DesktopAppPath:     desktopPath,
+		RunningProcesses:   append([]OllamaProcess(nil), processes...),
+		SelectedModel:      model,
+		InstalledModels:    append([]string(nil), tags.Models...),
+		ModelStatus:        "checking",
+		Readiness:          ProbeStatusChecking,
+		LastCheckedAt:      checkedAt,
+		Status:             ProbeStatusChecking,
+		ModelName:          model,
 	}
-
+	if cliFound {
+		probe.CLIStatus = "found"
+	}
+	if tags.OK {
+		probe.APIServerStatus = "reachable"
+		probe.APIServerError = ""
+	}
 	if tags.OK {
 		probe.Running = true
 		probe.Installed = true
-		probe.ModelPresent = modelInstalledInList(model, tags.Models)
-		diag.ModelAvailable = probe.ModelPresent
-		probe.Diagnostics = diag
-		if !probe.ModelPresent {
-			probe.Status = ProbeStatusModelMissing
+		probe.ModelAvailable = modelInstalledInList(model, tags.Models)
+		probe.ModelPresent = probe.ModelAvailable
+		if probe.ModelAvailable {
+			probe.ModelStatus = "found"
+		} else {
+			probe.ModelStatus = "missing"
+		}
+		if !probe.ModelAvailable {
+			probe.Readiness = ProbeStatusModelMissing
+			probe.Status = probe.Readiness
 			probe.ErrorMessage = fmt.Sprintf("Local writer is running, but %s is not installed yet.", model)
+			probe.CanPullModel = true
+			probe.CanGenerate = false
+			probe.CanInstall = false
+			probe.CanStart = false
+			probe.Diagnostics = map[string]any{
+				"note": "Server reachable but selected model missing.",
+			}
+			probe.Details = LocalAIDiagnostics{
+				APIReachable:     true,
+				APIServerStatus:  "reachable",
+				APIEndpoint:      base,
+				CLIFound:         cliFound,
+				CLIPath:          cliPath,
+				CLIStatus:        probe.CLIStatus,
+				DesktopAppFound:  desktopFound,
+				DesktopAppPath:   desktopPath,
+				RunningProcesses: append([]OllamaProcess(nil), processes...),
+				ExpectedModel:    model,
+				InstalledModels:  append([]string(nil), tags.Models...),
+				ModelAvailable:   false,
+				ModelStatus:      "missing",
+				Readiness:        probe.Readiness,
+				CanGenerate:      false,
+				CanInstall:       false,
+				CanStart:         false,
+				CanPullModel:     true,
+				LastCheckAt:      checkedAt,
+				Platform:         runtime.GOOS,
+			}
 			return probe
 		}
-		probe.Status = ProbeStatusReady
+		if !cliFound {
+			probe.Readiness = ProbeStatusServerRunningCLIMissing
+			probe.ErrorMessage = "Local writer ready. Ollama server is running, but the CLI is not installed or not in PATH."
+			probe.Diagnostics = map[string]any{
+				"note": "Ollama CLI was not found, but the Ollama server is already running. Katha can still use it.",
+			}
+		} else {
+			probe.Readiness = ProbeStatusReady
+		}
+		probe.Status = probe.Readiness
+		probe.CanGenerate = true
+		probe.CanInstall = false
+		probe.CanStart = false
+		probe.CanPullModel = false
+		probe.Details = LocalAIDiagnostics{
+			APIReachable:     true,
+			APIServerStatus:  "reachable",
+			APIEndpoint:      base,
+			CLIFound:         cliFound,
+			CLIPath:          cliPath,
+			CLIStatus:        probe.CLIStatus,
+			DesktopAppFound:  desktopFound,
+			DesktopAppPath:   desktopPath,
+			RunningProcesses: append([]OllamaProcess(nil), processes...),
+			ExpectedModel:    model,
+			InstalledModels:  append([]string(nil), tags.Models...),
+			ModelAvailable:   true,
+			ModelStatus:      "found",
+			Readiness:        probe.Readiness,
+			CanGenerate:      true,
+			CanInstall:       false,
+			CanStart:         false,
+			CanPullModel:     false,
+			LastCheckAt:      checkedAt,
+			Platform:         runtime.GOOS,
+		}
 		return probe
 	}
 
 	probe.Running = false
-	probe.Installed = cliOK
-	diag.ModelAvailable = false
-	probe.Diagnostics = diag
-	probe.ErrorMessage = fmt.Sprintf("Katha could not reach Ollama at %s.", displayOllamaAddr(base))
-	if cliOK {
-		probe.Status = ProbeStatusStartNeeded
-		return probe
+	probe.Installed = cliFound || desktopFound || len(processes) > 0
+	probe.ModelPresent = false
+	probe.ModelAvailable = false
+	probe.ModelStatus = "checking"
+	if probe.APIServerStatus == "" {
+		probe.APIServerStatus = "unreachable"
 	}
-	probe.Status = ProbeStatusInstallNeeded
+	if probe.APIServerError == "" {
+		probe.APIServerError = fmt.Sprintf("Katha could not reach Ollama at %s.", displayOllamaAddr(base))
+	}
+	if isCustomEndpoint(base) {
+		probe.Readiness = ProbeStatusEndpointUnreachable
+		probe.ErrorMessage = fmt.Sprintf("Katha could not reach Ollama at %s.", base)
+	} else if probe.Installed {
+		probe.Readiness = ProbeStatusNotRunning
+		probe.ErrorMessage = "Ollama appears to be installed, but the local server is not running."
+	} else {
+		probe.Readiness = ProbeStatusNotInstalled
+		probe.ErrorMessage = "Ollama is not installed."
+	}
+	probe.Status = probe.Readiness
+	probe.CanGenerate = false
+	probe.CanPullModel = false
+	probe.CanStart = probe.Readiness == ProbeStatusNotRunning
+	probe.CanInstall = probe.Readiness == ProbeStatusNotInstalled
+	probe.Diagnostics = map[string]any{
+		"apiReachable":      false,
+		"apiError":          probe.APIServerError,
+		"customEndpoint":    isCustomEndpoint(base),
+		"runningProcessCnt": len(processes),
+	}
+	probe.Details = LocalAIDiagnostics{
+		APIReachable:     false,
+		APIServerStatus:  "unreachable",
+		APIEndpoint:      base,
+		APIError:         probe.APIServerError,
+		CLIFound:         cliFound,
+		CLIPath:          cliPath,
+		CLIStatus:        probe.CLIStatus,
+		DesktopAppFound:  desktopFound,
+		DesktopAppPath:   desktopPath,
+		RunningProcesses: append([]OllamaProcess(nil), processes...),
+		ExpectedModel:    model,
+		InstalledModels:  append([]string(nil), tags.Models...),
+		ModelAvailable:   false,
+		ModelStatus:      probe.ModelStatus,
+		Readiness:        probe.Readiness,
+		CanGenerate:      false,
+		CanInstall:       probe.CanInstall,
+		CanStart:         probe.CanStart,
+		CanPullModel:     false,
+		LastCheckAt:      checkedAt,
+		Platform:         runtime.GOOS,
+	}
 	return probe
 }
 
@@ -525,6 +750,31 @@ func (b *DefaultOllamaBootstrapper) Start(ctx context.Context) error {
 		return newBootstrapError(ErrCodeTimeout, fmt.Errorf("ollama server fails to start: %w", err))
 	}
 	return nil
+}
+
+func (b *DefaultOllamaBootstrapper) TryAutoStart(ctx context.Context) error {
+	base := b.baseURL()
+	if b.fetchAPITags(ctx, base).OK {
+		return nil
+	}
+	_, cliFound := b.lookupOllamaCLI(ctx)
+	if cliFound {
+		return b.Start(ctx)
+	}
+	if runtime.GOOS == "darwin" {
+		if _, ok := detectDesktopApp(); ok {
+			cmd := exec.CommandContext(ctx, "open", "-a", "Ollama")
+			if err := cmd.Run(); err != nil {
+				return newBootstrapError(ErrCodeStartFailed, fmt.Errorf("unable to open Ollama app: %w", err))
+			}
+			time.Sleep(startupGracePeriod)
+			if err := waitForRunning(ctx, b, defaultStartupWait); err != nil {
+				return err
+			}
+			return nil
+		}
+	}
+	return newBootstrapError(ErrCodeStartFailed, errors.New("Ollama CLI not found and Ollama.app is not installed"))
 }
 
 func (b *DefaultOllamaBootstrapper) EnsureModel(ctx context.Context, modelName string) error {

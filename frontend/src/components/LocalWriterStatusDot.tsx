@@ -14,20 +14,22 @@ type Props = {
 
 const dotColor: Record<LocalWriterStatus, string> = {
   ready: "bg-emerald-500",
+  server_running_cli_missing: "bg-emerald-500",
   checking: "bg-amber-400",
+  not_installed: "bg-rose-500",
   not_running: "bg-rose-500",
-  install_needed: "bg-rose-500",
-  start_needed: "bg-rose-500",
+  endpoint_unreachable: "bg-rose-500",
   model_missing: "bg-rose-500",
   error: "bg-rose-500",
 };
 
 const textColor: Record<LocalWriterStatus, string> = {
   ready: "text-ink-500",
+  server_running_cli_missing: "text-ink-500",
   checking: "text-ink-400",
+  not_installed: "text-rose-700/80",
   not_running: "text-rose-700/80",
-  install_needed: "text-rose-700/80",
-  start_needed: "text-rose-700/80",
+  endpoint_unreachable: "text-rose-700/80",
   model_missing: "text-rose-700/80",
   error: "text-rose-700/80",
 };
@@ -41,9 +43,9 @@ export function LocalWriterStatusDot({
 }: Props) {
   const label = statusLabel(status);
   const isUnavailable =
+    status === "not_installed" ||
     status === "not_running" ||
-    status === "install_needed" ||
-    status === "start_needed" ||
+    status === "endpoint_unreachable" ||
     status === "model_missing" ||
     status === "error";
   return (

@@ -272,13 +272,24 @@ export interface SetupStatus {
 /** Mirrors backend LocalAIDiagnosticsDTO / CheckLocalWriter payload. */
 export interface LocalAIDiagnostics {
   apiReachable: boolean;
+  apiServerStatus: string;
   apiEndpoint: string;
   apiError: string;
+  desktopAppFound: boolean;
+  desktopAppPath: string;
   cliFound: boolean;
   cliPath: string;
+  cliStatus: string;
+  runningProcesses: { pid: number; command: string }[];
   expectedModel: string;
   installedModels: string[];
   modelAvailable: boolean;
+  modelStatus: string;
+  readiness: string;
+  canGenerate: boolean;
+  canInstall: boolean;
+  canStart: boolean;
+  canPullModel: boolean;
   lastCheckAt: string;
   platform: string;
   appDataPath: string;

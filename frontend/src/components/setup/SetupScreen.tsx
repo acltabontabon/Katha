@@ -37,8 +37,6 @@ type Props = {
   githubVerifying: boolean;
   gitlabVerification: GitLabVerificationResult | null;
   gitlabVerifying: boolean;
-  showDetails: boolean;
-  onToggleDetails: () => void;
   localAIDiagnostics: LocalAIDiagnostics | null;
   onRecheckLocalWriter: () => void;
   setupProbeBusy: boolean;
@@ -67,8 +65,6 @@ export function SetupScreen({
   githubVerifying,
   gitlabVerification,
   gitlabVerifying,
-  showDetails,
-  onToggleDetails,
   localAIDiagnostics,
   onRecheckLocalWriter,
   setupProbeBusy,
@@ -98,8 +94,6 @@ export function SetupScreen({
       githubVerifying={githubVerifying}
       gitlabVerification={gitlabVerification}
       gitlabVerifying={gitlabVerifying}
-      showDetails={showDetails}
-      onToggleDetails={onToggleDetails}
       welcomeDismissed={welcomeDismissed}
       onDismissWelcome={() => setWelcomeDismissed(true)}
       localAIDiagnostics={localAIDiagnostics}

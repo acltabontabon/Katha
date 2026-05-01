@@ -48,6 +48,7 @@ import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import {
   diagnosticsFromCheckPayload,
   isCacheFresh,
+  parseLocalWriterStatus,
   type LocalWriterStatus,
   readReadyCache,
   writeReadyCache,
@@ -155,7 +156,6 @@ type GenerationFailureState = {
   code: string;
   suggestedAction?: string;
   details: GenerationDiagnostics | null;
-  showDetails: boolean;
 };
 
 function parseGenerationFailure(raw: string): GenerationFailureState | null {
@@ -184,7 +184,6 @@ function parseGenerationFailure(raw: string): GenerationFailureState | null {
       code: parsed.code || "unknown",
       suggestedAction,
       details: parsed.details ?? null,
-      showDetails: false,
     };
   } catch {
     return null;
@@ -195,8 +194,8 @@ function friendlyFailureAction(code: string): string {
   switch (code) {
     case "not_running":
       return "Open Local AI setup.";
-    case "install_needed":
-    case "start_needed":
+    case "not_installed":
+    case "endpoint_unreachable":
       return "Open Local AI setup.";
     case "model_missing":
       return "Open Local AI setup.";
@@ -215,6 +214,10 @@ function friendlyFailureAction(code: string): string {
     default:
       return "Try again.";
   }
+}
+
+function isGenerationReadyStatus(status: LocalWriterStatus): boolean {
+  return status === "ready" || status === "server_running_cli_missing";
 }
 
 function stage3PromptCharsFromDetails(
@@ -327,7 +330,6 @@ function App() {
   const [setupInProgress, setSetupInProgress] = useState(false);
   const [setupStepIndex, setSetupStepIndex] = useState(0);
   const [setupActiveMessage, setSetupActiveMessage] = useState("Looking for Ollama...");
-  const [setupShowDetails, setSetupShowDetails] = useState(false);
   const [setupModelTesting, setSetupModelTesting] = useState(false);
   const [githubVerification, setGitHubVerification] =
     useState<GitHubVerificationResult | null>(null);
@@ -415,7 +417,7 @@ function App() {
   const applyCheckLocalWriterResult = useCallback((probe: unknown) => {
     if (!probe || typeof probe !== "object") return;
     const p = probe as Record<string, unknown>;
-    const next = (p.status as LocalWriterStatus) ?? "error";
+    const next = parseLocalWriterStatus(p.status);
     setLocalWriterStatus(next);
     setLocalWriterMeta({
       modelName: String(p.modelName ?? ""),
@@ -437,6 +439,19 @@ function App() {
 
   const recheckLocalWriterForSetup = useCallback(async () => {
     setSetupProbeBusy(true);
+    setSetupStatus((prev) =>
+      prev
+        ? {
+            ...prev,
+            currentStep: "Checking Ollama",
+            progressMessage: "Checking local writer…",
+            downloadCompleted: 0,
+            downloadTotal: 0,
+            downloadLastStatus: "",
+            errorMessage: "",
+          }
+        : prev,
+    );
     try {
       const probe = await CheckLocalWriter();
       applyCheckLocalWriterResult(probe);
@@ -460,7 +475,7 @@ function App() {
     try {
       const probe = await CheckLocalWriter();
       applyCheckLocalWriterResult(probe);
-      return (probe?.status as LocalWriterStatus) ?? "error";
+      return parseLocalWriterStatus((probe as { status?: unknown } | null)?.status);
     } catch (e) {
       setLocalWriterStatus("error");
       setLocalAIDiagnostics(null);
@@ -590,9 +605,9 @@ function App() {
 
   const write = async () => {
     setShowLocalWriterBlocker(false);
-    if (localWriterStatus !== "ready") {
+    if (!isGenerationReadyStatus(localWriterStatus)) {
       const refreshed = await runReadinessProbe();
-      if (refreshed !== "ready") {
+      if (!isGenerationReadyStatus(refreshed)) {
         setShowLocalWriterBlocker(true);
         return;
       }
@@ -702,7 +717,6 @@ function App() {
 
   const runSetup = useCallback(async () => {
     setSetupInProgress(true);
-    setSetupShowDetails(false);
     setSetupStepIndex(0);
     setSetupActiveMessage("Looking for Ollama on your system…");
     let offProgress: (() => void) | undefined;
@@ -830,7 +844,6 @@ function App() {
       includeIssues: boolean;
     }) => {
       setGitLabVerifying(true);
-      setSetupShowDetails(false);
       try {
         const result = (await VerifyGitLabToken(
           args.host,
@@ -874,7 +887,6 @@ function App() {
 
   const verifyGitHub = useCallback(async (token: string) => {
     setGitHubVerifying(true);
-    setSetupShowDetails(false);
     try {
       const result = (await VerifyGitHubToken(token)) as GitHubVerificationResult;
       setGitHubVerification(result);
@@ -957,16 +969,20 @@ function App() {
           <p className="font-semibold">
             {localWriterStatus === "model_missing"
               ? "Local writer is running, but qwen3:8b is not installed yet."
-              : localWriterStatus === "install_needed"
+              : localWriterStatus === "not_installed"
                 ? "Katha could not reach Ollama and did not find the Ollama CLI in this app's environment."
-                : localWriterStatus === "start_needed"
+                : localWriterStatus === "not_running"
                   ? `Katha could not reach Ollama at ${ollamaReachDisplay}.`
+                  : localWriterStatus === "endpoint_unreachable"
+                    ? `Katha could not reach Ollama at ${ollamaReachDisplay}. Check your configured endpoint.`
                   : "Local writer is not ready yet."}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-amber-900/90">
             {localWriterStatus === "model_missing"
               ? "Open Local AI setup to download the model, or try again once it's installed."
-              : localWriterStatus === "install_needed" || localWriterStatus === "start_needed"
+              : localWriterStatus === "not_installed" ||
+                  localWriterStatus === "not_running" ||
+                  localWriterStatus === "endpoint_unreachable"
                 ? "Open Local AI setup to install or start the server, or use Check again after Ollama is running."
                 : "Open setup or try again once Ollama is running."}
           </p>
@@ -1081,19 +1097,8 @@ function App() {
             >
               Open Local AI setup
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                setGenerationFailure((prev) =>
-                  prev ? { ...prev, showDetails: !prev.showDetails } : prev,
-                )
-              }
-              className="rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700"
-            >
-              {generationFailure.showDetails ? "Hide details" : "Show details"}
-            </button>
           </div>
-          {generationFailure.showDetails && generationFailure.details ? (
+          {generationFailure.details ? (
             <div className="mt-2 overflow-hidden rounded-lg border border-rose-200/80 bg-white/80">
               <dl className="grid grid-cols-1 divide-y divide-rose-100 text-[11px] leading-snug text-rose-950 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {(() => {
@@ -1209,8 +1214,6 @@ function App() {
                 githubVerifying={githubVerifying}
                 gitlabVerification={gitlabVerification}
                 gitlabVerifying={gitlabVerifying}
-                showDetails={setupShowDetails}
-                onToggleDetails={() => setSetupShowDetails((prev) => !prev)}
                 localAIDiagnostics={localAIDiagnostics}
                 onRecheckLocalWriter={() => void recheckLocalWriterForSetup()}
                 setupProbeBusy={setupProbeBusy}

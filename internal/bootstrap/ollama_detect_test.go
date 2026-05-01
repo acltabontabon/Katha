@@ -46,14 +46,14 @@ func TestProbe_APIReachable_CLIMissing_readyWhenModelPresent(t *testing.T) {
 
 	b := NewOllamaBootstrapper()
 	p := b.Probe(context.Background(), "qwen3:8b")
-	if p.Status != ProbeStatusReady {
+	if p.Readiness != ProbeStatusServerRunningCLIMissing {
 		t.Fatalf("status=%q msg=%q", p.Status, p.ErrorMessage)
 	}
-	if !p.Running || !p.Installed || !p.ModelPresent {
+	if !p.Running || !p.Installed || !p.ModelPresent || !p.CanGenerate {
 		t.Fatalf("running=%v installed=%v model=%v", p.Running, p.Installed, p.ModelPresent)
 	}
-	if !p.Diagnostics.APIReachable || p.Diagnostics.CLIFound {
-		t.Fatalf("diag api=%v cli=%v", p.Diagnostics.APIReachable, p.Diagnostics.CLIFound)
+	if !p.APIServerReachable || p.CLIFound {
+		t.Fatalf("diag api=%v cli=%v", p.APIServerReachable, p.CLIFound)
 	}
 }
 
@@ -68,31 +68,37 @@ func TestProbe_APIReachable_modelMissing(t *testing.T) {
 
 	b := NewOllamaBootstrapper()
 	p := b.Probe(context.Background(), "qwen3:8b")
-	if p.Status != ProbeStatusModelMissing {
+	if p.Readiness != ProbeStatusModelMissing {
 		t.Fatalf("status=%q", p.Status)
 	}
-	if p.Running != true || p.ModelPresent {
+	if p.Running != true || p.ModelPresent || !p.CanPullModel {
 		t.Fatalf("running=%v modelPresent=%v", p.Running, p.ModelPresent)
 	}
 }
 
 func TestProbe_APIUnreachable_installNeeded(t *testing.T) {
-	ollama.SetAppHostOverride("http://127.0.0.1:9")
+	ollama.SetAppHostOverride(ollama.DefaultBaseURL)
 	t.Cleanup(ollama.ResetAppHostOverrideForTest)
 	t.Setenv("PATH", t.TempDir())
 
 	b := NewOllamaBootstrapper()
+	if b.fetchAPITags(context.Background(), b.baseURL()).OK {
+		t.Skip("default Ollama endpoint is reachable on this machine; cannot assert not_installed")
+	}
 	p := b.Probe(context.Background(), "qwen3:8b")
-	if p.Status != ProbeStatusInstallNeeded {
+	if p.Readiness != ProbeStatusNotInstalled {
 		t.Fatalf("status=%q", p.Status)
 	}
-	if p.Diagnostics.CLIFound || p.Diagnostics.APIReachable {
+	if p.CLIFound || p.APIServerReachable {
 		t.Fatal("expected no cli and no api")
+	}
+	if !p.CanInstall {
+		t.Fatal("expected canInstall")
 	}
 }
 
-func TestProbe_APIUnreachable_startNeeded(t *testing.T) {
-	ollama.SetAppHostOverride("http://127.0.0.1:9")
+func TestProbe_APIUnreachable_notRunningWhenCLIFound(t *testing.T) {
+	ollama.SetAppHostOverride(ollama.DefaultBaseURL)
 	t.Cleanup(ollama.ResetAppHostOverrideForTest)
 
 	dir := t.TempDir()
@@ -103,12 +109,30 @@ func TestProbe_APIUnreachable_startNeeded(t *testing.T) {
 	t.Setenv("PATH", strings.Join([]string{dir, os.Getenv("PATH")}, string(os.PathListSeparator)))
 
 	b := NewOllamaBootstrapper()
+	if b.fetchAPITags(context.Background(), b.baseURL()).OK {
+		t.Skip("default Ollama endpoint is reachable on this machine; cannot assert not_running")
+	}
 	p := b.Probe(context.Background(), "qwen3:8b")
-	if p.Status != ProbeStatusStartNeeded {
+	if p.Readiness != ProbeStatusNotRunning {
 		t.Fatalf("status=%q", p.Status)
 	}
-	if !p.Diagnostics.CLIFound || p.Diagnostics.APIReachable {
+	if !p.CLIFound || p.APIServerReachable {
 		t.Fatal("expected cli without api")
+	}
+	if !p.CanStart {
+		t.Fatal("expected canStart")
+	}
+}
+
+func TestProbe_APIUnreachable_customEndpoint(t *testing.T) {
+	ollama.SetAppHostOverride("http://127.0.0.1:15555")
+	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	t.Setenv("PATH", t.TempDir())
+
+	b := NewOllamaBootstrapper()
+	p := b.Probe(context.Background(), "qwen3:8b")
+	if p.Readiness != ProbeStatusEndpointUnreachable {
+		t.Fatalf("status=%q", p.Readiness)
 	}
 }
 
@@ -154,13 +178,13 @@ func TestProbe_diagnosticsSeparateAPIAndCLI(t *testing.T) {
 
 	b := NewOllamaBootstrapper()
 	p := b.Probe(context.Background(), "qwen3:8b")
-	if p.Diagnostics.APIEndpoint == "" {
+	if p.Details.APIEndpoint == "" {
 		t.Fatal("expected endpoint")
 	}
-	if !p.Diagnostics.APIReachable {
+	if !p.Details.APIReachable {
 		t.Fatal("api should be reachable")
 	}
-	if p.Diagnostics.APIError != "" {
-		t.Fatalf("unexpected api error %q", p.Diagnostics.APIError)
+	if p.Details.APIError != "" {
+		t.Fatalf("unexpected api error %q", p.Details.APIError)
 	}
 }

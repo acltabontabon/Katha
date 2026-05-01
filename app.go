@@ -329,29 +329,59 @@ type StartupContextDTO struct {
 
 // LocalAIDiagnosticsDTO mirrors bootstrap.LocalAIDiagnostics for the Wails API.
 type LocalAIDiagnosticsDTO struct {
-	APIReachable    bool     `json:"apiReachable"`
-	APIEndpoint     string   `json:"apiEndpoint"`
-	APIError        string   `json:"apiError"`
-	CLIFound        bool     `json:"cliFound"`
-	CLIPath         string   `json:"cliPath"`
-	ExpectedModel   string   `json:"expectedModel"`
-	InstalledModels []string `json:"installedModels"`
-	ModelAvailable  bool     `json:"modelAvailable"`
-	LastCheckAt     string   `json:"lastCheckAt"`
-	Platform        string   `json:"platform"`
-	AppDataPath     string   `json:"appDataPath"`
+	APIReachable     bool                      `json:"apiReachable"`
+	APIServerStatus  string                    `json:"apiServerStatus"`
+	APIEndpoint      string                    `json:"apiEndpoint"`
+	APIError         string                    `json:"apiError"`
+	DesktopAppFound  bool                      `json:"desktopAppFound"`
+	DesktopAppPath   string                    `json:"desktopAppPath"`
+	CLIFound         bool                      `json:"cliFound"`
+	CLIPath          string                    `json:"cliPath"`
+	CLIStatus        string                    `json:"cliStatus"`
+	RunningProcesses []bootstrap.OllamaProcess `json:"runningProcesses"`
+	ExpectedModel    string                    `json:"expectedModel"`
+	InstalledModels  []string                  `json:"installedModels"`
+	ModelAvailable   bool                      `json:"modelAvailable"`
+	ModelStatus      string                    `json:"modelStatus"`
+	Readiness        string                    `json:"readiness"`
+	CanGenerate      bool                      `json:"canGenerate"`
+	CanInstall       bool                      `json:"canInstall"`
+	CanStart         bool                      `json:"canStart"`
+	CanPullModel     bool                      `json:"canPullModel"`
+	LastCheckAt      string                    `json:"lastCheckAt"`
+	Platform         string                    `json:"platform"`
+	AppDataPath      string                    `json:"appDataPath"`
 }
 
 type LocalWriterStatusDTO struct {
-	Status       string                `json:"status"`
-	Installed    bool                  `json:"installed"`
-	Running      bool                  `json:"running"`
-	ModelPresent bool                  `json:"modelPresent"`
-	ModelName    string                `json:"modelName"`
-	Endpoint     string                `json:"endpoint"`
-	ErrorMessage string                `json:"errorMessage"`
-	CheckedAt    string                `json:"checkedAt"`
-	Diagnostics  LocalAIDiagnosticsDTO `json:"diagnostics"`
+	Provider           string                    `json:"provider"`
+	Status             string                    `json:"status"`
+	Readiness          string                    `json:"readiness"`
+	Endpoint           string                    `json:"endpoint"`
+	APIServerReachable bool                      `json:"apiServerReachable"`
+	APIServerStatus    string                    `json:"apiServerStatus"`
+	APIServerError     string                    `json:"apiServerError"`
+	Installed          bool                      `json:"installed"`
+	Running            bool                      `json:"running"`
+	CLIFound           bool                      `json:"cliFound"`
+	CLIPath            string                    `json:"cliPath"`
+	CLIStatus          string                    `json:"cliStatus"`
+	DesktopAppFound    bool                      `json:"desktopAppFound"`
+	DesktopAppPath     string                    `json:"desktopAppPath"`
+	RunningProcesses   []bootstrap.OllamaProcess `json:"runningProcesses"`
+	ModelPresent       bool                      `json:"modelPresent"`
+	ModelAvailable     bool                      `json:"modelAvailable"`
+	ModelStatus        string                    `json:"modelStatus"`
+	ModelName          string                    `json:"modelName"`
+	SelectedModel      string                    `json:"selectedModel"`
+	InstalledModels    []string                  `json:"installedModels"`
+	CanGenerate        bool                      `json:"canGenerate"`
+	CanInstall         bool                      `json:"canInstall"`
+	CanStart           bool                      `json:"canStart"`
+	CanPullModel       bool                      `json:"canPullModel"`
+	ErrorMessage       string                    `json:"errorMessage"`
+	CheckedAt          string                    `json:"checkedAt"`
+	Diagnostics        LocalAIDiagnosticsDTO     `json:"diagnostics"`
 }
 
 // ChapterSummaryDTO is a lightweight row for the recent-chapters list.
@@ -839,40 +869,75 @@ func (a *App) GetStartupContext() (StartupContextDTO, error) {
 func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 	modelName := a.defaultModelName
 	probe := a.bootstrapper.Probe(a.ctx, modelName)
+	if probe.Readiness == bootstrap.ProbeStatusNotRunning && probe.CanStart {
+		if err := a.bootstrapper.TryAutoStart(a.ctx); err == nil {
+			probe = a.bootstrapper.Probe(a.ctx, modelName)
+		}
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	appData := ""
 	if a.chapterRepo != nil {
 		appData = a.chapterRepo.Path()
 	}
-	d := probe.Diagnostics
-	d.LastCheckAt = now
-	d.AppDataPath = appData
+	details := probe.Details
+	details.LastCheckAt = now
+	details.AppDataPath = appData
 	dto := LocalWriterStatusDTO{
-		Status:       probe.Status,
-		Installed:    probe.Installed,
-		Running:      probe.Running,
-		ModelPresent: probe.ModelPresent,
-		ModelName:    probe.ModelName,
-		Endpoint:     probe.Endpoint,
-		ErrorMessage: probe.ErrorMessage,
-		CheckedAt:    now,
+		Provider:           probe.Provider,
+		Status:             probe.Readiness,
+		Readiness:          probe.Readiness,
+		Endpoint:           probe.Endpoint,
+		APIServerReachable: probe.APIServerReachable,
+		APIServerStatus:    probe.APIServerStatus,
+		APIServerError:     probe.APIServerError,
+		Installed:          probe.Installed,
+		Running:            probe.Running,
+		CLIFound:           probe.CLIFound,
+		CLIPath:            probe.CLIPath,
+		CLIStatus:          probe.CLIStatus,
+		DesktopAppFound:    probe.DesktopAppFound,
+		DesktopAppPath:     probe.DesktopAppPath,
+		RunningProcesses:   append([]bootstrap.OllamaProcess(nil), probe.RunningProcesses...),
+		ModelPresent:       probe.ModelPresent,
+		ModelAvailable:     probe.ModelAvailable,
+		ModelStatus:        probe.ModelStatus,
+		ModelName:          probe.SelectedModel,
+		SelectedModel:      probe.SelectedModel,
+		InstalledModels:    append([]string(nil), probe.InstalledModels...),
+		CanGenerate:        probe.CanGenerate,
+		CanInstall:         probe.CanInstall,
+		CanStart:           probe.CanStart,
+		CanPullModel:       probe.CanPullModel,
+		ErrorMessage:       probe.ErrorMessage,
+		CheckedAt:          now,
 		Diagnostics: LocalAIDiagnosticsDTO{
-			APIReachable:    d.APIReachable,
-			APIEndpoint:     d.APIEndpoint,
-			APIError:        d.APIError,
-			CLIFound:        d.CLIFound,
-			CLIPath:         d.CLIPath,
-			ExpectedModel:   d.ExpectedModel,
-			InstalledModels: append([]string(nil), d.InstalledModels...),
-			ModelAvailable:  d.ModelAvailable,
-			LastCheckAt:     d.LastCheckAt,
-			Platform:        d.Platform,
-			AppDataPath:     d.AppDataPath,
+			APIReachable:     details.APIReachable,
+			APIServerStatus:  details.APIServerStatus,
+			APIEndpoint:      details.APIEndpoint,
+			APIError:         details.APIError,
+			DesktopAppFound:  details.DesktopAppFound,
+			DesktopAppPath:   details.DesktopAppPath,
+			CLIFound:         details.CLIFound,
+			CLIPath:          details.CLIPath,
+			CLIStatus:        details.CLIStatus,
+			RunningProcesses: append([]bootstrap.OllamaProcess(nil), details.RunningProcesses...),
+			ExpectedModel:    details.ExpectedModel,
+			InstalledModels:  append([]string(nil), details.InstalledModels...),
+			ModelAvailable:   details.ModelAvailable,
+			ModelStatus:      details.ModelStatus,
+			Readiness:        details.Readiness,
+			CanGenerate:      details.CanGenerate,
+			CanInstall:       details.CanInstall,
+			CanStart:         details.CanStart,
+			CanPullModel:     details.CanPullModel,
+			LastCheckAt:      details.LastCheckAt,
+			Platform:         details.Platform,
+			AppDataPath:      details.AppDataPath,
 		},
 	}
-	if probe.Status == bootstrap.ProbeStatusReady {
+	if probe.Readiness == bootstrap.ProbeStatusReady || probe.Readiness == bootstrap.ProbeStatusServerRunningCLIMissing {
 		a.settings.LastLocalAIReadyAt = now
-		a.settings.LastLocalAIReadyModel = probe.ModelName
+		a.settings.LastLocalAIReadyModel = probe.SelectedModel
 		_ = a.settingsStore.Save(a.ctx, a.settings)
 	}
 	return dto, nil
