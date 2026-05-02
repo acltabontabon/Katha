@@ -31,6 +31,18 @@ func buildChapterUserPrompt(
 	material domain.ChapterMaterial,
 	recentTitles, recentClosing, recentHints []string,
 ) string {
+	return buildChapterUserPromptWithBrief(rangeLabel, writingMode, chapterNum, material, nil, recentTitles, recentClosing, recentHints)
+}
+
+// buildChapterUserPromptWithBrief is buildChapterUserPrompt with an optional Year Brief block prepended for year_to_date mode.
+func buildChapterUserPromptWithBrief(
+	rangeLabel string,
+	writingMode string,
+	chapterNum int,
+	material domain.ChapterMaterial,
+	brief *YearBrief,
+	recentTitles, recentClosing, recentHints []string,
+) string {
 	matJSON, _ := json.Marshal(material)
 	rt, _ := json.Marshal(recentTitles)
 	rc, _ := json.Marshal(recentClosing)
@@ -40,6 +52,10 @@ func buildChapterUserPrompt(
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Chapter number: %d\nWriting mode: %s\nRange label: %s\n\n", chapterNum, writingMode, rangeLabel))
+	if writingMode == "year_to_date" && brief != nil {
+		b.WriteString(yearBriefPromptBlock(brief))
+		b.WriteString("\n")
+	}
 	b.WriteString("Story material (fragments are factual slips for grounding the chapter and carryForward—do not paste fragment lists or commits into carryForward):\n")
 	b.WriteString(string(matJSON))
 	b.WriteString("\n\nrecentTitles (avoid repeating or closely mimicking; avoid same meaning as recent prep/foundation-style titles):\n")
@@ -60,14 +76,84 @@ Rules:
 - Return JSON with key "chapter" only. Do not include a material object.
 - chapter.title: 3–8 words; specific to the dominant work (repos, flows, tools from fragments); avoid prefixes "A chapter of", "Refactoring and", "Improvements to", "Updates and"; avoid overused words: quiet, refinement, improvements, construction, alignment, tooling.
 - chapter.openingLine: one sentence, at most 30 words, first-person or close reflective voice.
-- chapter.body: 2–4 paragraphs (each array entry is one paragraph), each paragraph 2–4 sentences. Each paragraph must name at least one concrete project, tool, or detail drawn from the fragments (repo name, path segment, or slip text). Paragraph roles: (1) what I worked on, (2) pattern or tension I noticed, (3) what it means next only if grounded. Do not list commits. Do not invent outcomes.
-- chapter.closingLine: optional string or null; if set, at most 8 words, memorable, not generic; otherwise null.
+`)
+	if writingMode == "year_to_date" {
+		b.WriteString(`- chapter.body: 2–3 paragraphs total. Total body sentence count 4–9. A 1-sentence paragraph is acceptable as an opening or closing; no paragraph longer than 5 sentences. Focus on the strongest 2–4 themes from the Year Brief; do not mention every thread. Each paragraph must name at least one concrete project, tool, or detail drawn from the brief. Do not list commits. Do not invent outcomes.
+`)
+	} else {
+		b.WriteString(`- chapter.body: 2–4 paragraphs (each array entry is one paragraph), each paragraph 2–4 sentences. Each paragraph must name at least one concrete project, tool, or detail drawn from the fragments (repo name, path segment, or slip text). Paragraph roles: (1) what I worked on, (2) pattern or tension I noticed, (3) what it means next only if grounded. Do not list commits. Do not invent outcomes.
+`)
+	}
+	b.WriteString(`- chapter.closingLine: optional string or null; if set, at most 8 words, memorable, not generic; otherwise null.
 - chapter.tags: 2–5 lowercase specific phrases; never: github, gitlab, test, fix, update, commit, refactor, work, repo as standalone tags.
 `)
 	b.WriteString(carryForwardWorkMemoryRules(writingMode))
 	b.WriteString(`
 - Avoid overused stock phrases across the whole JSON: "no single headline", "not flashy but necessary", "quiet work", "laying the groundwork", "setting up for something else", "piece by piece", "future features", "solid base" — at most one light use in the entire chapter if any.
 `)
+	if writingMode == "year_to_date" {
+		b.WriteString(`
+Year-to-date hard rules:
+- You are writing from a compressed Year Brief, not raw activity.
+- Do not mention every thread; focus on the strongest 2–4 themes.
+- Keep the chapter broad but grounded.
+- Avoid long evidence lists; carryForward stays compact.
+- Do not include raw commits or commit-style prefixes.
+- Do not invent production, user, or business impact.
+- Return complete valid JSON only. No markdown. No commentary outside JSON.
+- Before finishing, ensure all arrays and objects are closed. The response must be parseable JSON.
+`)
+	}
+	return b.String()
+}
+
+// yearBriefPromptBlock renders the deterministic Year Brief context block that precedes the JSON material.
+func yearBriefPromptBlock(brief *YearBrief) string {
+	if brief == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Year Brief (deterministic compression of the year's activity):\n")
+	b.WriteString(fmt.Sprintf("Range: %s\n", brief.RangeLabel))
+	b.WriteString(fmt.Sprintf("Raw activity scanned: %d\n", brief.RawActivityCount))
+	b.WriteString(fmt.Sprintf("Sources: %d\n", brief.SourceCount))
+	if strings.TrimSpace(brief.DominantArc) != "" {
+		b.WriteString("\nDominant arc:\n")
+		b.WriteString(brief.DominantArc)
+		b.WriteString("\n")
+	}
+	if len(brief.Themes) > 0 {
+		b.WriteString("\nTop themes (ranked):\n")
+		for i, t := range brief.Themes {
+			b.WriteString(fmt.Sprintf("%d. %s (strength: %s)\n", i+1, t.Title, t.Strength))
+			if len(t.Evidence) > 0 {
+				b.WriteString("   Evidence: ")
+				b.WriteString(strings.Join(t.Evidence, "; "))
+				b.WriteString("\n")
+			}
+			if len(t.Projects) > 0 {
+				b.WriteString("   Projects: ")
+				b.WriteString(strings.Join(t.Projects, ", "))
+				b.WriteString("\n")
+			}
+			if len(t.MonthsActive) > 0 {
+				b.WriteString("   Months active: ")
+				b.WriteString(strings.Join(t.MonthsActive, ", "))
+				b.WriteString("\n")
+			}
+		}
+	}
+	if len(brief.TopProjects) > 0 {
+		b.WriteString("\nTop projects: ")
+		b.WriteString(strings.Join(brief.TopProjects, ", "))
+		b.WriteString("\n")
+	}
+	if len(brief.MinorThreads) > 0 {
+		b.WriteString("\nMinor threads (do not focus on these): ")
+		b.WriteString(strings.Join(brief.MinorThreads, "; "))
+		b.WriteString("\n")
+	}
+	b.WriteString("\nInstruction: Do not mention every thread. Focus on the strongest 2–4 themes from the brief.\n")
 	return b.String()
 }
 
@@ -81,10 +167,17 @@ func carryForwardWorkMemoryRules(writingMode string) string {
 - takeaway: 1–2 sentences; start with a capital letter; end with . ? or ! ; answers "what can I carry from this short stretch?"—practical, not decorative; do not repeat phrasing from chapter.title, openingLine, or body.
 - keepGoingWith: 2–4 short strings; each a compact phrase (often 2–5 words); concrete threads or areas to continue; not full sentences; not a proof list.
 ` + ban
-	case "monthly_arc", "year_to_date":
-		return `- chapter.carryForward: set "version": 2 only. In monthly_arc or year_to_date mode fill ONLY oneSentence, whatMovedForwardLines, whatThisSays, whatToContinue; set takeaway, whatMovedForward, whyItMattered to ""; keepGoingWith to [].
+	case "monthly_arc":
+		return `- chapter.carryForward: set "version": 2 only. In monthly_arc mode fill ONLY oneSentence, whatMovedForwardLines, whatThisSays, whatToContinue; set takeaway, whatMovedForward, whyItMattered to ""; keepGoingWith to [].
 - oneSentence: one sentence; panoramic recall for the span; start uppercase; end . ? or !
 - whatMovedForwardLines: 3–5 strings; each names a workstream or repo and what moved (e.g. "Katha: local writer setup and chapter flow"); curated not exhaustive; no commit hashes; optional "Project: detail" form.
+- whatThisSays: 1–3 sentences; reflective synthesis—patterns, not a dashboard; no stakeholder language.
+- whatToContinue: 1–2 sentences; what to pick up next; specific enough to be useful later.
+` + ban
+	case "year_to_date":
+		return `- chapter.carryForward: set "version": 2 only. In year_to_date mode fill ONLY oneSentence, whatMovedForwardLines, whatThisSays, whatToContinue; set takeaway, whatMovedForward, whyItMattered to ""; keepGoingWith to [].
+- oneSentence: one sentence; panoramic recall for the span; start uppercase; end . ? or !
+- whatMovedForwardLines: 2–4 strings; each names a concrete theme or repo and what moved (e.g. "Katha: local writer setup and chapter flow"). Prefer 2 strong bullets when the brief centers one dominant arc; use 3–4 only when the Year Brief clearly has several strong themes—never pad with vague filler to hit a count. No commit hashes; optional "Project: detail" form.
 - whatThisSays: 1–3 sentences; reflective synthesis—patterns, not a dashboard; no stakeholder language.
 - whatToContinue: 1–2 sentences; what to pick up next; specific enough to be useful later.
 ` + ban

@@ -54,9 +54,13 @@ type generationDiagnosticsPersist struct {
 	UnloadAttempted     bool                      `json:"unloadAttempted,omitempty"`
 	UnloadResult        string                    `json:"unloadResult,omitempty"`
 	UnloadError         string                    `json:"unloadError,omitempty"`
-	PhraseHopsUsed      int                       `json:"phraseHopsUsed,omitempty"`
-	FieldRepairsApplied int                       `json:"fieldRepairsApplied,omitempty"`
-	Stages              []stageDiagnosticsPersist `json:"stages,omitempty"`
+	PhraseHopsUsed                int                       `json:"phraseHopsUsed,omitempty"`
+	FieldRepairsApplied           int                       `json:"fieldRepairsApplied,omitempty"`
+	ContentRepairAttempted        bool                      `json:"contentRepairAttempted,omitempty"`
+	ContentRepairFields           []string                  `json:"contentRepairFields,omitempty"`
+	ValidationReasonsBeforeRepair []string                  `json:"validationReasonsBeforeRepair,omitempty"`
+	ValidationReasonsAfterRepair  []string                  `json:"validationReasonsAfterRepair,omitempty"`
+	Stages                        []stageDiagnosticsPersist `json:"stages,omitempty"`
 }
 
 type stageDiagnosticsPersist struct {
@@ -101,8 +105,12 @@ func trimGenerationForPersist(d domain.GenerationDiagnostics) generationDiagnost
 		UnloadAttempted:     d.UnloadAttempted,
 		UnloadResult:        d.UnloadResult,
 		UnloadError:         d.UnloadError,
-		PhraseHopsUsed:      d.PhraseHopsUsed,
-		FieldRepairsApplied: d.FieldRepairsApplied,
+		PhraseHopsUsed:                d.PhraseHopsUsed,
+		FieldRepairsApplied:           d.FieldRepairsApplied,
+		ContentRepairAttempted:        d.ContentRepairAttempted,
+		ContentRepairFields:           append([]string(nil), d.ContentRepairFields...),
+		ValidationReasonsBeforeRepair: append([]string(nil), d.ValidationReasonsBeforeRepair...),
+		ValidationReasonsAfterRepair:  append([]string(nil), d.ValidationReasonsAfterRepair...),
 	}
 	for _, s := range d.Stages {
 		out.Stages = append(out.Stages, stageDiagnosticsPersist{
@@ -238,9 +246,13 @@ func kathaFromRow(
 			UnloadAttempted:     doc.Generation.Diagnostics.UnloadAttempted,
 			UnloadResult:        doc.Generation.Diagnostics.UnloadResult,
 			UnloadError:         doc.Generation.Diagnostics.UnloadError,
-			PhraseHopsUsed:      doc.Generation.Diagnostics.PhraseHopsUsed,
-			FieldRepairsApplied: doc.Generation.Diagnostics.FieldRepairsApplied,
-			Stages:              stages,
+			PhraseHopsUsed:                doc.Generation.Diagnostics.PhraseHopsUsed,
+			FieldRepairsApplied:           doc.Generation.Diagnostics.FieldRepairsApplied,
+			ContentRepairAttempted:        doc.Generation.Diagnostics.ContentRepairAttempted,
+			ContentRepairFields:           append([]string(nil), doc.Generation.Diagnostics.ContentRepairFields...),
+			ValidationReasonsBeforeRepair: append([]string(nil), doc.Generation.Diagnostics.ValidationReasonsBeforeRepair...),
+			ValidationReasonsAfterRepair:  append([]string(nil), doc.Generation.Diagnostics.ValidationReasonsAfterRepair...),
+			Stages:                        stages,
 		},
 	}
 	_ = updatedAt

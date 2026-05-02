@@ -51,11 +51,13 @@ func parseChapterLLMOutput(raw string, chapterNumber int, writingMode string) (d
 	ch.Tags = tags
 	normalizeChapterCarryForwardInPlace(&ch)
 	inferCarryForwardV2Version(ch.CarryForward, writingMode)
-	if ch.CarryForward == nil || !ch.CarryForward.IsCarryForwardV2() {
-		return domain.ChapterNarrative{}, fmt.Errorf("carryForward must be version 2 work memory")
-	}
-	if err := quickValidateCarryForwardShape(ch.CarryForward, writingMode); err != nil {
-		return domain.ChapterNarrative{}, err
+	// Soft-handle carryForward shape: ensure a v2 stub exists so the per-field repair pass can
+	// rewrite a missing or wrong-mode carryForward honestly. Shape correctness is the validator's job;
+	// rejecting here would skip the repair stage and surface a misleading json_parse_failed.
+	if ch.CarryForward == nil {
+		ch.CarryForward = &domain.ChapterCarryForward{Version: domain.CarryForwardVersionV2}
+	} else {
+		ch.CarryForward.Version = domain.CarryForwardVersionV2
 	}
 	if ch.Title == "" || len(ch.Body) == 0 {
 		return domain.ChapterNarrative{}, fmt.Errorf("missing title or body")
@@ -75,7 +77,12 @@ func inferCarryForwardV2Version(cf *domain.ChapterCarryForward, writingMode stri
 		if strings.TrimSpace(cf.Takeaway) != "" && len(cf.KeepGoingWith) >= 2 {
 			cf.Version = domain.CarryForwardVersionV2
 		}
-	case "monthly_arc", "year_to_date":
+	case "year_to_date":
+		if strings.TrimSpace(cf.OneSentence) != "" && len(cf.WhatMovedForwardLines) >= 2 &&
+			strings.TrimSpace(cf.WhatThisSays) != "" && strings.TrimSpace(cf.WhatToContinue) != "" {
+			cf.Version = domain.CarryForwardVersionV2
+		}
+	case "monthly_arc":
 		if strings.TrimSpace(cf.OneSentence) != "" && len(cf.WhatMovedForwardLines) >= 3 &&
 			strings.TrimSpace(cf.WhatThisSays) != "" && strings.TrimSpace(cf.WhatToContinue) != "" {
 			cf.Version = domain.CarryForwardVersionV2
@@ -86,29 +93,6 @@ func inferCarryForwardV2Version(cf *domain.ChapterCarryForward, writingMode stri
 			cf.Version = domain.CarryForwardVersionV2
 		}
 	}
-}
-
-func quickValidateCarryForwardShape(cf *domain.ChapterCarryForward, writingMode string) error {
-	if cf == nil || !cf.IsCarryForwardV2() {
-		return fmt.Errorf("carryForward shape")
-	}
-	switch writingMode {
-	case "field_note":
-		if strings.TrimSpace(cf.Takeaway) == "" || len(cf.KeepGoingWith) < 2 {
-			return fmt.Errorf("carryForward field_note requires takeaway and keepGoingWith (2+)")
-		}
-	case "monthly_arc", "year_to_date":
-		if strings.TrimSpace(cf.OneSentence) == "" || len(cf.WhatMovedForwardLines) < 3 ||
-			strings.TrimSpace(cf.WhatThisSays) == "" || strings.TrimSpace(cf.WhatToContinue) == "" {
-			return fmt.Errorf("carryForward arc requires oneSentence, 3+ lines, whatThisSays, whatToContinue")
-		}
-	default:
-		if strings.TrimSpace(cf.WhatMovedForward) == "" || strings.TrimSpace(cf.WhyItMattered) == "" ||
-			strings.TrimSpace(cf.WhatToContinue) == "" {
-			return fmt.Errorf("carryForward chapter mode requires whatMovedForward, whyItMattered, whatToContinue")
-		}
-	}
-	return nil
 }
 
 func normalizeChapterCarryForwardInPlace(ch *domain.ChapterNarrative) {

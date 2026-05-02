@@ -53,7 +53,7 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
       : pmView?.kind === "chapter"
         ? "Memory made useful"
         : pmView?.kind === "arc"
-          ? "Use this later"
+          ? "Carry it forward"
           : "";
 
   return (
@@ -123,10 +123,30 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
                 </ProseRow>
               </>
             ) : null}
+
+            {closing ? (
+              <div className="mt-3 border-t border-accent-500/15 pt-3 sm:mt-4 sm:pt-4">
+                <button
+                  type="button"
+                  onClick={() => setOpenLine((v) => !v)}
+                  className="flex w-full items-start justify-between gap-3 text-left"
+                >
+                  <div>
+                    <p className={EYEBROW}>Line to keep</p>
+                  </div>
+                  <ChevronDown
+                    className={`mt-0.5 h-4 w-4 shrink-0 text-ink-400 transition-transform ${openLine ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {openLine ? (
+                  <p className="mt-2 font-serif text-lg font-medium leading-snug text-ink-900 sm:text-xl">{closing}</p>
+                ) : null}
+              </div>
+            ) : null}
           </motion.section>
         ) : null}
 
-        {closing ? (
+        {closing && !pmView ? (
           <motion.section
             variants={cardContainerVariants}
             initial="hidden"
@@ -141,7 +161,6 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
             >
               <div>
                 <p className={EYEBROW}>Line to keep</p>
-                <p className="font-sans text-[12px] font-medium text-ink-600">A phrase worth carrying</p>
               </div>
               <ChevronDown
                 className={`mt-0.5 h-4 w-4 shrink-0 text-ink-400 transition-transform ${openLine ? "rotate-180" : ""}`}

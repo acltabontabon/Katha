@@ -149,31 +149,44 @@ type GenerationRequest struct {
 
 // GenerationDiagnostics is a slim record of one chapter generation call.
 type GenerationDiagnostics struct {
-	Provider              string                       `json:"provider"`
-	ModelName             string                       `json:"modelName"`
-	Endpoint              string                       `json:"endpoint"`
-	StartedAt             string                       `json:"startedAt"`
-	DurationMs            int64                        `json:"durationMs"`
-	ActivityCount         int                          `json:"activityCount"`
-	RepoCount             int                          `json:"repoCount"`
-	SelectedCommits       int                          `json:"selectedCommits"`
-	PromptChars           int                          `json:"promptChars"`
-	ResponseStatus        int                          `json:"responseStatus"`
-	ErrorType             string                       `json:"errorType"`
-	RawError              string                       `json:"rawError"`
-	ParseError            string                       `json:"parseError"`
-	Retried               bool                         `json:"retried"`
-	RetryCount            int                          `json:"retryCount"`
-	FinalResult           string                       `json:"finalResult"`
-	FailedStage           string                       `json:"failedStage"`
-	Stages                []GenerationStageDiagnostics `json:"stages"`
-	ValidationResult      string                       `json:"validationResult"`
-	ValidationReasons     []string                     `json:"validationReasons,omitempty"`
-	UnloadAttempted       bool                         `json:"unloadAttempted"`
-	UnloadResult          string                       `json:"unloadResult"`
-	UnloadError           string                       `json:"unloadError,omitempty"`
-	PhraseHopsUsed        int                          `json:"phraseHopsUsed,omitempty"`
-	FieldRepairsApplied   int                          `json:"fieldRepairsApplied,omitempty"`
+	Provider                 string                       `json:"provider"`
+	ModelName                string                       `json:"modelName"`
+	Endpoint                 string                       `json:"endpoint"`
+	StartedAt                string                       `json:"startedAt"`
+	DurationMs               int64                        `json:"durationMs"`
+	ActivityCount            int                          `json:"activityCount"`
+	RepoCount                int                          `json:"repoCount"`
+	SelectedCommits          int                          `json:"selectedCommits"`
+	PromptChars              int                          `json:"promptChars"`
+	ResponseStatus           int                          `json:"responseStatus"`
+	ErrorType                string                       `json:"errorType"`
+	RawError                 string                       `json:"rawError"`
+	ParseError               string                       `json:"parseError"`
+	Retried                  bool                         `json:"retried"`
+	RetryCount               int                          `json:"retryCount"`
+	FinalResult              string                       `json:"finalResult"`
+	FailedStage              string                       `json:"failedStage"`
+	Stages                   []GenerationStageDiagnostics `json:"stages"`
+	ValidationResult         string                       `json:"validationResult"`
+	ValidationReasons        []string                     `json:"validationReasons,omitempty"`
+	UnloadAttempted          bool                         `json:"unloadAttempted"`
+	UnloadResult             string                       `json:"unloadResult"`
+	UnloadError              string                       `json:"unloadError,omitempty"`
+	PhraseHopsUsed           int                          `json:"phraseHopsUsed,omitempty"`
+	FieldRepairsApplied      int                          `json:"fieldRepairsApplied,omitempty"`
+	CompressedThemeCount     int                          `json:"compressedThemeCount,omitempty"`
+	FinalPromptMaterialCount int                          `json:"finalPromptMaterialCount,omitempty"`
+	RepairAttempted          bool                         `json:"repairAttempted,omitempty"`
+	RepairSucceeded          bool                         `json:"repairSucceeded,omitempty"`
+	// Content-level repair diagnostics (per-field repairs, distinct from RepairAttempted which is
+	// the structural JSON repair). ContentRepairAttempted is true whenever the first validation pass
+	// surfaced any issues that triggered targeted repairs (title/openingLine/body/closingLine/tags/
+	// carryForward/thread). ContentRepairFields lists which field repairs actually ran. The before/
+	// after reason slices let the failure card show what changed and what is still failing.
+	ContentRepairAttempted        bool     `json:"contentRepairAttempted,omitempty"`
+	ContentRepairFields           []string `json:"contentRepairFields,omitempty"`
+	ValidationReasonsBeforeRepair []string `json:"validationReasonsBeforeRepair,omitempty"`
+	ValidationReasonsAfterRepair  []string `json:"validationReasonsAfterRepair,omitempty"`
 }
 
 // GenerationStageDiagnostics captures one Ollama round-trip (chapter or repair).

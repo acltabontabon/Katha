@@ -73,6 +73,14 @@ export interface GenerationDiagnostics {
   unloadError?: string;
   phraseHopsUsed?: number;
   fieldRepairsApplied?: number;
+  compressedThemeCount?: number;
+  finalPromptMaterialCount?: number;
+  repairAttempted?: boolean;
+  repairSucceeded?: boolean;
+  contentRepairAttempted?: boolean;
+  contentRepairFields?: string[];
+  validationReasonsBeforeRepair?: string[];
+  validationReasonsAfterRepair?: string[];
 }
 
 /** Range as returned by the backend chapter JSON. */

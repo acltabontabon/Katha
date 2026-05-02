@@ -83,20 +83,6 @@ func BuildChapterMaterial(ra domain.RangeActivity, provider string) (domain.Chap
 	}
 
 	mainShown := len(frags)
-	if mainShown == 0 && len(repos) > 0 {
-		// Sparse week: one fragment from strongest repo even if phrases are thin.
-		details := extractDetailPhrases(repos[0].acts)
-		if len(details) == 0 {
-			details = []string{"small steady edits"}
-		}
-		frags = append(frags, domain.MaterialFragment{
-			Source:  repos[0].repo,
-			Label:   shortRepoLabel(repos[0].repo),
-			Details: details[:min(4, len(details))],
-		})
-		mainShown = 1
-	}
-
 	smaller := scanned - mainShown
 	if smaller < 0 {
 		smaller = 0
@@ -233,13 +219,6 @@ func shortRepoLabel(repo string) string {
 		return strings.TrimSpace(parts[len(parts)-1])
 	}
 	return strings.TrimSpace(repo)
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 var leadingVerbTokens = map[string]bool{

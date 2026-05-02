@@ -1251,23 +1251,51 @@ function App() {
                     generationFailure.code === "json_parse_failed" && !rawParse
                       ? "No parse error recorded for this stage"
                       : rawParse || "n/a";
+                  const compressedThemes = det!.compressedThemeCount ?? 0;
+                  const finalMaterial = det!.finalPromptMaterialCount ?? 0;
                   const rows: [string, string][] = [
                     ["Provider", det!.provider || "Ollama"],
                     ["Model", det!.modelName || "unknown"],
                     ["Activities", `${det!.activityCount}`],
                     ["Sources (inventory)", `${det!.repoCount ?? "n/a"}`],
                     ["Selected commits", `${det!.selectedCommits ?? "n/a"}`],
+                    ["Compressed themes", compressedThemes ? `${compressedThemes}` : "n/a"],
+                    ["Final prompt material count", finalMaterial ? `${finalMaterial}` : "n/a"],
                     ...promptRows,
                     ["Duration", `${det!.durationMs} ms`],
                     ["Failure", det!.errorType || generationFailure.code],
                     ["Parse error", parseErrLine],
                     ["Retries", `${det!.retryCount ?? 0}`],
+                    ["JSON repair attempted", det!.repairAttempted ? "yes" : "no"],
+                    [
+                      "JSON repair succeeded",
+                      det!.repairAttempted ? (det!.repairSucceeded ? "yes" : "no") : "n/a",
+                    ],
+                    ["Content repair attempted", det!.contentRepairAttempted ? "yes" : "no"],
+                    [
+                      "Content repair fields",
+                      det!.contentRepairAttempted
+                        ? (det!.contentRepairFields ?? []).join(", ") || "none"
+                        : "n/a",
+                    ],
                     ["Validation", det!.validationResult || "n/a"],
                     [
                       "Validation reasons",
                       (det!.validationReasons ?? []).join("; ") || "n/a",
                     ],
                   ];
+                  if (det!.contentRepairAttempted) {
+                    rows.push(
+                      [
+                        "Validation reasons before repair",
+                        (det!.validationReasonsBeforeRepair ?? []).join("; ") || "n/a",
+                      ],
+                      [
+                        "Validation reasons after repair",
+                        (det!.validationReasonsAfterRepair ?? []).join("; ") || "none",
+                      ],
+                    );
+                  }
                   if (parseDiag) {
                     rows.push(
                       ["Raw model output (preview)", parseDiag.rawModelOutputPreview || "n/a"],

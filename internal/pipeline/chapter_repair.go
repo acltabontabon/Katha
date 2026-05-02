@@ -52,14 +52,16 @@ One sentence, ≤30 words, first person; avoid false creation claims and invente
 	return strings.TrimSpace(v.Opening), diag, nil
 }
 
-func (g *OllamaJournalGenerator) repairBody(ctx context.Context, model string, paras []string, issues, writingMode, materialJSON string) ([]string, domain.GenerationStageDiagnostics, error) {
-	b, _ := json.Marshal(paras)
-	prompt := fmt.Sprintf(`Rewrite chapter.body only (2–4 paragraphs). Current JSON body: %s
-Writing mode: %s
-Validation issues: %s
-Material: %s
-First person, no analyst phrases; each paragraph must name a concrete anchor from fragments; avoid stock phrase clusters and false creation claims. Return JSON only: {"body":["..."]}`, string(b), writingMode, issues, materialJSON)
-	raw, diag, err := g.callRepairJSON(ctx, model, "repair:body", prompt, ollamaRepairBodyJSONSchema)
+func (g *OllamaJournalGenerator) repairBody(
+	ctx context.Context,
+	model string,
+	paras []string,
+	issues, writingMode, materialJSON string,
+	frags []domain.MaterialFragment,
+) ([]string, domain.GenerationStageDiagnostics, error) {
+	prompt := buildBodyRepairPrompt(paras, issues, writingMode, materialJSON, frags)
+	schema := repairBodySchemaForMode(writingMode)
+	raw, diag, err := g.callRepairJSON(ctx, model, "repair:body", prompt, schema)
 	if err != nil {
 		return nil, diag, err
 	}
@@ -72,11 +74,56 @@ First person, no analyst phrases; each paragraph must name a concrete anchor fro
 	return v.Body, diag, nil
 }
 
+// repairBodySchemaForMode picks the YTD-tightened schema for year_to_date so the body repair LLM
+// cannot return four paragraphs while the YTD generator wants 2–3; other modes keep the shared
+// 2–4 schema.
+func repairBodySchemaForMode(writingMode string) json.RawMessage {
+	if writingMode == "year_to_date" {
+		return ollamaRepairBodyYTDJSONSchema
+	}
+	return ollamaRepairBodyJSONSchema
+}
+
+// buildBodyRepairPrompt is the pure prompt-builder for the body repair stage. Extracted so it is
+// unit-testable without a live LLM. The "Material anchors" line gives the model the exact
+// ground-truth vocabulary so a returned paragraph does not fail the per-paragraph anchor check.
+// year_to_date phrasing matches validateBodyYTD (whole-body 4–9 sentences, max 5 per paragraph,
+// 1-sentence open/close acceptable); other modes keep the strict per-paragraph 2–4 sentence rule.
+func buildBodyRepairPrompt(
+	paras []string,
+	issues, writingMode, materialJSON string,
+	frags []domain.MaterialFragment,
+) string {
+	b, _ := json.Marshal(paras)
+	anchors := strings.Join(MaterialAnchorListForPrompt(frags, 12), ", ")
+	if anchors == "" {
+		anchors = "(none — rely on materialJSON above)"
+	}
+	if writingMode == "year_to_date" {
+		return fmt.Sprintf(`Rewrite only chapter.body into 2–3 compact paragraphs. Preserve the meaning of the current body. Use only the material below (the Year Brief themes/projects). Keep it grounded.
+Total body sentence count 4–9. A 1-sentence paragraph is acceptable as an opening or closing; no paragraph longer than 5 sentences.
+Current JSON body: %s
+Validation issues to fix: %s
+Material (Year Brief themes / projects; do not paste raw slips or commits): %s
+Material anchors (each paragraph must reuse at least one of these terms verbatim or as a clear substring; do not invent new project names): %s
+First person, no analyst phrases, no stock-phrase clusters, no false creation claims, no raw commits.
+Return JSON only: {"body":["..."]}`, string(b), issues, materialJSON, anchors)
+	}
+	return fmt.Sprintf(`Rewrite chapter.body only (2–4 paragraphs, each paragraph 2–4 sentences). Current JSON body: %s
+Writing mode: %s
+Validation issues: %s
+Material: %s
+Material anchors (each paragraph must reuse at least one of these terms verbatim or as a clear substring): %s
+First person, no analyst phrases; each paragraph must name a concrete anchor from fragments; avoid stock phrase clusters and false creation claims. Return JSON only: {"body":["..."]}`,
+		string(b), writingMode, issues, materialJSON, anchors)
+}
+
 func (g *OllamaJournalGenerator) repairClosing(ctx context.Context, model, current string, recent []string) (*string, domain.GenerationStageDiagnostics, error) {
 	rc, _ := json.Marshal(recent)
 	prompt := fmt.Sprintf(`Set chapter.closingLine. Current: %q
-recentClosingLines: %s
-Max 8 words, memorable, or null. Return JSON only: {"closingLine":...}`, current, string(rc))
+recentClosingLines (forbidden to repeat or paraphrase): %s
+Rules: max 8 words; memorable; not generic; never paraphrase any item in recentClosingLines. If you cannot produce one that satisfies all rules, return null.
+Return JSON only: {"closingLine":...}`, current, string(rc))
 	raw, diag, err := g.callRepairJSON(ctx, model, "repair:closing", prompt, ollamaRepairClosingJSONSchema)
 	if err != nil {
 		return nil, diag, err
@@ -88,6 +135,24 @@ Max 8 words, memorable, or null. Return JSON only: {"closingLine":...}`, current
 		return nil, diag, err
 	}
 	return v.Closing, diag, nil
+}
+
+// applyClosingRepairResult takes the value returned by repairClosing and re-runs validateClosingLine.
+// If the repaired closing still fails validation, it returns nil so the chapter falls back to no
+// closingLine (the schema permits null). This keeps the pipeline honest: a single targeted repair,
+// then drop the optional flourish rather than fail the whole chapter.
+func applyClosingRepairResult(repaired *string, recent []string) *string {
+	if repaired == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*repaired)
+	if v == "" {
+		return nil
+	}
+	if iss := validateClosingLine(v, recent); len(iss) > 0 {
+		return nil
+	}
+	return &v
 }
 
 func (g *OllamaJournalGenerator) repairTags(ctx context.Context, model string, tags []string, materialJSON string) ([]string, domain.GenerationStageDiagnostics, error) {
@@ -131,17 +196,11 @@ func (g *OllamaJournalGenerator) repairCarryForward(
 	model string,
 	cf domain.ChapterCarryForward,
 	chapterText, issues, writingMode, materialJSON string,
+	frags []domain.MaterialFragment,
 ) (domain.ChapterCarryForward, domain.GenerationStageDiagnostics, error) {
-	cur, _ := json.Marshal(cf)
-	prompt := fmt.Sprintf(`Rewrite chapter.carryForward only (version 2 work memory). Current JSON: %s
-Writing mode: %s
-Validation issues: %s
-Main chapter text (do not repeat phrasing in carryForward fields): %s
-Material fragments (ground truth only; do not paste raw slips or commits): %s
-%s
-Return JSON only: {"carryForward":{"version":2,...}}`,
-		string(cur), writingMode, issues, chapterText, materialJSON, carryForwardRepairRules(writingMode))
-	raw, diag, err := g.callRepairJSON(ctx, model, "repair:carryForward", prompt, ollamaRepairCarryForwardJSONSchema)
+	prompt := buildCarryForwardRepairPrompt(cf, chapterText, issues, writingMode, materialJSON, frags)
+	schema := repairCarryForwardSchemaForMode(writingMode)
+	raw, diag, err := g.callRepairJSON(ctx, model, "repair:carryForward", prompt, schema)
 	if err != nil {
 		return domain.ChapterCarryForward{}, diag, err
 	}
@@ -155,12 +214,48 @@ Return JSON only: {"carryForward":{"version":2,...}}`,
 	return wrap.CarryForward, diag, nil
 }
 
+// repairCarryForwardSchemaForMode picks the YTD-tightened schema for year_to_date so the repair LLM
+// must emit the four required YTD carryForward fields; other modes keep the looser shared schema.
+func repairCarryForwardSchemaForMode(writingMode string) json.RawMessage {
+	if writingMode == "year_to_date" {
+		return ollamaRepairCarryForwardYTDJSONSchema
+	}
+	return ollamaRepairCarryForwardJSONSchema
+}
+
+// buildCarryForwardRepairPrompt is the pure prompt-builder for the carryForward repair stage. Extracted
+// so it is unit-testable without a live LLM. The "Material anchors" line gives the model the exact
+// ground-truth vocabulary for whatMovedForwardLines so a returned bullet does not fail
+// evidencePhraseGrounded for lacking material vocabulary.
+func buildCarryForwardRepairPrompt(
+	cf domain.ChapterCarryForward,
+	chapterText, issues, writingMode, materialJSON string,
+	frags []domain.MaterialFragment,
+) string {
+	cur, _ := json.Marshal(cf)
+	anchors := strings.Join(MaterialAnchorListForPrompt(frags, 12), ", ")
+	if anchors == "" {
+		anchors = "(none — rely on materialJSON above)"
+	}
+	return fmt.Sprintf(`Rewrite chapter.carryForward only (version 2 work memory). Current JSON: %s
+Writing mode: %s
+Validation issues: %s
+Main chapter text (do not repeat phrasing in carryForward fields): %s
+Material fragments (ground truth only; do not paste raw slips or commits): %s
+Material anchors (each whatMovedForwardLines item must reuse at least one of these terms verbatim or as a clear substring; do not invent new project names): %s
+%s
+Return JSON only: {"carryForward":{"version":2,...}}`,
+		string(cur), writingMode, issues, chapterText, materialJSON, anchors, carryForwardRepairRules(writingMode))
+}
+
 func carryForwardRepairRules(writingMode string) string {
 	switch writingMode {
 	case "field_note":
 		return `Rules: version must be 2. Fill only takeaway (1–2 sentences) and keepGoingWith (2–4 short phrases). Other carryForward strings empty; whatMovedForwardLines []. No corporate or HR filler; no commit lines.`
-	case "monthly_arc", "year_to_date":
+	case "monthly_arc":
 		return `Rules: version must be 2. Fill only oneSentence, whatMovedForwardLines (3–5 strings), whatThisSays, whatToContinue. takeaway/whatMovedForward/whyItMattered empty; keepGoingWith []. Curated bullets; no exhaustive lists.`
+	case "year_to_date":
+		return `Rules: version must be 2. Fill only oneSentence, whatMovedForwardLines (2–4 strings), whatThisSays, whatToContinue. takeaway/whatMovedForward/whyItMattered empty; keepGoingWith []. Use 2 strong bullets when the material shows one dominant theme; use 3–4 only when the fragments list 3+ distinct themes—never pad with generic lines. Curated bullets; no exhaustive lists.`
 	default:
 		return `Rules: version must be 2. Fill only whatMovedForward, whyItMattered, whatToContinue (prose). takeaway/oneSentence/whatThisSays empty; keepGoingWith [] and whatMovedForwardLines [].`
 	}

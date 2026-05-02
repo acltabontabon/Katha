@@ -187,34 +187,13 @@ export function validateInterpretation(entry: KathaEntry, summary: string): bool
   return true;
 }
 
-export function buildFallbackInterpretation(entry: KathaEntry): string | null {
-  const chapter = chapterPlainText(entry);
-  const strong = entry.material.fragments.filter((f) => f.details.some(isStrongDetail));
-  let names = uniqueHumanizedNames(entry, strong);
-  if (names.length < 2) {
-    names = uniqueHumanizedNames(entry, entry.material.fragments);
-  }
-  if (names.length < 2) return null;
-  const onlyGeneric =
-    names.length === 2 &&
-    names.every((n) => {
-      const low = n.toLowerCase();
-      return low === "small steady edits" || low.length < 3;
-    });
-  if (onlyGeneric) return null;
-  const sentence = `The work kept circling around ${englishList(names.slice(0, 4))}.`;
-  if (chapter && lineJaccardSimilarity(chapter, sentence) > 0.52) return null;
-  return sentence;
-}
-
-/** Resolved thread text for “What Katha noticed” (validated summary or deterministic fallback). */
-export function resolveNoticeInterpretation(entry: KathaEntry): { text: string | null; usedFallback: boolean } {
+/** Resolved thread text for "What Katha noticed". Honest-failure: returns null when the model's
+ *  thread summary fails validation. No synthetic sentence is fabricated when the model didn't write one. */
+export function resolveNoticeInterpretation(entry: KathaEntry): { text: string | null; usedFallback: false } {
   const summary = entry.material.thread.summary.trim();
   if (validateInterpretation(entry, summary) && !threadOverlapsMainChapter(entry)) {
     return { text: summary, usedFallback: false };
   }
-  const fb = buildFallbackInterpretation(entry);
-  if (fb) return { text: fb, usedFallback: true };
   return { text: null, usedFallback: false };
 }
 

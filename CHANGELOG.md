@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Year-to-date writing:** activity is compressed into a deterministic **Year Brief** (themes, projects, caps) before a single local generation call; one structural **JSON repair** pass on malformed model output; failure cards can show **compressed theme count**, **final prompt material count**, JSON repair flags, and **content repair** diagnostics (**fields touched**, validation reasons **before** and **after** targeted repairs). Katha does **not** synthesize a placeholder chapter when checks still fail.
+
+### Changed
+- **Year-to-date chapter body:** validation treats the body as one unit (**2–3** paragraphs, **4–9** sentences total, **≤5** sentences per paragraph, **1-sentence** opening or closing allowed) instead of requiring **2–4** sentences in every paragraph; **chapter, monthly arc, and field note** body rules are unchanged. Body repair for YTD follows the same shape and includes **material anchors**.
+- **Reader:** arc / long-range post-memory section title is **Carry it forward** (was **Use this later**), including markdown export; **Line to keep** (optional closing line) sits **inside** the same card as takeaway / memory / carry-forward when both are present, with a light in-card divider; removed the extra **A phrase worth carrying** line under Line to keep.
+
+### Fixed
+- **Year-to-date:** carry-forward parsing and repair are aligned with the YTD JSON shape (no hard reject on mixed-mode carry-forward objects); optional **closing line** falls back to empty after a failed targeted repair instead of failing the whole chapter when rules still fail.
+
 ### Changed (internal)
 - **Go layout:** split large `app.go` / `generator_ollama.go` / `bootstrap/ollama.go` into smaller same-package files for readability; shared multiline parsing in `internal/source`; GitLab UI host string via `gitlab.DisplayHost`. No intentional API or behavior change. Follow-ups: further split `generator_ollama.go` (still large), optional GitHub client layering cleanup.
 - **`go vet`:** `OllamaJournalGenerator` now uses pointer receivers (fixes copy-lock warnings); `NewOllamaJournalGenerator` returns `*OllamaJournalGenerator`.

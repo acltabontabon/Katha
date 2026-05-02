@@ -16,7 +16,7 @@ function pushPostMemoryMarkdown(lines: string[], entry: KathaEntry): void {
     lines.push("### What to continue", "", v.whatToContinue, "");
     return;
   }
-  lines.push("## Use this later", "", "### In one sentence", "", v.oneSentence, "");
+  lines.push("## Carry it forward", "", "### In one sentence", "", v.oneSentence, "");
   lines.push("### What moved forward", "");
   for (const ln of v.lines) {
     lines.push(`- ${ln}`);

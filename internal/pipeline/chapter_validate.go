@@ -112,7 +112,7 @@ func ValidateGeneratedChapter(
 	iss.Title = validateTitle(ch.Title, recentTitles)
 	openingFC, bodyFC := validateFalseCreationDoubtSplit(ch.OpeningLine, ch.Body)
 	iss.OpeningLine = dedupeIssues(append(validateOpeningLine(ch.OpeningLine), openingFC...))
-	iss.Body = dedupeIssues(append(append(validateBody(ch.Body, frags), bodyFC...), validateStockPhraseBudget(ch, thread)...))
+	iss.Body = dedupeIssues(append(append(validateBody(ch.Body, frags, writingMode), bodyFC...), validateStockPhraseBudget(ch, thread)...))
 	if ch.ClosingLine != nil {
 		iss.ClosingLine = validateClosingLine(*ch.ClosingLine, recentClosing)
 	}
@@ -127,7 +127,7 @@ func ValidateGeneratedChapter(
 		iss.ThreadSummary = validateThreadSummary(thread.Summary)
 		iss.ThreadSummary = append(iss.ThreadSummary, validateThreadAgainstChapter(thread, chapterText, frags)...)
 	}
-	iss.MaterialFragments = validateFragments(frags)
+	iss.MaterialFragments = validateFragments(frags, writingMode)
 	return iss
 }
 
@@ -345,6 +345,109 @@ func materialAnchors(frags []domain.MaterialFragment) []string {
 	return out
 }
 
+// PruneUngroundedYTDLinesIfMinKept drops carryForward.whatMovedForwardLines items that fail
+// evidencePhraseGrounded against the supplied material fragments, but only while the resulting
+// count stays >= ytdMinWhatMovedForwardLines(frags). Returns true if any line was dropped.
+// This is deterministic post-repair pruning, not invention: weak evidence is removed rather
+// than padded to satisfy a count.
+func PruneUngroundedYTDLinesIfMinKept(cf *domain.ChapterCarryForward, frags []domain.MaterialFragment) bool {
+	if cf == nil || len(cf.WhatMovedForwardLines) == 0 {
+		return false
+	}
+	blob := materialEvidenceBlob(frags)
+	vocab := materialEvidenceVocab(frags)
+	min := ytdMinWhatMovedForwardLines(frags)
+	grounded := make([]string, 0, len(cf.WhatMovedForwardLines))
+	dropped := make([]string, 0)
+	for _, ln := range cf.WhatMovedForwardLines {
+		trim := strings.TrimSpace(ln)
+		if trim == "" {
+			continue
+		}
+		if len(frags) == 0 || evidencePhraseGrounded(trim, blob, vocab) {
+			grounded = append(grounded, ln)
+		} else {
+			dropped = append(dropped, ln)
+		}
+	}
+	if len(dropped) == 0 {
+		return false
+	}
+	if len(grounded) < min {
+		return false
+	}
+	cf.WhatMovedForwardLines = grounded
+	return true
+}
+
+// MaterialAnchorListForPrompt returns up to maxItems compact anchor terms suitable for prompt grounding.
+// It prefers multi-word labels and detail phrases (which are the strongest grounding evidence) and only
+// falls back to single tokens when needed. Output is lower-cased, deduped, and stable-ordered.
+func MaterialAnchorListForPrompt(frags []domain.MaterialFragment, maxItems int) []string {
+	if maxItems <= 0 {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	multiWord := make([]string, 0, len(frags))
+	singleWord := make([]string, 0, len(frags))
+	add := func(s string, multi bool) {
+		s = strings.TrimSpace(strings.ToLower(s))
+		if len(s) < 3 {
+			return
+		}
+		if _, ok := seen[s]; ok {
+			return
+		}
+		seen[s] = struct{}{}
+		if multi {
+			multiWord = append(multiWord, s)
+		} else {
+			singleWord = append(singleWord, s)
+		}
+	}
+	for _, f := range frags {
+		parts := strings.Split(f.Source, "/")
+		if len(parts) > 0 {
+			add(parts[len(parts)-1], strings.Contains(parts[len(parts)-1], " "))
+		}
+		add(f.Label, strings.Contains(strings.TrimSpace(f.Label), " "))
+		for _, d := range f.Details {
+			d = strings.TrimSpace(d)
+			if d == "" {
+				continue
+			}
+			add(d, strings.Contains(d, " "))
+		}
+	}
+	// Stable: longer first within each bucket so the most-specific anchors land in the prompt first.
+	sort.SliceStable(multiWord, func(i, j int) bool {
+		if len(multiWord[i]) != len(multiWord[j]) {
+			return len(multiWord[i]) > len(multiWord[j])
+		}
+		return multiWord[i] < multiWord[j]
+	})
+	sort.SliceStable(singleWord, func(i, j int) bool {
+		if len(singleWord[i]) != len(singleWord[j]) {
+			return len(singleWord[i]) > len(singleWord[j])
+		}
+		return singleWord[i] < singleWord[j]
+	})
+	out := make([]string, 0, maxItems)
+	for _, s := range multiWord {
+		if len(out) >= maxItems {
+			return out
+		}
+		out = append(out, s)
+	}
+	for _, s := range singleWord {
+		if len(out) >= maxItems {
+			return out
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 func paragraphHasMaterialAnchor(p string, anchors []string) bool {
 	low := strings.ToLower(p)
 	for _, a := range anchors {
@@ -355,40 +458,95 @@ func paragraphHasMaterialAnchor(p string, anchors []string) bool {
 	return false
 }
 
-func validateBody(paras []string, frags []domain.MaterialFragment) []string {
+func validateBody(paras []string, frags []domain.MaterialFragment, writingMode string) []string {
+	if writingMode == "year_to_date" {
+		return validateBodyYTD(paras, frags)
+	}
+	return validateBodyDefault(paras, frags, writingMode)
+}
+
+// validateBodyDefault enforces the strict per-paragraph 2–4 sentence rule used by chapter,
+// monthly_arc, and field_note. Behavior is byte-identical to the pre-rebalance rule.
+func validateBodyDefault(paras []string, frags []domain.MaterialFragment, _ string) []string {
 	var out []string
 	if len(paras) < 2 || len(paras) > 4 {
 		out = append(out, "body must have 2–4 paragraphs")
 	}
 	anchors := materialAnchors(frags)
 	for _, p := range paras {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			out = append(out, "empty body paragraph")
+		out = append(out, validateParagraphContent(p, anchors)...)
+		if strings.TrimSpace(p) == "" {
 			continue
-		}
-		low := strings.ToLower(p)
-		for _, pre := range bannedParagraphStarts {
-			if strings.HasPrefix(low, pre) {
-				out = append(out, "body paragraph starts with analyst stem")
-				break
-			}
-		}
-		for _, b := range bannedAnalystSubstrings {
-			if strings.Contains(low, b) {
-				out = append(out, "body contains analyst phrase")
-				break
-			}
 		}
 		sc := sentenceCountInParagraph(p)
 		if sc < 2 || sc > 4 {
 			out = append(out, "paragraph sentence count not 2–4")
 		}
-		if len(anchors) > 0 && !paragraphHasMaterialAnchor(p, anchors) {
-			out = append(out, "body paragraph missing concrete anchor from material")
+	}
+	return dedupeIssues(out)
+}
+
+// validateBodyYTD applies the year_to_date whole-body sentence rule: 2–3 paragraphs,
+// total 4–9 sentences, no paragraph longer than 5 sentences. A 1-sentence opening or
+// closing paragraph is allowed so YTD writing can shape an arc without padding.
+// Per-paragraph anchor / banned-phrase / empty checks remain identical to default mode.
+func validateBodyYTD(paras []string, frags []domain.MaterialFragment) []string {
+	var out []string
+	if len(paras) < 2 || len(paras) > 3 {
+		out = append(out, "body must have 2–3 paragraphs")
+	}
+	anchors := materialAnchors(frags)
+	total := 0
+	hasNonEmpty := false
+	for _, p := range paras {
+		out = append(out, validateParagraphContent(p, anchors)...)
+		trim := strings.TrimSpace(p)
+		if trim == "" {
+			continue
+		}
+		hasNonEmpty = true
+		sc := sentenceCountInParagraph(p)
+		total += sc
+		if sc > 5 {
+			out = append(out, "paragraph too long for year_to_date (max 5 sentences)")
+		}
+	}
+	if hasNonEmpty {
+		if total < 4 {
+			out = append(out, "body too thin for year_to_date (need 4–9 total sentences)")
+		} else if total > 9 {
+			out = append(out, "body too long for year_to_date (need 4–9 total sentences)")
 		}
 	}
 	return dedupeIssues(out)
+}
+
+// validateParagraphContent runs the shared per-paragraph checks (empty, banned analyst
+// stems / phrases, missing material anchor) used by both YTD and default body rules.
+func validateParagraphContent(p string, anchors []string) []string {
+	var out []string
+	trim := strings.TrimSpace(p)
+	if trim == "" {
+		out = append(out, "empty body paragraph")
+		return out
+	}
+	low := strings.ToLower(trim)
+	for _, pre := range bannedParagraphStarts {
+		if strings.HasPrefix(low, pre) {
+			out = append(out, "body paragraph starts with analyst stem")
+			break
+		}
+	}
+	for _, b := range bannedAnalystSubstrings {
+		if strings.Contains(low, b) {
+			out = append(out, "body contains analyst phrase")
+			break
+		}
+	}
+	if len(anchors) > 0 && !paragraphHasMaterialAnchor(trim, anchors) {
+		out = append(out, "body paragraph missing concrete anchor from material")
+	}
+	return out
 }
 
 func validateThreadAgainstChapter(thread domain.MaterialThread, chapterText string, frags []domain.MaterialFragment) []string {
@@ -516,10 +674,16 @@ func validateThreadSummary(s string) []string {
 	return dedupeIssues(out)
 }
 
-func validateFragments(frags []domain.MaterialFragment) []string {
+func validateFragments(frags []domain.MaterialFragment, writingMode string) []string {
 	var out []string
-	if len(frags) < 1 || len(frags) > 5 {
-		out = append(out, "fragment group count not 1–5")
+	maxFrags := 5
+	maxLabel := "1–5"
+	if writingMode == "year_to_date" {
+		maxFrags = 6
+		maxLabel = "1–6"
+	}
+	if len(frags) < 1 || len(frags) > maxFrags {
+		out = append(out, "fragment group count not "+maxLabel)
 	}
 	for _, f := range frags {
 		for _, d := range f.Details {
@@ -688,6 +852,51 @@ var vagueTalkingPointSubstrings = []string{
 	"continue improving",
 }
 
+// ytdMovedForwardPaddedSubstrings catches thin list-padding bullets that pass word-count but add no real detail.
+var ytdMovedForwardPaddedSubstrings = []string{
+	"various improvements",
+	"multiple areas",
+	"several projects",
+	"general improvements",
+	"miscellaneous work",
+	"ongoing work",
+	"across the board",
+	"here and there",
+	"small fixes",
+	"tidying up",
+	"keeping things moving",
+	"incremental progress",
+	"steady progress",
+}
+
+const ytdMovedForwardLinesMax = 4
+
+// ytdMovedForwardNearDuplicateJaccard: two YTD bullets often share repo/tool tokens; keep high so real pairs pass,
+// while three thin padded lines still tend to cluster above this.
+const ytdMovedForwardNearDuplicateJaccard = 0.82
+
+func ytdMinWhatMovedForwardLines(frags []domain.MaterialFragment) int {
+	if len(frags) >= 3 {
+		return 3
+	}
+	return 2
+}
+
+func ytdMovedForwardLineLooksPaddedOrGeneric(ln string) bool {
+	low := strings.ToLower(strings.TrimSpace(ln))
+	for _, sub := range vagueTalkingPointSubstrings {
+		if strings.Contains(low, strings.ToLower(sub)) {
+			return true
+		}
+	}
+	for _, sub := range ytdMovedForwardPaddedSubstrings {
+		if strings.Contains(low, sub) {
+			return true
+		}
+	}
+	return false
+}
+
 var impactClaimSubstrings = []string{
 	"production impact",
 	"millions of users",
@@ -695,6 +904,34 @@ var impactClaimSubstrings = []string{
 	"revenue",
 	"drove conversion",
 	"increased revenue",
+}
+
+func validateArcWhatMovedForwardLine(ln string, lowChapter string, frags []domain.MaterialFragment, blob string, vocab map[string]struct{}) []string {
+	var out []string
+	ln = strings.TrimSpace(ln)
+	if ln == "" {
+		return []string{"carryForward.whatMovedForwardLines empty item"}
+	}
+	if wordCount(ln) < 3 || wordCount(ln) > 28 {
+		out = append(out, "carryForward.whatMovedForwardLines item length out of range")
+	}
+	if commitTypePrefixRE.MatchString(ln) {
+		out = append(out, "carryForward.whatMovedForwardLines item looks like raw commit")
+	}
+	if carryForwardHasCorporateFiller(ln) || carryForwardHasHRFiller(ln) {
+		out = append(out, "carryForward.whatMovedForwardLines item uses disallowed phrasing")
+	}
+	if len(frags) > 0 && !evidencePhraseGrounded(ln, blob, vocab) {
+		out = append(out, "carryForward.whatMovedForwardLines item not grounded in material")
+	}
+	low := strings.ToLower(ln)
+	for _, sub := range impactClaimSubstrings {
+		if strings.Contains(low, sub) && !strings.Contains(lowChapter, sub) {
+			out = append(out, "carryForward.whatMovedForwardLines claims impact not in chapter")
+			break
+		}
+	}
+	return out
 }
 
 func materialEvidenceBlob(frags []domain.MaterialFragment) string {
@@ -817,7 +1054,7 @@ func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText 
 				}
 			}
 		}
-	case "monthly_arc", "year_to_date":
+	case "monthly_arc":
 		out = append(out, validateWMProse("carryForward.oneSentence", cf.OneSentence, chapterText, frags, 1, 1)...)
 		if len(cf.WhatMovedForwardLines) < 3 || len(cf.WhatMovedForwardLines) > 5 {
 			out = append(out, "carryForward.whatMovedForwardLines must have 3–5 items")
@@ -825,28 +1062,46 @@ func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText 
 		blob := materialEvidenceBlob(frags)
 		vocab := materialEvidenceVocab(frags)
 		for _, ln := range cf.WhatMovedForwardLines {
-			ln = strings.TrimSpace(ln)
-			if ln == "" {
-				out = append(out, "carryForward.whatMovedForwardLines empty item")
-				continue
+			out = append(out, validateArcWhatMovedForwardLine(ln, lowChapter, frags, blob, vocab)...)
+		}
+		out = append(out, validateWMProse("carryForward.whatThisSays", cf.WhatThisSays, chapterText, frags, 1, 3)...)
+		out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+	case "year_to_date":
+		out = append(out, validateWMProse("carryForward.oneSentence", cf.OneSentence, chapterText, frags, 1, 1)...)
+		minL := ytdMinWhatMovedForwardLines(frags)
+		n := len(cf.WhatMovedForwardLines)
+		if n > ytdMovedForwardLinesMax {
+			out = append(out, "carryForward.whatMovedForwardLines must have at most 4 items for year_to_date")
+		} else if n < minL {
+			if minL == 3 {
+				out = append(out, "carryForward.whatMovedForwardLines must have at least 3 items when the compressed brief has 3+ themes")
+			} else {
+				out = append(out, "carryForward.whatMovedForwardLines must have at least 2 items for year_to_date")
 			}
-			if wordCount(ln) < 3 || wordCount(ln) > 28 {
-				out = append(out, "carryForward.whatMovedForwardLines item length out of range")
+		}
+		blob := materialEvidenceBlob(frags)
+		vocab := materialEvidenceVocab(frags)
+		nonEmptyLines := make([]string, 0, len(cf.WhatMovedForwardLines))
+		for _, ln := range cf.WhatMovedForwardLines {
+			trim := strings.TrimSpace(ln)
+			out = append(out, validateArcWhatMovedForwardLine(ln, lowChapter, frags, blob, vocab)...)
+			if trim != "" && ytdMovedForwardLineLooksPaddedOrGeneric(trim) {
+				out = append(out, "carryForward.whatMovedForwardLines item too vague or padded for year_to_date")
 			}
-			if commitTypePrefixRE.MatchString(ln) {
-				out = append(out, "carryForward.whatMovedForwardLines item looks like raw commit")
+			if trim != "" {
+				nonEmptyLines = append(nonEmptyLines, trim)
 			}
-			if carryForwardHasCorporateFiller(ln) || carryForwardHasHRFiller(ln) {
-				out = append(out, "carryForward.whatMovedForwardLines item uses disallowed phrasing")
-			}
-			if len(frags) > 0 && !evidencePhraseGrounded(ln, blob, vocab) {
-				out = append(out, "carryForward.whatMovedForwardLines item not grounded in material")
-			}
-			low := strings.ToLower(ln)
-			for _, sub := range impactClaimSubstrings {
-				if strings.Contains(low, sub) && !strings.Contains(lowChapter, sub) {
-					out = append(out, "carryForward.whatMovedForwardLines claims impact not in chapter")
-					break
+		}
+		// Only three+ bullets tend to be padded near-copies; two lines about one dominant theme legitimately share tokens.
+		if len(nonEmptyLines) >= 3 {
+			dup := false
+			for i := 0; i < len(nonEmptyLines) && !dup; i++ {
+				for j := i + 1; j < len(nonEmptyLines); j++ {
+					if lineJaccard(nonEmptyLines[i], nonEmptyLines[j]) >= ytdMovedForwardNearDuplicateJaccard {
+						out = append(out, "carryForward.whatMovedForwardLines items are near-duplicates")
+						dup = true
+						break
+					}
 				}
 			}
 		}
@@ -1042,50 +1297,24 @@ func ScrubCarryForwardInPlace(ch *domain.ChapterNarrative) {
 	}
 }
 
-// ApplyDeterministicChapterFallbacks trims obvious bad fields when LLM repair is unavailable.
-func ApplyDeterministicChapterFallbacks(ch *domain.ChapterNarrative, thread *domain.MaterialThread, issues ChapterValidationIssues, writingMode string) {
-	if len(issues.Title) > 0 && ch != nil {
-		t := strings.TrimSpace(ch.Title)
-		words := strings.Fields(t)
-		if len(words) > 8 {
-			ch.Title = strings.Join(words[:8], " ")
+// FlattenChapterValidationIssues turns the structured issues into a flat slice for diagnostics surfacing.
+// Honest-failure flow: when issues remain after one LLM repair pass, callers surface these reasons so
+// the failure card explains exactly what was rejected (no synthetic chapter is produced).
+func FlattenChapterValidationIssues(iss ChapterValidationIssues) []string {
+	out := make([]string, 0)
+	add := func(prefix string, items []string) {
+		for _, it := range items {
+			out = append(out, prefix+": "+it)
 		}
 	}
-	if len(issues.ClosingLine) > 0 && ch != nil {
-		ch.ClosingLine = nil
-	}
-	if len(issues.Tags) > 0 && ch != nil {
-		var keep []string
-		seen := map[string]struct{}{}
-		for _, t := range ch.Tags {
-			t = strings.TrimSpace(strings.ToLower(t))
-			if t == "" || bannedTagWords[t] {
-				continue
-			}
-			if _, ok := seen[t]; ok {
-				continue
-			}
-			seen[t] = struct{}{}
-			keep = append(keep, t)
-		}
-		ch.Tags = keep
-		if len(ch.Tags) < 2 {
-			ch.Tags = []string{"local changes", "this stretch"}
-		}
-	}
-	if len(issues.ThreadSummary) > 0 && thread != nil {
-		s := strings.TrimSpace(thread.Summary)
-		if s != "" && !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "?") && !strings.HasSuffix(s, "!") {
-			thread.Summary = s + "."
-		}
-	}
-	if len(issues.CarryForward) > 0 && ch != nil && ch.CarryForward != nil {
-		ScrubCarryForwardInPlace(ch)
-		normalizeChapterCarryForwardInPlace(ch)
-		if ch.CarryForward != nil && ch.CarryForward.IsCarryForwardV2() {
-			if quickValidateCarryForwardShape(ch.CarryForward, writingMode) != nil {
-				ch.CarryForward = nil
-			}
-		}
-	}
+	add("title", iss.Title)
+	add("openingLine", iss.OpeningLine)
+	add("body", iss.Body)
+	add("closingLine", iss.ClosingLine)
+	add("tags", iss.Tags)
+	add("thread.label", iss.ThreadLabel)
+	add("thread.summary", iss.ThreadSummary)
+	add("material.fragments", iss.MaterialFragments)
+	add("carryForward", iss.CarryForward)
+	return out
 }

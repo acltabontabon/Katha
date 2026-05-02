@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { KathaEntry } from "../types";
 import {
   FIELD_NOTE_MAX_MS,
-  buildFallbackInterpretation,
   buildFragmentsGatheredLine,
   buildNaturalSourceLine,
   countStrongFragmentGroups,
@@ -120,24 +119,6 @@ describe("threadLabelLooksLikeCatalog", () => {
   });
 });
 
-describe("buildFallbackInterpretation", () => {
-  it("builds a sentence when two strong groups exist", () => {
-    const t = buildFallbackInterpretation(entry());
-    expect(t).toContain("The work kept circling around");
-    expect(t).toMatch(/ollama bootstrapper|katha/i);
-  });
-
-  it("returns null when material is too thin", () => {
-    const thin = entry({
-      material: {
-        fragments: [{ source: "a/b", label: "b", details: ["x"] }],
-        thread: { label: "x", summary: "Bad." },
-      },
-    });
-    expect(buildFallbackInterpretation(thin)).toBeNull();
-  });
-});
-
 describe("resolveNoticeInterpretation", () => {
   it("uses primary summary when valid", () => {
     const r = resolveNoticeInterpretation(entry());
@@ -145,7 +126,7 @@ describe("resolveNoticeInterpretation", () => {
     expect(r.text).toBe("The desk kept returning to first-run trust.");
   });
 
-  it("falls back when summary is corrupt", () => {
+  it("returns null when summary is corrupt (no synthetic fallback)", () => {
     const r = resolveNoticeInterpretation(
       entry({
         material: {
@@ -154,8 +135,21 @@ describe("resolveNoticeInterpretation", () => {
         },
       }),
     );
-    expect(r.text).toBeTruthy();
-    expect(r?.text?.startsWith("The work kept circling around")).toBe(true);
+    expect(r.text).toBeNull();
+    expect(r.usedFallback).toBe(false);
+  });
+
+  it("returns null when summary is empty", () => {
+    const r = resolveNoticeInterpretation(
+      entry({
+        material: {
+          fragments: entry().material.fragments,
+          thread: { label: "x", summary: "" },
+        },
+      }),
+    );
+    expect(r.text).toBeNull();
+    expect(r.usedFallback).toBe(false);
   });
 });
 

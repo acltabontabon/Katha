@@ -30,41 +30,62 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	}
 
 	provider := inferProviderFromRaw(rawActivities)
-	material, src := BuildChapterMaterial(rangeActivity, provider)
+	writingMode := domain.WritingModeForChapterPrompt(rangeActivity.Range)
+	_, _, rangeLabel := domain.ChapterRangePresentation(rangeActivity.Range)
 
-	// Optional phrase hop for noisy fragment groups.
-	var phraseDiags []domain.GenerationStageDiagnostics
-	for i := range material.Fragments {
-		if FragmentGroupNeedsPhraseHop(material.Fragments[i]) {
-			raws := rawSummariesForRepo(rangeActivity, material.Fragments[i].Source)
-			phrases, d, err := g.refineFragmentPhrases(ctx, modelName, material.Fragments[i].Source, raws)
-			phraseDiags = append(phraseDiags, d)
-			if err == nil && len(phrases) > 0 {
-				material.Fragments[i].Details = phrases
-				diag.PhraseHopsUsed++
+	var (
+		material domain.ChapterMaterial
+		src      domain.ChapterSourceTouched
+		brief    *YearBrief
+	)
+	if writingMode == "year_to_date" {
+		yb, ybSrc, ybDiag := BuildYearBrief(rangeActivity, provider)
+		brief = &yb
+		src = ybSrc
+		material = yb.ToChapterMaterial()
+		diag.CompressedThemeCount = ybDiag.ThemeCount
+		diag.FinalPromptMaterialCount = ybDiag.FinalMaterialCount
+	} else {
+		material, src = BuildChapterMaterial(rangeActivity, provider)
+		// Optional phrase hop for noisy fragment groups (skipped for YTD: Year Brief is already deterministic).
+		var phraseDiags []domain.GenerationStageDiagnostics
+		for i := range material.Fragments {
+			if FragmentGroupNeedsPhraseHop(material.Fragments[i]) {
+				raws := rawSummariesForRepo(rangeActivity, material.Fragments[i].Source)
+				phrases, d, err := g.refineFragmentPhrases(ctx, modelName, material.Fragments[i].Source, raws)
+				phraseDiags = append(phraseDiags, d)
+				if err == nil && len(phrases) > 0 {
+					material.Fragments[i].Details = phrases
+					diag.PhraseHopsUsed++
+				}
 			}
 		}
+		diag.Stages = append(diag.Stages, phraseDiags...)
+		diag.FinalPromptMaterialCount = countMaterialDetails(material)
 	}
-	diag.Stages = append(diag.Stages, phraseDiags...)
 
 	if emit != nil {
 		emit(domain.GenerationProgress{Stage: "final_story", Label: "Writing in your voice…", Progress: 62})
 	}
 
-	_, _, rangeLabel := domain.ChapterRangePresentation(rangeActivity.Range)
-	writingMode := domain.WritingModeForChapterPrompt(rangeActivity.Range)
 	matForPrompt := material
-	user := buildChapterUserPrompt(
+	user := buildChapterUserPromptWithBrief(
 		rangeLabel,
 		writingMode,
 		req.ChapterOrdinal,
 		matForPrompt,
+		brief,
 		req.RecentTitles,
 		req.RecentClosingLines,
 		req.RecentNarrativeHints,
 	)
 	if ollamaThinkFalseForModel(modelName) && len(user) > stage3TotalPromptMax-2000 {
 		user = truncateRunes(user, stage3TotalPromptMax-2000)
+	}
+
+	chapterSchema := ollamaChapterJSONSchema
+	if writingMode == "year_to_date" {
+		chapterSchema = ollamaChapterYTDJSONSchema
 	}
 
 	promptChars := len(kathaChapterSystemPrompt) + len(user)
@@ -77,7 +98,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	}
 	t0 := time.Now()
 	res, err := g.callOllama(ctx, modelName, kathaChapterSystemPrompt, user, nil, ollamaStage3Timeout, "chapter", ollamaCallOpts{
-		Format:                    ollamaChapterJSONSchema,
+		Format:                    chapterSchema,
 		ThinkFalse:                true,
 		Stage3Narrative:           true,
 		QwenAllowPrivateReasoning: true,
@@ -112,19 +133,38 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 		extJ, extDiag, _ := extractJSONFromModelOutput(res.text)
 		ApplyJSONExtractionToStageDiagnostics(&stageDiag, res.text, extDiag, extJ)
 		diag.Stages = append(diag.Stages, stageDiag)
-		diag.DurationMs = time.Since(startedAt).Milliseconds()
-		diag.FinalResult = "failed"
-		diag.FailedStage = "chapter"
-		diag.ErrorType = "json_parse_failed"
-		diag.ParseError = perr.Error()
-		return domain.Katha{}, &GenerationError{
-			Code:   "json_parse_failed",
-			Reason: (&GenerationError{Code: "json_parse_failed", Cause: perr}).FriendlyMessage(),
-			Cause:  perr, Diagnostics: diag,
+
+		if IsStructuralJSONError(perr) {
+			diag.RepairAttempted = true
+			repaired, repairDiag, rerr := g.repairChapterJSON(ctx, modelName, res.text, chapterSchema)
+			diag.Stages = append(diag.Stages, repairDiag)
+			if rerr == nil {
+				if rch, perr2 := parseChapterLLMOutput(repaired, req.ChapterOrdinal, writingMode); perr2 == nil {
+					diag.RepairSucceeded = true
+					ch = rch
+					perr = nil
+				} else {
+					diag.ParseError = perr2.Error()
+				}
+			}
 		}
+
+		if perr != nil {
+			diag.DurationMs = time.Since(startedAt).Milliseconds()
+			diag.FinalResult = "failed"
+			diag.FailedStage = "chapter"
+			diag.ErrorType = "json_parse_failed"
+			diag.ParseError = perr.Error()
+			return domain.Katha{}, &GenerationError{
+				Code:   "json_parse_failed",
+				Reason: (&GenerationError{Code: "json_parse_failed", Cause: perr}).FriendlyMessage(),
+				Cause:  perr, Diagnostics: diag,
+			}
+		}
+	} else {
+		stageDiag.FinalResult = "success"
+		diag.Stages = append(diag.Stages, stageDiag)
 	}
-	stageDiag.FinalResult = "success"
-	diag.Stages = append(diag.Stages, stageDiag)
 
 	repairs := 0
 	matJSON, _ := json.Marshal(material)
@@ -134,11 +174,14 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 
 	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode)
+	firstIssues := issues
+	var repairedFields []string
 	if issues.any() {
 		if len(issues.Title) > 0 {
 			if t, d, e := g.repairTitle(ctx, modelName, ch.Title, req.RecentTitles, req.RecentNarrativeHints, writingMode, string(matJSON)); e == nil && t != "" {
 				ch.Title = t
 				repairs++
+				repairedFields = append(repairedFields, "title")
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
@@ -146,14 +189,16 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 			if o, d, e := g.repairOpening(ctx, modelName, ch.OpeningLine, writingMode, string(matJSON)); e == nil && o != "" {
 				ch.OpeningLine = o
 				repairs++
+				repairedFields = append(repairedFields, "openingLine")
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
 		if len(issues.Body) > 0 {
-			b, d, e := g.repairBody(ctx, modelName, ch.Body, strings.Join(issues.Body, "; "), writingMode, string(matJSON))
+			b, d, e := g.repairBody(ctx, modelName, ch.Body, strings.Join(issues.Body, "; "), writingMode, string(matJSON), material.Fragments)
 			if e == nil && len(b) > 0 {
 				ch.Body = b
 				repairs++
+				repairedFields = append(repairedFields, "body")
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
@@ -162,9 +207,17 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 			if ch.ClosingLine != nil {
 				cur = *ch.ClosingLine
 			}
-			if c, d, e := g.repairClosing(ctx, modelName, cur, req.RecentClosingLines); e == nil {
-				ch.ClosingLine = c
+			c, d, e := g.repairClosing(ctx, modelName, cur, req.RecentClosingLines)
+			if e == nil {
+				ch.ClosingLine = applyClosingRepairResult(c, req.RecentClosingLines)
+				if ch.ClosingLine == nil {
+					d.FinalResult = "succeeded_with_null_fallback"
+				}
 				repairs++
+				repairedFields = append(repairedFields, "closingLine")
+				diag.Stages = append(diag.Stages, d)
+			} else {
+				ch.ClosingLine = nil
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
@@ -172,18 +225,20 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 			if tg, d, e := g.repairTags(ctx, modelName, ch.Tags, string(matJSON)); e == nil && len(tg) > 0 {
 				ch.Tags = tg
 				repairs++
+				repairedFields = append(repairedFields, "tags")
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
 		if len(issues.CarryForward) > 0 && ch.CarryForward != nil {
 			chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
-			cf, d, e := g.repairCarryForward(ctx, modelName, *ch.CarryForward, chapterText, strings.Join(issues.CarryForward, "; "), writingMode, string(matJSON))
-			if e == nil && cf.IsCarryForwardV2() && quickValidateCarryForwardShape(&cf, writingMode) == nil {
+			cf, d, e := g.repairCarryForward(ctx, modelName, *ch.CarryForward, chapterText, strings.Join(issues.CarryForward, "; "), writingMode, string(matJSON), material.Fragments)
+			if e == nil && cf.IsCarryForwardV2() {
 				ch.CarryForward = &cf
 				ScrubCarryForwardInPlace(&ch)
 				normalizeChapterCarryForwardInPlace(&ch)
 				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 				repairs++
+				repairedFields = append(repairedFields, "carryForward")
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
@@ -194,15 +249,41 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 				if e == nil {
 					material.Thread = th
 					repairs++
+					repairedFields = append(repairedFields, "thread")
 					diag.Stages = append(diag.Stages, d)
 				}
+			}
+		}
+		// Deterministic YTD prune: if a remaining whatMovedForwardLines item is still ungrounded after
+		// the carryForward repair, drop it provided the YTD minimum (2 or 3) grounded bullets remain.
+		// This is pruning weak evidence, not inventing content; the fixed CF is then re-normalized so
+		// the synthesized thread reflects the kept bullets.
+		if writingMode == "year_to_date" && ch.CarryForward != nil {
+			if PruneUngroundedYTDLinesIfMinKept(ch.CarryForward, material.Fragments) {
+				normalizeChapterCarryForwardInPlace(&ch)
+				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 			}
 		}
 		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode)
 	}
 	diag.FieldRepairsApplied = repairs
+	applyContentRepairDiagnostics(&diag, firstIssues, issues, repairedFields)
 
-	ApplyDeterministicChapterFallbacks(&ch, &material.Thread, issues, writingMode)
+	if issues.any() {
+		reasons := FlattenChapterValidationIssues(issues)
+		diag.ValidationResult = "failed"
+		diag.ValidationReasons = reasons
+		diag.DurationMs = time.Since(startedAt).Milliseconds()
+		diag.FinalResult = "failed"
+		diag.FailedStage = "chapter"
+		diag.ErrorType = "quality_check_failed"
+		return domain.Katha{}, &GenerationError{
+			Code:        "quality_check_failed",
+			Reason:      (&GenerationError{Code: "quality_check_failed"}).FriendlyMessage(),
+			Diagnostics: diag,
+		}
+	}
+	diag.ValidationResult = "passed"
 
 	diag.DurationMs = time.Since(startedAt).Milliseconds()
 	diag.FinalResult = "success"
@@ -224,12 +305,43 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	return k, nil
 }
 
+// applyContentRepairDiagnostics records the per-field content repair pass on diag. It is a small
+// pure helper so the diagnostic-population logic is unit-testable without standing up a generator.
+//   - When the first validation surfaced no issues, nothing is written (no repair was attempted).
+//   - When the first validation surfaced issues, ContentRepairAttempted is set, the before-repair
+//     reasons are flattened, repairedFields is preserved (nil if no repair branch ran), and the
+//     after-repair reasons are flattened (empty when re-validation passes).
+func applyContentRepairDiagnostics(
+	diag *domain.GenerationDiagnostics,
+	before, after ChapterValidationIssues,
+	repairedFields []string,
+) {
+	if diag == nil {
+		return
+	}
+	if !before.any() {
+		return
+	}
+	diag.ContentRepairAttempted = true
+	diag.ValidationReasonsBeforeRepair = FlattenChapterValidationIssues(before)
+	diag.ContentRepairFields = append([]string(nil), repairedFields...)
+	diag.ValidationReasonsAfterRepair = FlattenChapterValidationIssues(after)
+}
+
 func countCommits(ra domain.RangeActivity) int {
 	n := 0
 	for _, a := range ra.Activities {
 		if a.Kind == domain.ActivityCommit {
 			n++
 		}
+	}
+	return n
+}
+
+func countMaterialDetails(m domain.ChapterMaterial) int {
+	n := 0
+	for _, f := range m.Fragments {
+		n += len(f.Details)
 	}
 	return n
 }

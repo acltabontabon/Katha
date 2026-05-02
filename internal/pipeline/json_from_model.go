@@ -128,6 +128,53 @@ func extractJSONFromModelOutput(raw string) (json string, diag JSONExtractionDia
 	return out, diag, nil
 }
 
+// ExtractJSONCandidateAllowIncomplete returns the substring from the first '{' or '[' to
+// end-of-text after sanitizing thinking blocks and markdown fences, even when the JSON is
+// not fully balanced. The returned `complete` flag is true only when balanced extraction
+// would have succeeded. Used for feeding malformed model output to the JSON repair stage.
+func ExtractJSONCandidateAllowIncomplete(raw string) (candidate string, complete bool) {
+	sanitized := SanitizeModelOutput(raw)
+	if balanced, err := ExtractJSON(sanitized); err == nil {
+		return balanced, true
+	}
+	s := strings.TrimSpace(sanitized)
+	firstObj := strings.IndexByte(s, '{')
+	firstArr := strings.IndexByte(s, '[')
+	start := -1
+	switch {
+	case firstObj >= 0 && (firstArr < 0 || firstObj <= firstArr):
+		start = firstObj
+	case firstArr >= 0:
+		start = firstArr
+	}
+	if start < 0 {
+		return "", false
+	}
+	return strings.TrimSpace(s[start:]), false
+}
+
+// IsStructuralJSONError reports whether the given error looks like a JSON structure failure
+// (unclosed brace/array, unexpected EOF, unterminated string) suitable for one repair attempt.
+func IsStructuralJSONError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, sub := range []string{
+		"unclosed json object or array",
+		"unexpected end of json input",
+		"unterminated string",
+		"unexpected eof",
+		"unbalanced json delimiters",
+		"unexpected closing",
+	} {
+		if strings.Contains(msg, sub) {
+			return true
+		}
+	}
+	return false
+}
+
 func yesNoString(b bool) string {
 	if b {
 		return "yes"
