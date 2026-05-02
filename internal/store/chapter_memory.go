@@ -108,6 +108,32 @@ func (m *MemoryChapterRepository) RecentChapterClosingLines(ctx context.Context,
 	return out, nil
 }
 
+func (m *MemoryChapterRepository) RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+	stories, err := m.store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, s := range stories {
+		if i >= limit {
+			break
+		}
+		line := domain.NarrativeExcerptHint(
+			s.Chapter.Title,
+			s.Material.Thread.Label,
+			s.Chapter.OpeningLine,
+			s.Chapter.Body,
+		)
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out, nil
+}
+
 // Ensure MemoryChapterRepository satisfies domain.ChapterRepository.
 var _ domain.ChapterRepository = (*MemoryChapterRepository)(nil)
 

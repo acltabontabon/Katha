@@ -1,4 +1,5 @@
 import type { KathaEntry } from "../types";
+import { fragmentProjectDisplayName, joinFragmentDetails, threadOverlapsMainChapter } from "./fragmentDisplay";
 
 export function buildKathaMarkdown(entry: KathaEntry): string {
   const lines: string[] = [];
@@ -22,13 +23,19 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   }
   lines.push("## Before it became a chapter", "");
   for (const f of entry.material.fragments) {
-    lines.push(`### ${f.source}`, "");
-    for (const d of f.details) {
-      lines.push(`- ${d}`);
+    const name = fragmentProjectDisplayName(f);
+    const line = joinFragmentDetails(f.details);
+    lines.push(`### ${name}`, "");
+    if (f.source.trim() && f.source.trim().toLowerCase() !== name.toLowerCase()) {
+      lines.push(`_${f.source.trim()}_`, "");
     }
-    lines.push("");
+    if (line) {
+      lines.push(line, "");
+    }
   }
-  lines.push("## The shape it took", "", `*${entry.material.thread.label}*`, "", entry.material.thread.summary, "");
+  if (entry.material.thread.summary.trim() && !threadOverlapsMainChapter(entry)) {
+    lines.push("## The shape it took", "", `*${entry.material.thread.label}*`, "", entry.material.thread.summary, "");
+  }
   if (entry.chapter.closingLine?.trim()) {
     lines.push("## Line to keep", "", entry.chapter.closingLine.trim(), "");
   }

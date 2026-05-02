@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,6 +202,53 @@ func TestRecentChapterClosingLines(t *testing.T) {
 	lines, err := repo.RecentChapterClosingLines(ctx, 5)
 	if err != nil || len(lines) != 1 || lines[0] != "Keep this line in mind." {
 		t.Fatalf("RecentChapterClosingLines: err=%v lines=%v", err, lines)
+	}
+}
+
+func TestRecentChapterNarrativeHints(t *testing.T) {
+	dir := t.TempDir()
+	db, err := OpenKathaDB(filepath.Join(dir, "hints.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := RunMigrations(ctx, db.Conn()); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(db)
+	tr := domain.TimeRange{
+		Preset: domain.RangeWeekly,
+		From:   time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC),
+		To:     time.Date(2025, 4, 8, 0, 0, 0, 0, time.UTC),
+	}
+	k := domain.Katha{
+		Range:  tr,
+		Source: domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+		Chapter: domain.ChapterNarrative{
+			Title:       "Alpha chapter",
+			OpeningLine: "I opened with context here.",
+			Body:        []string{"First body sentence about work.", "Second paragraph continues."},
+			Tags:        []string{"a", "b"},
+		},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "Thread eyebrow", Summary: "Summary line."},
+		},
+		Generation: domain.GenerationInfo{
+			Provider: "ollama", ModelName: "m",
+			Diagnostics: domain.GenerationDiagnostics{Endpoint: "http://127.0.0.1:11434", DurationMs: 1},
+		},
+	}
+	if err := repo.SaveChapter(ctx, &k, domain.SourceActivityCounts{}); err != nil {
+		t.Fatal(err)
+	}
+	hints, err := repo.RecentChapterNarrativeHints(ctx, 3)
+	if err != nil || len(hints) != 1 {
+		t.Fatalf("RecentChapterNarrativeHints: err=%v hints=%v", err, hints)
+	}
+	if !strings.Contains(hints[0], "Alpha chapter") || !strings.Contains(hints[0], "Thread eyebrow") {
+		t.Fatalf("unexpected hint line: %q", hints[0])
 	}
 }
 

@@ -143,6 +143,7 @@ type GenerationRequest struct {
 	OnGenerationProgress func(GenerationProgress)
 	RecentTitles         []string
 	RecentClosingLines   []string
+	RecentNarrativeHints []string
 	ChapterOrdinal       int
 }
 

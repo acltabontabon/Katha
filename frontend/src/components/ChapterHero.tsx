@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { format, isSameYear } from "date-fns";
 import { useMemo } from "react";
 import type { KathaEntry } from "../types";
-import { presetEyebrow, toRomanNumeral } from "../lib/chapterUtils";
+import { toRomanNumeral } from "../lib/chapterUtils";
 import { chapterRevealVariants } from "../lib/motionPresets";
 import { highlightNarrative } from "../lib/narrativeHighlights";
 import { sourcesTouchedMetadata } from "../lib/sourcesTouched";
@@ -41,11 +41,9 @@ export function ChapterHero({
       : entry.sourceMetadata?.provider === "github"
         ? "GitHub"
         : "GitHub";
-  const preset = entry.range.preset ?? "weekly";
   const rangeLabel =
     entry.range.label?.trim() ||
     (entry.range.from && entry.range.to ? formatRange(entry.range.from, entry.range.to) : "");
-  const eyebrow = presetEyebrow(preset);
   const themeHints = useMemo(
     () => [...entry.chapter.tags, entry.material.thread.label].filter(Boolean),
     [entry.chapter.tags, entry.material.thread.label],
@@ -87,14 +85,7 @@ export function ChapterHero({
           ) : null}
         </p>
         <p className="font-serif text-sm leading-snug text-ink-500 sm:text-[0.95rem]">
-          {rangeLabel ? (
-            <>
-              <span className="text-ink-600">{rangeLabel}</span>
-              <span className="text-ink-400"> · {eyebrow}</span>
-            </>
-          ) : (
-            <span className="text-ink-400">{eyebrow}</span>
-          )}
+          {rangeLabel ? <span className="text-ink-600">{rangeLabel}</span> : null}
         </p>
       </motion.div>
 

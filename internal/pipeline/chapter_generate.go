@@ -52,8 +52,17 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	}
 
 	_, _, rangeLabel := domain.ChapterRangePresentation(rangeActivity.Range)
+	writingMode := domain.WritingModeForChapterPrompt(rangeActivity.Range)
 	matForPrompt := material
-	user := buildChapterUserPrompt(rangeLabel, req.ChapterOrdinal, matForPrompt, req.RecentTitles, req.RecentClosingLines)
+	user := buildChapterUserPrompt(
+		rangeLabel,
+		writingMode,
+		req.ChapterOrdinal,
+		matForPrompt,
+		req.RecentTitles,
+		req.RecentClosingLines,
+		req.RecentNarrativeHints,
+	)
 	if ollamaThinkFalseForModel(modelName) && len(user) > stage3TotalPromptMax-2000 {
 		user = truncateRunes(user, stage3TotalPromptMax-2000)
 	}
@@ -121,24 +130,24 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	repairs := 0
 	matJSON, _ := json.Marshal(material)
 
-	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines)
+	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints)
 	if issues.any() {
 		if len(issues.Title) > 0 {
-			if t, d, e := g.repairTitle(ctx, modelName, ch.Title, req.RecentTitles, string(matJSON)); e == nil && t != "" {
+			if t, d, e := g.repairTitle(ctx, modelName, ch.Title, req.RecentTitles, req.RecentNarrativeHints, writingMode, string(matJSON)); e == nil && t != "" {
 				ch.Title = t
 				repairs++
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
 		if len(issues.OpeningLine) > 0 {
-			if o, d, e := g.repairOpening(ctx, modelName, ch.OpeningLine, string(matJSON)); e == nil && o != "" {
+			if o, d, e := g.repairOpening(ctx, modelName, ch.OpeningLine, writingMode, string(matJSON)); e == nil && o != "" {
 				ch.OpeningLine = o
 				repairs++
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
 		if len(issues.Body) > 0 {
-			b, d, e := g.repairBody(ctx, modelName, ch.Body, strings.Join(issues.Body, "; "), string(matJSON))
+			b, d, e := g.repairBody(ctx, modelName, ch.Body, strings.Join(issues.Body, "; "), writingMode, string(matJSON))
 			if e == nil && len(b) > 0 {
 				ch.Body = b
 				repairs++
@@ -164,14 +173,15 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 			}
 		}
 		if len(issues.ThreadLabel) > 0 || len(issues.ThreadSummary) > 0 {
-			th, d, e := g.repairThread(ctx, modelName, material.Thread.Label, material.Thread.Summary, string(matJSON))
+			chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
+			th, d, e := g.repairThread(ctx, modelName, material.Thread.Label, material.Thread.Summary, chapterText, req.RecentNarrativeHints, string(matJSON))
 			if e == nil {
 				material.Thread = th
 				repairs++
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
-		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines)
+		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints)
 	}
 	diag.FieldRepairsApplied = repairs
 

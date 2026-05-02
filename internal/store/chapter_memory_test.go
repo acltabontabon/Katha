@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,5 +57,9 @@ func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
 	lines, err := r.RecentChapterClosingLines(ctx, 5)
 	if err != nil || len(lines) != 1 || lines[0] != "Memory line to keep." {
 		t.Fatalf("RecentChapterClosingLines %v err=%v", lines, err)
+	}
+	hints, err := r.RecentChapterNarrativeHints(ctx, 5)
+	if err != nil || len(hints) != 1 || !strings.Contains(hints[0], "A") {
+		t.Fatalf("RecentChapterNarrativeHints %v err=%v", hints, err)
 	}
 }

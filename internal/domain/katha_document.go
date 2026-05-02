@@ -1,10 +1,12 @@
 package domain
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
+
+// FieldNoteMaxSpan is the maximum inclusive duration for a custom range to use the FIELD NOTE label.
+const FieldNoteMaxSpan = 72 * time.Hour
 
 // ChapterSourceTouched is persisted provenance for how many sources shaped the chapter.
 type ChapterSourceTouched struct {
@@ -69,31 +71,76 @@ func ChapterRangePresentation(tr TimeRange) (start, end, label string) {
 	return start, end, label
 }
 
-func formatChapterRangeLabel(tr TimeRange) string {
-	from := tr.From
-	to := tr.To
+func chapterStoryModeUpper(tr TimeRange) string {
+	from, to := tr.From.UTC(), tr.To.UTC()
+	switch tr.Preset {
+	case RangeMonthly:
+		return "MONTHLY ARC"
+	case RangeYTD:
+		return "YEAR TO DATE"
+	case RangeCustom:
+		if !from.IsZero() && !to.IsZero() && to.Sub(from) <= FieldNoteMaxSpan {
+			return "FIELD NOTE"
+		}
+		return "CHAPTER"
+	case RangeWeekly:
+		return "CHAPTER"
+	default:
+		return "CHAPTER"
+	}
+}
+
+// formatChapterRangeDates returns e.g. "APR 29 - APR 30, 2026" or "JAN 1 - MAY 2, 2026" (months uppercased).
+func formatChapterRangeDates(from, to time.Time) string {
+	from = from.UTC()
+	to = to.UTC()
 	if from.IsZero() || to.IsZero() {
 		return ""
 	}
+	sameDay := from.Year() == to.Year() && from.Month() == to.Month() && from.Day() == to.Day()
+	if sameDay {
+		return strings.ToUpper(to.Format("Jan 2, 2006"))
+	}
+	if from.Year() == to.Year() {
+		left := strings.ToUpper(from.Format("Jan 2"))
+		right := strings.ToUpper(to.Format("Jan 2, 2006"))
+		return left + " - " + right
+	}
+	left := strings.ToUpper(from.Format("Jan 2, 2006"))
+	right := strings.ToUpper(to.Format("Jan 2, 2006"))
+	return left + " - " + right
+}
+
+func formatChapterRangeLabel(tr TimeRange) string {
+	from := tr.From.UTC()
+	to := tr.To.UTC()
+	if from.IsZero() || to.IsZero() {
+		return ""
+	}
+	mode := chapterStoryModeUpper(tr)
+	dates := formatChapterRangeDates(from, to)
+	if dates == "" {
+		return mode
+	}
+	return mode + " · " + dates
+}
+
+// WritingModeForChapterPrompt selects tone guidance for the chapter writer (field_note | chapter | monthly_arc | year_to_date).
+func WritingModeForChapterPrompt(tr TimeRange) string {
+	from, to := tr.From.UTC(), tr.To.UTC()
 	switch tr.Preset {
-	case RangeWeekly:
-		return "Past week"
 	case RangeMonthly:
-		return "Past month"
+		return "monthly_arc"
 	case RangeYTD:
-		return fmt.Sprintf("%d to date", from.Year())
+		return "year_to_date"
 	case RangeCustom:
-		if from.Year() == to.Year() {
-			if from.Format("2006-01-02") == to.Format("2006-01-02") {
-				return from.Format("January 2, 2006")
-			}
-			return fmt.Sprintf("%s – %s", from.Format("Jan 2"), to.Format("Jan 2, 2006"))
+		if !from.IsZero() && !to.IsZero() && to.Sub(from) <= FieldNoteMaxSpan {
+			return "field_note"
 		}
-		return fmt.Sprintf("%s – %s", from.Format("Jan 2, 2006"), to.Format("Jan 2, 2006"))
+		return "chapter"
+	case RangeWeekly:
+		return "chapter"
 	default:
-		if from.Year() == to.Year() {
-			return fmt.Sprintf("%s – %s", from.Format("Jan 2"), to.Format("Jan 2, 2006"))
-		}
-		return fmt.Sprintf("%s – %s", from.Format("Jan 2, 2006"), to.Format("Jan 2, 2006"))
+		return "chapter"
 	}
 }

@@ -114,9 +114,10 @@ type GenerationStageDiagnosticsDTO struct {
 
 // ChapterRangePayloadDTO matches the public chapter JSON range block.
 type ChapterRangePayloadDTO struct {
-	Start string `json:"start"`
-	End   string `json:"end"`
-	Label string `json:"label"`
+	Start  string `json:"start"`
+	End    string `json:"end"`
+	Label  string `json:"label"`
+	Preset string `json:"preset,omitempty"`
 }
 
 // ChapterSourceDTO mirrors domain.ChapterSourceTouched for Wails JSON.

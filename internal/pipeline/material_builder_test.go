@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -33,5 +34,31 @@ func TestBuildChapterMaterial_GroupsByRepoAndCountsSources(t *testing.T) {
 	}
 	if mat.Thread.Label == "" || mat.Thread.Summary == "" {
 		t.Fatalf("thread should be populated: %#v", mat.Thread)
+	}
+}
+
+func TestNormalizeFragmentPhrase(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"add setup wizard with", "Setup Wizard"},
+		{"add github integration with", "GitHub Integration"},
+		{"introduce core katha app", "Core Katha App"},
+		{"add bootstrapper for ollama", "Bootstrapper For Ollama"},
+		{"add readme and placeholders", "README Placeholders"},
+		{"add sftp service and", "SFTP Service"},
+		{"add key management encryption", "Key Management Encryption"},
+	}
+	for _, tc := range cases {
+		got := normalizeFragmentPhrase(tc.in)
+		if got != tc.want {
+			t.Fatalf("normalizeFragmentPhrase(%q)=%q want %q", tc.in, got, tc.want)
+		}
+	}
+	if normalizeFragmentPhrase("add x") != "" {
+		t.Fatal("expected empty for too-short remainder")
+	}
+	if strings.Contains(normalizeFragmentPhrase("add thing with"), "with") {
+		t.Fatal("trailing with should be stripped")
 	}
 }

@@ -42,6 +42,8 @@ type ChapterRepository interface {
 	RecentChapterTitles(ctx context.Context, limit int) ([]string, error)
 	// RecentChapterClosingLines returns non-null chapter.closingLine values from recent saved chapters (newest first).
 	RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error)
+	// RecentChapterNarrativeHints returns compact excerpt lines for writer deduplication (newest first).
+	RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error)
 }
 
 type ActivityProvider interface {

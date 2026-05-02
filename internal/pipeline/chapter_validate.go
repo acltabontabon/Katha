@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -50,6 +51,31 @@ var penaltyPhrases = []string{
 	"quiet", "refinement", "groundwork", "less friction earns more trust",
 }
 
+// prepTitleTokens: if two titles each hit several of these, treat as same "prep" meaning family.
+var prepTitleTokens = []string{
+	"groundwork", "foundation", "foundations", "laying", "setting up", "edges", "edge work",
+	"skeleton", "bones", "puzzle", "setup", "preparatory",
+}
+
+var heavyStockPhrases = []string{
+	"no single headline", "not flashy but necessary", "quiet work", "laying the groundwork",
+	"setting up for something else", "setting things up for later", "piece by piece", "future features", "solid base",
+}
+
+var falseCreationPhrases = []string{
+	"i introduced the", "i started the project", "i created the tool", "i created the core",
+	"we introduced the", "i invented the",
+}
+
+var inventedDoubtPhrases = []string{
+	"not sure if i was building", "not sure if i was making", "not sure if this was the right",
+}
+
+var bannedThreadLabelSubstrings = []string{
+	"threads across work", "work in motion", "foundations laid", "edges without walls",
+	"threads across", "quiet stretch", "steady thread",
+}
+
 var bannedParagraphStarts = []string{
 	"the repository", "the period", "the work", "the effort", "these changes",
 }
@@ -76,20 +102,99 @@ func ValidateGeneratedChapter(
 	ch domain.ChapterNarrative,
 	thread domain.MaterialThread,
 	frags []domain.MaterialFragment,
-	recentTitles, recentClosing []string,
+	recentTitles, recentClosing, recentHints []string,
 ) ChapterValidationIssues {
 	var iss ChapterValidationIssues
+	_ = recentHints // wired for future cross-chapter validation; hints already inform the writer prompt.
 	iss.Title = validateTitle(ch.Title, recentTitles)
-	iss.OpeningLine = validateOpeningLine(ch.OpeningLine)
-	iss.Body = validateBody(ch.Body)
+	openingFC, bodyFC := validateFalseCreationDoubtSplit(ch.OpeningLine, ch.Body)
+	iss.OpeningLine = dedupeIssues(append(validateOpeningLine(ch.OpeningLine), openingFC...))
+	iss.Body = dedupeIssues(append(append(validateBody(ch.Body, frags), bodyFC...), validateStockPhraseBudget(ch, thread)...))
 	if ch.ClosingLine != nil {
 		iss.ClosingLine = validateClosingLine(*ch.ClosingLine, recentClosing)
 	}
 	iss.Tags = validateTags(ch.Tags)
 	iss.ThreadLabel = validateThreadLabel(thread.Label)
+	chapterText := narrativeChapterText(ch)
 	iss.ThreadSummary = validateThreadSummary(thread.Summary)
+	iss.ThreadSummary = append(iss.ThreadSummary, validateThreadAgainstChapter(thread, chapterText, frags)...)
 	iss.MaterialFragments = validateFragments(frags)
 	return iss
+}
+
+func narrativeChapterText(ch domain.ChapterNarrative) string {
+	var b strings.Builder
+	b.WriteString(ch.Title)
+	b.WriteByte(' ')
+	b.WriteString(ch.OpeningLine)
+	for _, p := range ch.Body {
+		b.WriteByte(' ')
+		b.WriteString(p)
+	}
+	return b.String()
+}
+
+func validateFalseCreationDoubtSplit(opening string, body []string) (openingIss, bodyIss []string) {
+	lowOpen := strings.ToLower(opening)
+	lowBody := strings.ToLower(strings.Join(body, " "))
+	for _, p := range falseCreationPhrases {
+		if strings.Contains(lowOpen, p) {
+			openingIss = append(openingIss, "false creation claim phrasing")
+			break
+		}
+		if strings.Contains(lowBody, p) {
+			bodyIss = append(bodyIss, "false creation claim phrasing")
+			break
+		}
+	}
+	for _, p := range inventedDoubtPhrases {
+		if strings.Contains(lowOpen, p) {
+			openingIss = append(openingIss, "invented doubt phrasing")
+			break
+		}
+		if strings.Contains(lowBody, p) {
+			bodyIss = append(bodyIss, "invented doubt phrasing")
+			break
+		}
+	}
+	return dedupeIssues(openingIss), dedupeIssues(bodyIss)
+}
+
+func validateStockPhraseBudget(ch domain.ChapterNarrative, thread domain.MaterialThread) []string {
+	low := strings.ToLower(ch.Title + " " + ch.OpeningLine + " " + strings.Join(ch.Body, " ") + " " + thread.Summary + " " + thread.Label)
+	n := 0
+	for _, ph := range heavyStockPhrases {
+		if strings.Contains(low, strings.ToLower(ph)) {
+			n++
+		}
+	}
+	if n >= 2 {
+		return []string{"too many stock phrases in chapter"}
+	}
+	return nil
+}
+
+func prepTokenHits(s string) map[string]struct{} {
+	low := strings.ToLower(s)
+	hit := map[string]struct{}{}
+	for _, tok := range prepTitleTokens {
+		if strings.Contains(low, strings.ToLower(tok)) {
+			hit[tok] = struct{}{}
+		}
+	}
+	return hit
+}
+
+func prepTokenIntersection(a, b string) int {
+	ha := prepTokenHits(a)
+	hb := prepTokenHits(b)
+	n := 0
+	for k := range ha {
+		if _, ok := hb[k]; ok {
+			n++
+		}
+	}
+	return n
 }
 
 func validateTitle(title string, recent []string) []string {
@@ -124,6 +229,10 @@ func validateTitle(title string, recent []string) []string {
 	for _, rt := range recent {
 		if titleTokenOverlap(t, rt) > 0.7 {
 			out = append(out, "title too similar to recent")
+			break
+		}
+		if prepTokenIntersection(t, rt) >= 2 {
+			out = append(out, "title too similar in meaning to recent")
 			break
 		}
 	}
@@ -180,11 +289,54 @@ func validateOpeningLine(s string) []string {
 	return out
 }
 
-func validateBody(paras []string) []string {
+func materialAnchors(frags []domain.MaterialFragment) []string {
+	seen := map[string]struct{}{}
+	add := func(s string) {
+		s = strings.TrimSpace(strings.ToLower(s))
+		if len(s) >= 3 {
+			seen[s] = struct{}{}
+		}
+	}
+	for _, f := range frags {
+		parts := strings.Split(f.Source, "/")
+		if len(parts) > 0 {
+			add(parts[len(parts)-1])
+		}
+		add(f.Label)
+		for _, d := range f.Details {
+			add(d)
+			for _, w := range strings.Fields(d) {
+				w = strings.Trim(strings.ToLower(w), ".,;:\"'")
+				if len(w) >= 3 {
+					add(w)
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for s := range seen {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
+	return out
+}
+
+func paragraphHasMaterialAnchor(p string, anchors []string) bool {
+	low := strings.ToLower(p)
+	for _, a := range anchors {
+		if a != "" && strings.Contains(low, a) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateBody(paras []string, frags []domain.MaterialFragment) []string {
 	var out []string
 	if len(paras) < 2 || len(paras) > 4 {
 		out = append(out, "body must have 2–4 paragraphs")
 	}
+	anchors := materialAnchors(frags)
 	for _, p := range paras {
 		p = strings.TrimSpace(p)
 		if p == "" {
@@ -208,6 +360,30 @@ func validateBody(paras []string) []string {
 		if sc < 2 || sc > 4 {
 			out = append(out, "paragraph sentence count not 2–4")
 		}
+		if len(anchors) > 0 && !paragraphHasMaterialAnchor(p, anchors) {
+			out = append(out, "body paragraph missing concrete anchor from material")
+		}
+	}
+	return dedupeIssues(out)
+}
+
+func validateThreadAgainstChapter(thread domain.MaterialThread, chapterText string, frags []domain.MaterialFragment) []string {
+	var out []string
+	if lineJaccard(thread.Summary, chapterText) > 0.52 {
+		out = append(out, "thread summary overlaps main chapter")
+	}
+	lowSum := strings.ToLower(thread.Summary)
+	anchors := materialAnchors(frags)
+	hasAnchor := false
+	for _, a := range anchors {
+		if a != "" && strings.Contains(lowSum, a) {
+			hasAnchor = true
+			break
+		}
+	}
+	patternOK, _ := regexp.MatchString(`(?i)\b(across|between|common thread|returning|stretch|fragments?)\b`, thread.Summary)
+	if !hasAnchor && !patternOK && len(frags) > 0 {
+		out = append(out, "thread summary lacks concrete anchor from material")
 	}
 	return dedupeIssues(out)
 }
@@ -272,15 +448,23 @@ func validateTags(tags []string) []string {
 }
 
 func validateThreadLabel(s string) []string {
+	var out []string
 	t := strings.TrimSpace(s)
 	if t == "" {
 		return []string{"empty thread label"}
 	}
 	n := wordCount(t)
 	if n < 2 || n > 5 {
-		return []string{"thread label not 2–5 words"}
+		out = append(out, "thread label not 2–5 words")
 	}
-	return nil
+	low := strings.ToLower(t)
+	for _, ban := range bannedThreadLabelSubstrings {
+		if strings.Contains(low, ban) {
+			out = append(out, "thread label too generic")
+			break
+		}
+	}
+	return dedupeIssues(out)
 }
 
 func validateThreadSummary(s string) []string {

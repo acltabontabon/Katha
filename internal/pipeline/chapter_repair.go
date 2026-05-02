@@ -12,12 +12,15 @@ import (
 
 const repairTimeout = 60 * time.Second
 
-func (g *OllamaJournalGenerator) repairTitle(ctx context.Context, model, current string, recent []string, materialJSON string) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairTitle(ctx context.Context, model, current string, recent, recentHints []string, writingMode, materialJSON string) (string, domain.GenerationStageDiagnostics, error) {
 	rt, _ := json.Marshal(recent)
+	rh, _ := json.Marshal(recentHints)
 	prompt := fmt.Sprintf(`Rewrite only chapter.title. Current: %q
+Writing mode: %s
 recentTitles: %s
+recentArchiveHints (avoid same meaning as these): %s
 Material context: %s
-Rules: 3–8 words, specific, no banned prefixes or overused words from the main chapter prompt. Return JSON only: {"title":"..."}`, current, string(rt), materialJSON)
+Rules: 3–8 words, specific to dominant work from fragments; no banned prefixes or overused words from the main chapter prompt; avoid prep/foundation cluster if hints show it often. Return JSON only: {"title":"..."}`, current, writingMode, string(rt), string(rh), materialJSON)
 	raw, diag, err := g.callRepairJSON(ctx, model, "repair:title", prompt, ollamaRepairTitleJSONSchema)
 	if err != nil {
 		return "", diag, err
@@ -31,10 +34,11 @@ Rules: 3–8 words, specific, no banned prefixes or overused words from the main
 	return strings.TrimSpace(v.Title), diag, nil
 }
 
-func (g *OllamaJournalGenerator) repairOpening(ctx context.Context, model, current, materialJSON string) (string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairOpening(ctx context.Context, model, current, writingMode, materialJSON string) (string, domain.GenerationStageDiagnostics, error) {
 	prompt := fmt.Sprintf(`Rewrite only chapter.openingLine. Current: %q
+Writing mode: %s
 Material: %s
-One sentence, ≤30 words, first person. Return JSON only: {"openingLine":"..."}`, current, materialJSON)
+One sentence, ≤30 words, first person; avoid false creation claims and invented doubt. Return JSON only: {"openingLine":"..."}`, current, writingMode, materialJSON)
 	raw, diag, err := g.callRepairJSON(ctx, model, "repair:opening", prompt, ollamaRepairOpeningJSONSchema)
 	if err != nil {
 		return "", diag, err
@@ -48,12 +52,13 @@ One sentence, ≤30 words, first person. Return JSON only: {"openingLine":"..."}
 	return strings.TrimSpace(v.Opening), diag, nil
 }
 
-func (g *OllamaJournalGenerator) repairBody(ctx context.Context, model string, paras []string, issues string, materialJSON string) ([]string, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairBody(ctx context.Context, model string, paras []string, issues, writingMode, materialJSON string) ([]string, domain.GenerationStageDiagnostics, error) {
 	b, _ := json.Marshal(paras)
 	prompt := fmt.Sprintf(`Rewrite chapter.body only (2–4 paragraphs). Current JSON body: %s
+Writing mode: %s
 Validation issues: %s
 Material: %s
-First person, no analyst phrases. Return JSON only: {"body":["..."]}`, string(b), issues, materialJSON)
+First person, no analyst phrases; each paragraph must name a concrete anchor from fragments; avoid stock phrase clusters and false creation claims. Return JSON only: {"body":["..."]}`, string(b), writingMode, issues, materialJSON)
 	raw, diag, err := g.callRepairJSON(ctx, model, "repair:body", prompt, ollamaRepairBodyJSONSchema)
 	if err != nil {
 		return nil, diag, err
@@ -103,10 +108,13 @@ Material: %s
 	return v.Tags, diag, nil
 }
 
-func (g *OllamaJournalGenerator) repairThread(ctx context.Context, model string, label, summary, materialJSON string) (domain.MaterialThread, domain.GenerationStageDiagnostics, error) {
+func (g *OllamaJournalGenerator) repairThread(ctx context.Context, model string, label, summary, chapterText string, recentHints []string, materialJSON string) (domain.MaterialThread, domain.GenerationStageDiagnostics, error) {
+	rh, _ := json.Marshal(recentHints)
 	prompt := fmt.Sprintf(`Rewrite material.thread only. Current label: %q summary: %q
+Main chapter text (do not repeat phrasing; add distinct interpretation): %s
+recentArchiveHints: %s
 Material fragments: %s
-label 2–5 words; summary 1–2 sentences; proper capitalization and ending punctuation. Return JSON only: {"label":"...","summary":"..."}`, label, summary, materialJSON)
+label 2–5 words, specific, not generic slogans; summary 1–2 sentences with a concrete anchor from fragments or a clear cross-repo pattern; proper capitalization and ending punctuation. Return JSON only: {"label":"...","summary":"..."}`, label, summary, chapterText, string(rh), materialJSON)
 	raw, diag, err := g.callRepairJSON(ctx, model, "repair:thread", prompt, ollamaRepairThreadJSONSchema)
 	if err != nil {
 		return domain.MaterialThread{}, diag, err

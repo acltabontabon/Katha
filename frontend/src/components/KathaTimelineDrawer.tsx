@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { AnimatePresence } from "./ui/AnimatePresence";
 import { X } from "lucide-react";
 import type { KathaEntry } from "../types";
+import { fragmentProjectDisplayName, joinFragmentDetails } from "../lib/fragmentDisplay";
 
 type Props = {
   open: boolean;
@@ -58,20 +59,21 @@ export function KathaTimelineDrawer({ open, onClose, entry }: Props) {
                 <p className="text-sm text-ink-500">Generate a Katha to see source slips.</p>
               )}
               {entry && (
-                <div className="space-y-6">
-                  {entry.material.fragments.map((f) => (
-                    <div key={f.source}>
-                      <p className="font-mono text-xs font-semibold text-ink-600">{f.source}</p>
-                      {f.label ? (
-                        <p className="mt-1 text-xs text-ink-500">{f.label}</p>
-                      ) : null}
-                      <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-ink-700">
-                        {f.details.map((d) => (
-                          <li key={d}>{d}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+                <div className="space-y-5 text-sm leading-relaxed text-ink-700">
+                  {entry.material.fragments.map((f) => {
+                    const name = fragmentProjectDisplayName(f);
+                    const line = joinFragmentDetails(f.details);
+                    const fullPath = f.source?.trim();
+                    const tip = fullPath && fullPath.toLowerCase() !== name.toLowerCase() ? fullPath : undefined;
+                    return (
+                      <div key={f.source || name}>
+                        <p className="font-serif text-[13px] font-semibold text-ink-800" title={tip}>
+                          {name}
+                        </p>
+                        {line ? <p className="mt-1 font-sans text-[13px] text-ink-600">{line}</p> : null}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

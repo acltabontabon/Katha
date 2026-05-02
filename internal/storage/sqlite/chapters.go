@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -223,6 +224,54 @@ func (r *Repository) RecentChapterClosingLines(ctx context.Context, limit int) (
 		s := strings.TrimSpace(nullStringToEmpty(ns))
 		if s != "" {
 			out = append(out, s)
+		}
+	}
+	return out, rows.Err()
+}
+
+type chapterJSONNarrativeHints struct {
+	Chapter struct {
+		Title       string   `json:"title"`
+		OpeningLine string   `json:"openingLine"`
+		Body        []string `json:"body"`
+	} `json:"chapter"`
+	Material struct {
+		Thread struct {
+			Label string `json:"label"`
+		} `json:"thread"`
+	} `json:"material"`
+}
+
+// RecentChapterNarrativeHints returns compact lines for writer deduplication (newest first).
+func (r *Repository) RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+	db := r.Conn()
+	rows, err := db.QueryContext(ctx,
+		`SELECT story_json FROM chapters ORDER BY created_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var doc chapterJSONNarrativeHints
+		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+			continue
+		}
+		line := domain.NarrativeExcerptHint(
+			doc.Chapter.Title,
+			doc.Material.Thread.Label,
+			doc.Chapter.OpeningLine,
+			doc.Chapter.Body,
+		)
+		if line != "" {
+			out = append(out, line)
 		}
 	}
 	return out, rows.Err()

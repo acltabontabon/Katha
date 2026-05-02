@@ -109,12 +109,10 @@ func BuildChapterMaterial(ra domain.RangeActivity, provider string) (domain.Chap
 		ScannedSources: scanned,
 	}
 
+	// Neutral placeholder; the chapter writer replaces thread from JSON.
 	thread := domain.MaterialThread{
-		Label:   "work in motion",
-		Summary: "I moved between concrete surfaces—scripts, flows, and edges—without forcing a single headline moment.",
-	}
-	if len(frags) > 0 && len(frags[0].Details) > 0 {
-		thread.Label = "threads across work"
+		Label:   "Activity trace",
+		Summary: "These slips are factual; your generated thread replaces this block.",
 	}
 
 	return domain.ChapterMaterial{Fragments: frags, Thread: thread}, src
@@ -148,6 +146,7 @@ func extractDetailPhrases(acts []domain.NormalizedActivity) []string {
 			continue
 		}
 		phrase := phraseFromLine(line)
+		phrase = normalizeFragmentPhrase(phrase)
 		if phrase == "" || isWeakPhrase(phrase) {
 			continue
 		}
@@ -241,4 +240,83 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+var leadingVerbTokens = map[string]bool{
+	"add": true, "introduce": true, "implement": true, "update": true, "refactor": true, "fix": true,
+	"remove": true, "create": true, "drop": true, "merge": true, "bump": true, "chore": true,
+}
+
+var weakTrailingTokens = map[string]bool{
+	"with": true, "and": true, "for": true, "to": true, "of": true, "in": true, "on": true, "at": true,
+}
+
+var weakInteriorTokens = map[string]bool{
+	"and": true, "or": true,
+}
+
+var displayCanon = map[string]string{
+	"github": "GitHub", "gitlab": "GitLab", "json": "JSON", "ui": "UI", "s3": "S3",
+	"sftp": "SFTP", "readme": "README", "ollama": "Ollama", "api": "API", "aws": "AWS",
+	"sql": "SQL", "http": "HTTP", "https": "HTTPS", "localstack": "LocalStack",
+}
+
+// normalizeFragmentPhrase turns raw commit fragments into 2–4 word display noun phrases.
+func normalizeFragmentPhrase(s string) string {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" || strings.Contains(s, "...") || strings.Contains(s, "…") {
+		return ""
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	ws := strings.Fields(s)
+	for len(ws) > 0 && leadingVerbTokens[ws[0]] {
+		ws = ws[1:]
+	}
+	ws = dropInteriorWeak(ws)
+	for len(ws) > 0 && weakTrailingTokens[ws[len(ws)-1]] {
+		ws = ws[:len(ws)-1]
+	}
+	if len(ws) < 2 {
+		return ""
+	}
+	if len(ws) > 4 {
+		ws = ws[:4]
+	}
+	for len(ws) > 1 && weakTrailingTokens[ws[len(ws)-1]] {
+		ws = ws[:len(ws)-1]
+	}
+	if len(ws) < 2 {
+		return ""
+	}
+	var parts []string
+	for _, w := range ws {
+		parts = append(parts, formatDisplayWord(w))
+	}
+	return strings.Join(parts, " ")
+}
+
+func dropInteriorWeak(ws []string) []string {
+	if len(ws) == 0 {
+		return ws
+	}
+	var out []string
+	for i, w := range ws {
+		if weakInteriorTokens[w] && i > 0 && i < len(ws)-1 {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+func formatDisplayWord(w string) string {
+	w = strings.TrimSpace(strings.ToLower(w))
+	if w == "" {
+		return ""
+	}
+	if x, ok := displayCanon[w]; ok {
+		return x
+	}
+	rs := []rune(w)
+	return string(unicode.ToUpper(rs[0])) + string(rs[1:])
 }

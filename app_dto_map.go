@@ -109,9 +109,10 @@ func toDTO(story domain.Katha) KathaDTO {
 		ID:        story.ID,
 		CreatedAt: story.CreatedAt.Format(time.RFC3339),
 		Range: ChapterRangePayloadDTO{
-			Start: start,
-			End:   end,
-			Label: label,
+			Start:  start,
+			End:    end,
+			Label:  label,
+			Preset: string(story.Range.Preset),
 		},
 		Source: ChapterSourceDTO{
 			Provider:       story.Source.Provider,
