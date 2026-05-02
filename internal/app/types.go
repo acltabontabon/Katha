@@ -1,15 +1,15 @@
-package main
+package app
 
 import (
 	"context"
 
-	"Katha/internal/credentials"
-	"Katha/internal/domain"
-	intgithub "Katha/internal/integration/github"
-	"Katha/internal/ollama"
-	srcgithub "Katha/internal/source/github"
-	srcgitlab "Katha/internal/source/gitlab"
-	"Katha/internal/store"
+	"github.com/acltabontabon/katha/internal/credentials"
+	"github.com/acltabontabon/katha/internal/domain"
+	intgithub "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/ollama"
+	srcgithub "github.com/acltabontabon/katha/internal/source/github"
+	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
+	"github.com/acltabontabon/katha/internal/store"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -48,6 +48,7 @@ type App struct {
 	settings         store.AppSettings
 	setupCompleted   bool
 	defaultModelName string
+	appVersion       string
 }
 
 type TimeRangeDTO struct {

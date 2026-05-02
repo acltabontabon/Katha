@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/source"
 )
 
 func TestCommitOwnershipOutcome_emailMatchesIdentity(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // Range overlap fraction is intersection duration divided by the shorter of the two range durations.

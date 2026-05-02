@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"encoding/json"
@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"Katha/internal/domain"
-	"Katha/internal/pipeline"
-	"Katha/internal/source"
-	srcgitlab "Katha/internal/source/gitlab"
+	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/pipeline"
+	"github.com/acltabontabon/katha/internal/source"
+	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )

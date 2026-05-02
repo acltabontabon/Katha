@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GetSourceProviderState } from "../../wailsjs/go/main/App";
+import { GetSourceProviderState } from "../../wailsjs/go/app/App";
 import type { SourceProviderState } from "../types";
 
 /** Loads configured/active source once for provider-aware UI copy. */

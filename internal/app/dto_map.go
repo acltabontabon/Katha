@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"errors"
@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
-	intgithub "Katha/internal/integration/github"
-	"Katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/domain"
+	intgithub "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/ollama"
 )
 
 func resolveModelName(_ string, _ string) string {

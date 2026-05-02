@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestOpenKathaDBCreatesFile(t *testing.T) {

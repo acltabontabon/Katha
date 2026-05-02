@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 type MemoryJournalStore struct {

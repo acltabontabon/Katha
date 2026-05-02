@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/homebrew"
+	"github.com/acltabontabon/katha/internal/homebrew"
 )
 
 func (b *DefaultOllamaBootstrapper) IsInstalled(ctx context.Context) bool {

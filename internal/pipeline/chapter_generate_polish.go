@@ -3,7 +3,7 @@ package pipeline
 import (
 	"strings"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func mergeChapterValidateOpts(a, b *ChapterValidateOpts) *ChapterValidateOpts {

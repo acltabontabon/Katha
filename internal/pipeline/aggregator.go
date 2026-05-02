@@ -4,7 +4,7 @@ import (
 	"context"
 	"sort"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 type SimpleAggregator struct{}

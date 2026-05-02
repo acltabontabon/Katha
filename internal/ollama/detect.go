@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"strings"
 
-	"Katha/internal/homebrew"
+	"github.com/acltabontabon/katha/internal/homebrew"
 )
 
 type apiTagsResult struct {

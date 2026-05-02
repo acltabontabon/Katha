@@ -25,7 +25,7 @@ import {
   VerifyGitHubToken,
   VerifyGitLabToken,
   WriteKatha,
-} from "../wailsjs/go/main/App";
+} from "../wailsjs/go/app/App";
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
 import { archiveChapterPlacing } from "./lib/chapterUtils";
 import { AppShell } from "./components/AppShell";

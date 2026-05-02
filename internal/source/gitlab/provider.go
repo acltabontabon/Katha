@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/source"
 )
 
 const (

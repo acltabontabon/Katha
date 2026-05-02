@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 const recentNarrativeHintsMaxRunes = 1500

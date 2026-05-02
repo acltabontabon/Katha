@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestFetchActivityAggregatesFromMultipleSources(t *testing.T) {

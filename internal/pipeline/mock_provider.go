@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 type MockActivityProvider struct{}

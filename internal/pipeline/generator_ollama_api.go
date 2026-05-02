@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/ollama"
 )
 
 type ollamaGenerateResponse struct {

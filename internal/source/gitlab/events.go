@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // gitlabEvent mirrors GitLab Events API payloads used for activity mapping.

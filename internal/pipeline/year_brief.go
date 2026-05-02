@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // YearBriefMaxThemes is the maximum number of theme groups kept in a Year Brief.

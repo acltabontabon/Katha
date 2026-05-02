@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/source"
 )
 
 func projectPathSuffix(r *http.Request) string {

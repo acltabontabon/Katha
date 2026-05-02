@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func ytdRange(now time.Time) domain.TimeRange {

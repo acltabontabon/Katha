@@ -3,9 +3,9 @@ package source_test
 import (
 	"testing"
 
-	"Katha/internal/source"
-	srcgh "Katha/internal/source/github"
-	srcgl "Katha/internal/source/gitlab"
+	"github.com/acltabontabon/katha/internal/source"
+	srcgh "github.com/acltabontabon/katha/internal/source/github"
+	srcgl "github.com/acltabontabon/katha/internal/source/gitlab"
 )
 
 func TestProviderInterfaceImplemented(t *testing.T) {

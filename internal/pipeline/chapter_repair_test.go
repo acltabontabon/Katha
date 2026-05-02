@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // TestApplyClosingRepairResult covers the post-repair revalidation contract used by

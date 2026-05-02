@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 var commitTypePrefixRE = regexp.MustCompile(`(?i)^(?:feat|fix|refactor|perf|docs|test|chore|build|ci|style|revert)(?:\([^)]*\))?\s*:\s*`)

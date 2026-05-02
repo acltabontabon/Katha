@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // TestParseChapterLLMOutput_YTDChapterShapeCFDoesNotHardFail asserts that when qwen returns a syntactically

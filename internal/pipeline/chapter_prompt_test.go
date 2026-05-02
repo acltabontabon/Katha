@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestBuildChapterUserPrompt_IncludesRangeMaterialAndRules(t *testing.T) {

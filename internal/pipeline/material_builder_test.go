@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestBuildChapterMaterial_GroupsByRepoAndCountsSources(t *testing.T) {

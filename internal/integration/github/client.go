@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 var baseURL = "https://api.github.com"

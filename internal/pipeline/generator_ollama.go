@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"Katha/internal/domain"
-	"Katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/ollama"
 )
 
 // thinkingTraceRE strips Qwen-style reasoning wrappers that break naive {…} extraction.

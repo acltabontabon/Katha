@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 const phraseHopTimeout = 45 * time.Second

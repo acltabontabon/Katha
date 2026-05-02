@@ -1,4 +1,4 @@
-module Katha
+module github.com/acltabontabon/katha
 
 go 1.25.0
 

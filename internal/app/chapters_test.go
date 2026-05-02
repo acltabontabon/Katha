@@ -1,9 +1,9 @@
-package main
+package app
 
 import (
 	"testing"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestSourceCountsForPersistUsesDiagnosticsActivity(t *testing.T) {

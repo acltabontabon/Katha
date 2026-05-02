@@ -1,14 +1,14 @@
-package main
+package app
 
 import (
 	"os/exec"
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
-	intgithub "Katha/internal/integration/github"
-	"Katha/internal/ollama"
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/domain"
+	intgithub "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/source"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )

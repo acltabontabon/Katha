@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"Katha/internal/domain"
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/source"
 )
 
 func intFromMeta(m map[string]interface{}, key string) (int, bool) {

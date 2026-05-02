@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
-	"Katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/ollama"
 )
 
 func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, _ domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {

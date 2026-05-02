@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 const jsonRepairTimeout = 60 * time.Second

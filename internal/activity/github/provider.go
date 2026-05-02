@@ -5,11 +5,11 @@ import (
 	"errors"
 	"sync"
 
-	"Katha/internal/credentials"
-	"Katha/internal/domain"
-	gh "Katha/internal/integration/github"
-	"Katha/internal/source"
-	srcgh "Katha/internal/source/github"
+	"github.com/acltabontabon/katha/internal/credentials"
+	"github.com/acltabontabon/katha/internal/domain"
+	gh "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/source"
+	srcgh "github.com/acltabontabon/katha/internal/source/github"
 )
 
 // Provider adapts the unified source GitHub provider to domain.ActivityProvider.

@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"Katha/internal/domain"
-	intgithub "Katha/internal/integration/github"
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/domain"
+	intgithub "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/source"
 )
 
 // Provider implements source.Provider using the existing GitHub HTTP client.

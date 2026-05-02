@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // MemoryChapterRepository implements domain.ChapterRepository in-process (fallback when SQLite fails).
@@ -179,4 +179,3 @@ func (m *MemoryChapterRepository) RecentChaptersForDedup(ctx context.Context, li
 
 // Ensure MemoryChapterRepository satisfies domain.ChapterRepository.
 var _ domain.ChapterRepository = (*MemoryChapterRepository)(nil)
-

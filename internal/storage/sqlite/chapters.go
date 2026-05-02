@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 // Repository implements domain.ChapterRepository against SQLite.
@@ -144,9 +144,9 @@ func (r *Repository) GetChapter(ctx context.Context, id string) (domain.Katha, e
 
 	var (
 		rid, rangeType, rangeStart, rangeEnd, title string
-		storyJSON                                    string
-		srcProv, srcHost, srcScope                   sql.NullString
-		createdAt, updatedAt                         string
+		storyJSON                                   string
+		srcProv, srcHost, srcScope                  sql.NullString
+		createdAt, updatedAt                        string
 	)
 	err := row.Scan(
 		&rid, &rangeType, &rangeStart, &rangeEnd, &title,

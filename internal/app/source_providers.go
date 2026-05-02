@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"errors"
@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
-	intgithub "Katha/internal/integration/github"
-	"Katha/internal/source"
-	srcgitlab "Katha/internal/source/gitlab"
+	"github.com/acltabontabon/katha/internal/domain"
+	intgithub "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/source"
+	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 

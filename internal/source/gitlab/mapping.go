@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/source"
+	"github.com/acltabontabon/katha/internal/source"
 )
 
 // userFullResp is GET /api/v4/user (subset used by Katha).

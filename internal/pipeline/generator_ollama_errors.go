@@ -6,7 +6,7 @@ import (
 	"net"
 	"strings"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 type GenerationError struct {

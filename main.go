@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 
+	kathaapp "github.com/acltabontabon/katha/internal/app"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -16,7 +17,7 @@ var appVersionEmbedded []byte
 
 func main() {
 	// Create an instance of the app structure
-	app := NewApp()
+	app := kathaapp.NewApp(string(appVersionEmbedded))
 
 	// Create application with options
 	err := wails.Run(&options.App{
@@ -29,9 +30,9 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		OnDomReady:       app.domReady,
-		OnShutdown:       app.shutdown,
+		OnStartup:        app.Startup,
+		OnDomReady:       app.DomReady,
+		OnShutdown:       app.Shutdown,
 		Bind: []interface{}{
 			app,
 		},

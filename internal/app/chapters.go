@@ -1,10 +1,10 @@
-package main
+package app
 
 import (
 	"strings"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func sourceCountsForPersist(k domain.Katha, s ActivitySummaryDTO) domain.SourceActivityCounts {
@@ -52,7 +52,7 @@ func (a *App) GetChapter(id string) (KathaDTO, error) {
 
 // GetAppVersion returns the SemVer from the VERSION file at the repository root (build-time embed).
 func (a *App) GetAppVersion() string {
-	return strings.TrimSpace(string(appVersionEmbedded))
+	return strings.TrimSpace(a.appVersion)
 }
 
 // GetLocalDataPath returns the filesystem path of the SQLite chapter database.

@@ -1,19 +1,19 @@
-package main
+package app
 
 import (
 	"os"
 
-	activitygithub "Katha/internal/activity/github"
-	"Katha/internal/credentials"
-	intgithub "Katha/internal/integration/github"
-	"Katha/internal/ollama"
-	"Katha/internal/pipeline"
-	srcgithub "Katha/internal/source/github"
-	srcgitlab "Katha/internal/source/gitlab"
-	"Katha/internal/store"
+	activitygithub "github.com/acltabontabon/katha/internal/activity/github"
+	"github.com/acltabontabon/katha/internal/credentials"
+	intgithub "github.com/acltabontabon/katha/internal/integration/github"
+	"github.com/acltabontabon/katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/pipeline"
+	srcgithub "github.com/acltabontabon/katha/internal/source/github"
+	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
+	"github.com/acltabontabon/katha/internal/store"
 )
 
-func NewApp() *App {
+func NewApp(version string) *App {
 	settingsPath := defaultSettingsPath()
 	configDir, _ := os.UserConfigDir()
 	credentialStore := credentials.NewGitHubTokenStore(configDir)
@@ -37,5 +37,6 @@ func NewApp() *App {
 		credentialStore:  credentialStore,
 		githubClient:     githubClient,
 		defaultModelName: ollama.DefaultModel,
+		appVersion:       version,
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 type SimpleNormalizer struct{}

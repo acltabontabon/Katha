@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 const ollamaLogPreviewRunes = 1000

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
@@ -24,11 +24,11 @@ func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
 			Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1,
 		},
 		Chapter: domain.ChapterNarrative{
-			Title:        "A",
-			OpeningLine:  "Open.",
-			Body:         []string{"Body one. Two.", "Body two. Two."},
-			ClosingLine:  &cl,
-			Tags:         []string{"alpha", "beta"},
+			Title:       "A",
+			OpeningLine: "Open.",
+			Body:        []string{"Body one. Two.", "Body two. Two."},
+			ClosingLine: &cl,
+			Tags:        []string{"alpha", "beta"},
 		},
 		Material: domain.ChapterMaterial{
 			Fragments: []domain.MaterialFragment{{Source: "org/r", Label: "r", Details: []string{"d1"}}},

@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 var bannedAnalystSubstrings = []string{
@@ -82,16 +82,16 @@ var bannedParagraphStarts = []string{
 
 // ChapterValidationIssues lists semantic problems after schema parse.
 type ChapterValidationIssues struct {
-	Title               []string
-	OpeningLine         []string
-	Body                []string
-	ClosingLine         []string
-	Tags                []string
-	ThreadLabel         []string
-	ThreadSummary       []string
-	MaterialFragments   []string
-	CarryForward        []string
-	SimilarityWarnings  []string // overlap-aware soft issues; ignored by any()
+	Title              []string
+	OpeningLine        []string
+	Body               []string
+	ClosingLine        []string
+	Tags               []string
+	ThreadLabel        []string
+	ThreadSummary      []string
+	MaterialFragments  []string
+	CarryForward       []string
+	SimilarityWarnings []string // overlap-aware soft issues; ignored by any()
 }
 
 func (c *ChapterValidationIssues) any() bool {
@@ -105,7 +105,7 @@ func (c *ChapterValidationIssues) any() bool {
 type ChapterValidateOpts struct {
 	AllowEmptyYTDWhatThisSays bool
 	YTDIgnoreTitleSimilarity  bool
-	AllowEmptyWhatToContinue    bool
+	AllowEmptyWhatToContinue  bool
 }
 
 // ValidateGeneratedChapter checks narrative + carryForward or legacy thread + tags; fragments are checked lightly (deterministic path).

@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"Katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/domain"
 )
 
 func TestPolishWhatToContinueIfUnsalvageable_ClearsCorporate(t *testing.T) {

@@ -1,15 +1,15 @@
-package main
+package app
 
 import (
 	"context"
 	"strings"
 
-	"Katha/internal/domain"
-	"Katha/internal/ollama"
-	"Katha/internal/source"
-	"Katha/internal/storage/appdata"
-	storagesqlite "Katha/internal/storage/sqlite"
-	"Katha/internal/store"
+	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/source"
+	"github.com/acltabontabon/katha/internal/storage/appdata"
+	storagesqlite "github.com/acltabontabon/katha/internal/storage/sqlite"
+	"github.com/acltabontabon/katha/internal/store"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -37,7 +37,7 @@ func (a *App) initChapterPersistence(ctx context.Context) {
 	wailsruntime.LogInfof(ctx, "Local chapter database: %s", dbPath)
 }
 
-func (a *App) startup(ctx context.Context) {
+func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
 	a.sourceGitLab.SetLogger(wailsGitLabLogger{ctx: ctx})
 	a.initChapterPersistence(ctx)
@@ -83,7 +83,7 @@ func (a *App) ensureActiveProviderDefaults() {
 	}
 }
 
-func (a *App) domReady(ctx context.Context) {
+func (a *App) DomReady(ctx context.Context) {
 	width := max(a.settings.Window.Width, defaultWindowWidth)
 	height := max(a.settings.Window.Height, defaultWindowHeight)
 	width = max(width, minWindowWidth)
@@ -94,7 +94,7 @@ func (a *App) domReady(ctx context.Context) {
 	wailsruntime.WindowCenter(ctx)
 }
 
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) Shutdown(ctx context.Context) {
 	if a.chapterRepo != nil {
 		_ = a.chapterRepo.Close()
 	}
