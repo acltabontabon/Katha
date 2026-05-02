@@ -1295,6 +1295,24 @@ function App() {
                         (det!.validationReasonsAfterRepair ?? []).join("; ") || "none",
                       ],
                     );
+                    if ((det!.optionalFieldsDropped ?? []).length > 0) {
+                      rows.push([
+                        "Optional fields dropped",
+                        (det!.optionalFieldsDropped ?? []).join(", "),
+                      ]);
+                    }
+                    if ((det!.deterministicFieldsAdjusted ?? []).length > 0) {
+                      rows.push([
+                        "Deterministic fields adjusted",
+                        (det!.deterministicFieldsAdjusted ?? []).join(", "),
+                      ]);
+                    }
+                    if ((det!.validationWarnings ?? []).length > 0) {
+                      rows.push(["Validation warnings", (det!.validationWarnings ?? []).join("; ")]);
+                    }
+                    if (det!.contentRepairSucceeded) {
+                      rows.push(["Content repair succeeded", det!.contentRepairSucceeded]);
+                    }
                   }
                   if (parseDiag) {
                     rows.push(

@@ -107,4 +107,24 @@ describe("resolvePostMemoryView", () => {
       expect(v.lines.length).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it("resolves year_to_date arc with two lines and optional whatThisSays", () => {
+    const e = baseEntry({
+      version: 2,
+      oneSentence: "I spent this stretch tightening edges on our public API.",
+      whatMovedForwardLines: [
+        "public api rate limiting polish across endpoints.",
+        "burst handling on the public api for predictable callers.",
+      ],
+      whatThisSays: "",
+      whatToContinue: "I want to line up the same discipline on the internal admin routes after the api rate work.",
+    });
+    e.range = { preset: "ytd", from: "2026-01-01", to: "2026-05-01", label: "" };
+    const v = resolvePostMemoryView(e, "year_to_date");
+    expect(v?.kind).toBe("arc");
+    if (v?.kind === "arc") {
+      expect(v.lines.length).toBe(2);
+      expect(v.whatThisSays).toBeUndefined();
+    }
+  });
 });

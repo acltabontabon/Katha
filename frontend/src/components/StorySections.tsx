@@ -115,9 +115,11 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
                     ))}
                   </ul>
                 </ProseRow>
-                <ProseRow icon={Bookmark} label="What this says">
-                  {pmView.whatThisSays}
-                </ProseRow>
+                {pmView.whatThisSays?.trim() ? (
+                  <ProseRow icon={Bookmark} label="What this says">
+                    {pmView.whatThisSays}
+                  </ProseRow>
+                ) : null}
                 <ProseRow icon={CornerDownRight} label="What to continue">
                   {pmView.whatToContinue}
                 </ProseRow>

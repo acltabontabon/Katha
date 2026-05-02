@@ -99,6 +99,13 @@ func (c *ChapterValidationIssues) any() bool {
 		len(c.CarryForward) > 0
 }
 
+// ChapterValidateOpts toggles strict checks for the YTD post-repair polish path only. A nil opts
+// value means strict validation (default for all tests and the first validation pass).
+type ChapterValidateOpts struct {
+	AllowEmptyYTDWhatThisSays bool
+	YTDIgnoreTitleSimilarity  bool
+}
+
 // ValidateGeneratedChapter checks narrative + carryForward or legacy thread + tags; fragments are checked lightly (deterministic path).
 func ValidateGeneratedChapter(
 	ch domain.ChapterNarrative,
@@ -106,10 +113,12 @@ func ValidateGeneratedChapter(
 	frags []domain.MaterialFragment,
 	recentTitles, recentClosing, recentHints []string,
 	writingMode string,
+	opts *ChapterValidateOpts,
 ) ChapterValidationIssues {
 	var iss ChapterValidationIssues
 	_ = recentHints // wired for future cross-chapter validation; hints already inform the writer prompt.
-	iss.Title = validateTitle(ch.Title, recentTitles)
+	ignoreTitleSim := opts != nil && opts.YTDIgnoreTitleSimilarity
+	iss.Title = validateTitle(ch.Title, recentTitles, ignoreTitleSim)
 	openingFC, bodyFC := validateFalseCreationDoubtSplit(ch.OpeningLine, ch.Body)
 	iss.OpeningLine = dedupeIssues(append(validateOpeningLine(ch.OpeningLine), openingFC...))
 	iss.Body = dedupeIssues(append(append(validateBody(ch.Body, frags, writingMode), bodyFC...), validateStockPhraseBudget(ch, thread)...))
@@ -120,7 +129,7 @@ func ValidateGeneratedChapter(
 	chapterText := narrativeChapterText(ch)
 	if ch.CarryForward != nil {
 		if ch.CarryForward.IsCarryForwardV2() {
-			iss.CarryForward = validateWorkMemoryCarryForward(ch.CarryForward, chapterText, frags, writingMode)
+			iss.CarryForward = validateWorkMemoryCarryForward(ch.CarryForward, chapterText, frags, writingMode, opts)
 		}
 	} else {
 		iss.ThreadLabel = validateThreadLabel(thread.Label)
@@ -221,12 +230,14 @@ func prepTokenIntersection(a, b string) int {
 	return n
 }
 
-func validateTitle(title string, recent []string) []string {
-	var out []string
+// validateTitleCore runs title checks excluding similarity-to-recent (used for deterministic titles
+// and for deciding when similarity alone may be ignored after YTD polish).
+func validateTitleCore(title string) []string {
 	t := strings.TrimSpace(title)
 	if t == "" {
 		return []string{"empty title"}
 	}
+	var out []string
 	words := strings.Fields(t)
 	if len(words) < 3 || len(words) > 8 {
 		out = append(out, "title word count not 3–8")
@@ -250,6 +261,15 @@ func validateTitle(title string, recent []string) []string {
 			break
 		}
 	}
+	return out
+}
+
+func validateTitleRecentSimilarity(title string, recent []string) []string {
+	t := strings.TrimSpace(title)
+	if t == "" {
+		return nil
+	}
+	var out []string
 	for _, rt := range recent {
 		if titleTokenOverlap(t, rt) > 0.7 {
 			out = append(out, "title too similar to recent")
@@ -261,6 +281,19 @@ func validateTitle(title string, recent []string) []string {
 		}
 	}
 	return out
+}
+
+func validateTitle(title string, recent []string, ignoreSimilarity bool) []string {
+	out := validateTitleCore(title)
+	if ignoreSimilarity {
+		return out
+	}
+	t := strings.TrimSpace(title)
+	if t == "" {
+		return out
+	}
+	out = append(out, validateTitleRecentSimilarity(t, recent)...)
+	return dedupeIssues(out)
 }
 
 func titleTokenOverlap(a, b string) float64 {
@@ -1015,7 +1048,7 @@ func evidencePhraseGrounded(phrase string, blob string, vocab map[string]struct{
 	return float64(hit)/float64(longish) >= 0.55
 }
 
-func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText string, frags []domain.MaterialFragment, writingMode string) []string {
+func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText string, frags []domain.MaterialFragment, writingMode string, opts *ChapterValidateOpts) []string {
 	if cf == nil || !cf.IsCarryForwardV2() {
 		return nil
 	}
@@ -1105,7 +1138,10 @@ func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText 
 				}
 			}
 		}
-		out = append(out, validateWMProse("carryForward.whatThisSays", cf.WhatThisSays, chapterText, frags, 1, 3)...)
+		allowEmptyWTS := opts != nil && opts.AllowEmptyYTDWhatThisSays && strings.TrimSpace(cf.WhatThisSays) == ""
+		if !allowEmptyWTS {
+			out = append(out, validateWMProse("carryForward.whatThisSays", cf.WhatThisSays, chapterText, frags, 1, 3)...)
+		}
 		out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
 	default:
 		out = append(out, validateWMProse("carryForward.whatMovedForward", cf.WhatMovedForward, chapterText, frags, 1, 3)...)

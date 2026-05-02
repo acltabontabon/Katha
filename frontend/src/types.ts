@@ -81,6 +81,10 @@ export interface GenerationDiagnostics {
   contentRepairFields?: string[];
   validationReasonsBeforeRepair?: string[];
   validationReasonsAfterRepair?: string[];
+  optionalFieldsDropped?: string[];
+  deterministicFieldsAdjusted?: string[];
+  validationWarnings?: string[];
+  contentRepairSucceeded?: string;
 }
 
 /** Range as returned by the backend chapter JSON. */

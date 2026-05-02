@@ -14,14 +14,14 @@ const chapterJSONSchemaVersion = 3
 // chapterPersistedJSON is the canonical shape stored in story_json (schema v3).
 type chapterPersistedJSON struct {
 	SchemaVersion int `json:"schemaVersion"`
-	Range           struct {
+	Range         struct {
 		Start string `json:"start"`
 		End   string `json:"end"`
 		Label string `json:"label"`
 	} `json:"range"`
 	Source     domain.ChapterSourceTouched `json:"source"`
-	Chapter    domain.ChapterNarrative       `json:"chapter"`
-	Material   domain.ChapterMaterial        `json:"material"`
+	Chapter    domain.ChapterNarrative     `json:"chapter"`
+	Material   domain.ChapterMaterial      `json:"material"`
 	Generation generationPersistJSON       `json:"generation"`
 }
 
@@ -33,84 +33,92 @@ type generationPersistJSON struct {
 }
 
 type generationDiagnosticsPersist struct {
-	Provider            string                    `json:"provider"`
-	ModelName           string                    `json:"modelName"`
-	Endpoint            string                    `json:"endpoint"`
-	StartedAt           string                    `json:"startedAt"`
-	DurationMs          int64                     `json:"durationMs"`
-	ActivityCount       int                       `json:"activityCount"`
-	RepoCount           int                       `json:"repoCount"`
-	SelectedCommits     int                       `json:"selectedCommits"`
-	PromptChars         int                       `json:"promptChars,omitempty"`
-	ResponseStatus      int                       `json:"responseStatus,omitempty"`
-	ErrorType           string                    `json:"errorType,omitempty"`
-	RawError            string                    `json:"rawError,omitempty"`
-	ParseError          string                    `json:"parseError,omitempty"`
-	Retried             bool                      `json:"retried,omitempty"`
-	RetryCount          int                       `json:"retryCount,omitempty"`
-	FinalResult         string                    `json:"finalResult,omitempty"`
-	FailedStage         string                    `json:"failedStage,omitempty"`
-	ValidationResult    string                    `json:"validationResult,omitempty"`
-	UnloadAttempted     bool                      `json:"unloadAttempted,omitempty"`
-	UnloadResult        string                    `json:"unloadResult,omitempty"`
-	UnloadError         string                    `json:"unloadError,omitempty"`
+	Provider                      string                    `json:"provider"`
+	ModelName                     string                    `json:"modelName"`
+	Endpoint                      string                    `json:"endpoint"`
+	StartedAt                     string                    `json:"startedAt"`
+	DurationMs                    int64                     `json:"durationMs"`
+	ActivityCount                 int                       `json:"activityCount"`
+	RepoCount                     int                       `json:"repoCount"`
+	SelectedCommits               int                       `json:"selectedCommits"`
+	PromptChars                   int                       `json:"promptChars,omitempty"`
+	ResponseStatus                int                       `json:"responseStatus,omitempty"`
+	ErrorType                     string                    `json:"errorType,omitempty"`
+	RawError                      string                    `json:"rawError,omitempty"`
+	ParseError                    string                    `json:"parseError,omitempty"`
+	Retried                       bool                      `json:"retried,omitempty"`
+	RetryCount                    int                       `json:"retryCount,omitempty"`
+	FinalResult                   string                    `json:"finalResult,omitempty"`
+	FailedStage                   string                    `json:"failedStage,omitempty"`
+	ValidationResult              string                    `json:"validationResult,omitempty"`
+	UnloadAttempted               bool                      `json:"unloadAttempted,omitempty"`
+	UnloadResult                  string                    `json:"unloadResult,omitempty"`
+	UnloadError                   string                    `json:"unloadError,omitempty"`
 	PhraseHopsUsed                int                       `json:"phraseHopsUsed,omitempty"`
 	FieldRepairsApplied           int                       `json:"fieldRepairsApplied,omitempty"`
 	ContentRepairAttempted        bool                      `json:"contentRepairAttempted,omitempty"`
 	ContentRepairFields           []string                  `json:"contentRepairFields,omitempty"`
 	ValidationReasonsBeforeRepair []string                  `json:"validationReasonsBeforeRepair,omitempty"`
 	ValidationReasonsAfterRepair  []string                  `json:"validationReasonsAfterRepair,omitempty"`
+	OptionalFieldsDropped         []string                  `json:"optionalFieldsDropped,omitempty"`
+	DeterministicFieldsAdjusted   []string                  `json:"deterministicFieldsAdjusted,omitempty"`
+	ValidationWarnings            []string                  `json:"validationWarnings,omitempty"`
+	ContentRepairSucceeded        string                    `json:"contentRepairSucceeded,omitempty"`
 	Stages                        []stageDiagnosticsPersist `json:"stages,omitempty"`
 }
 
 type stageDiagnosticsPersist struct {
-	Stage                   string `json:"stage"`
-	StartedAt               string `json:"startedAt"`
-	DurationMs              int64  `json:"durationMs"`
-	PromptChars             int    `json:"promptChars"`
-	ResponseStatus          int    `json:"responseStatus,omitempty"`
-	ErrorType               string `json:"errorType,omitempty"`
-	RawError                string `json:"rawError,omitempty"`
-	ParseError              string `json:"parseError,omitempty"`
-	Retried                 bool   `json:"retried,omitempty"`
-	RetryCount              int    `json:"retryCount,omitempty"`
-	FinalResult             string `json:"finalResult,omitempty"`
-	RawModelOutputPreview   string `json:"rawModelOutputPreview,omitempty"`
-	ExtractedJSONPreview    string `json:"extractedJsonPreview,omitempty"`
-	DetectedThinkingBlock   string `json:"detectedThinkingBlock,omitempty"`
-	DetectedMarkdownFence   string `json:"detectedMarkdownFence,omitempty"`
-	DetectedJSONCandidate   string `json:"detectedJsonCandidate,omitempty"`
+	Stage                 string `json:"stage"`
+	StartedAt             string `json:"startedAt"`
+	DurationMs            int64  `json:"durationMs"`
+	PromptChars           int    `json:"promptChars"`
+	ResponseStatus        int    `json:"responseStatus,omitempty"`
+	ErrorType             string `json:"errorType,omitempty"`
+	RawError              string `json:"rawError,omitempty"`
+	ParseError            string `json:"parseError,omitempty"`
+	Retried               bool   `json:"retried,omitempty"`
+	RetryCount            int    `json:"retryCount,omitempty"`
+	FinalResult           string `json:"finalResult,omitempty"`
+	RawModelOutputPreview string `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview  string `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock string `json:"detectedThinkingBlock,omitempty"`
+	DetectedMarkdownFence string `json:"detectedMarkdownFence,omitempty"`
+	DetectedJSONCandidate string `json:"detectedJsonCandidate,omitempty"`
 }
 
 func trimGenerationForPersist(d domain.GenerationDiagnostics) generationDiagnosticsPersist {
 	out := generationDiagnosticsPersist{
-		Provider:            d.Provider,
-		ModelName:           d.ModelName,
-		Endpoint:            d.Endpoint,
-		StartedAt:           d.StartedAt,
-		DurationMs:          d.DurationMs,
-		ActivityCount:       d.ActivityCount,
-		RepoCount:           d.RepoCount,
-		SelectedCommits:     d.SelectedCommits,
-		PromptChars:         d.PromptChars,
-		ResponseStatus:      d.ResponseStatus,
-		ErrorType:           d.ErrorType,
-		RawError:            d.RawError,
-		ParseError:          d.ParseError,
-		Retried:             d.Retried,
-		RetryCount:          d.RetryCount,
-		FinalResult:         d.FinalResult,
-		FailedStage:         d.FailedStage,
-		ValidationResult:    d.ValidationResult,
-		UnloadAttempted:     d.UnloadAttempted,
-		UnloadResult:        d.UnloadResult,
-		UnloadError:         d.UnloadError,
+		Provider:                      d.Provider,
+		ModelName:                     d.ModelName,
+		Endpoint:                      d.Endpoint,
+		StartedAt:                     d.StartedAt,
+		DurationMs:                    d.DurationMs,
+		ActivityCount:                 d.ActivityCount,
+		RepoCount:                     d.RepoCount,
+		SelectedCommits:               d.SelectedCommits,
+		PromptChars:                   d.PromptChars,
+		ResponseStatus:                d.ResponseStatus,
+		ErrorType:                     d.ErrorType,
+		RawError:                      d.RawError,
+		ParseError:                    d.ParseError,
+		Retried:                       d.Retried,
+		RetryCount:                    d.RetryCount,
+		FinalResult:                   d.FinalResult,
+		FailedStage:                   d.FailedStage,
+		ValidationResult:              d.ValidationResult,
+		UnloadAttempted:               d.UnloadAttempted,
+		UnloadResult:                  d.UnloadResult,
+		UnloadError:                   d.UnloadError,
 		PhraseHopsUsed:                d.PhraseHopsUsed,
 		FieldRepairsApplied:           d.FieldRepairsApplied,
 		ContentRepairAttempted:        d.ContentRepairAttempted,
 		ContentRepairFields:           append([]string(nil), d.ContentRepairFields...),
 		ValidationReasonsBeforeRepair: append([]string(nil), d.ValidationReasonsBeforeRepair...),
 		ValidationReasonsAfterRepair:  append([]string(nil), d.ValidationReasonsAfterRepair...),
+		OptionalFieldsDropped:         append([]string(nil), d.OptionalFieldsDropped...),
+		DeterministicFieldsAdjusted:   append([]string(nil), d.DeterministicFieldsAdjusted...),
+		ValidationWarnings:            append([]string(nil), d.ValidationWarnings...),
+		ContentRepairSucceeded:        d.ContentRepairSucceeded,
 	}
 	for _, s := range d.Stages {
 		out.Stages = append(out.Stages, stageDiagnosticsPersist{
@@ -225,33 +233,37 @@ func kathaFromRow(
 		ModelName: doc.Generation.ModelName,
 		Tone:      doc.Generation.Tone,
 		Diagnostics: domain.GenerationDiagnostics{
-			Provider:            doc.Generation.Diagnostics.Provider,
-			ModelName:           doc.Generation.Diagnostics.ModelName,
-			Endpoint:            doc.Generation.Diagnostics.Endpoint,
-			StartedAt:           doc.Generation.Diagnostics.StartedAt,
-			DurationMs:          doc.Generation.Diagnostics.DurationMs,
-			ActivityCount:       doc.Generation.Diagnostics.ActivityCount,
-			RepoCount:           doc.Generation.Diagnostics.RepoCount,
-			SelectedCommits:     doc.Generation.Diagnostics.SelectedCommits,
-			PromptChars:         doc.Generation.Diagnostics.PromptChars,
-			ResponseStatus:      doc.Generation.Diagnostics.ResponseStatus,
-			ErrorType:           doc.Generation.Diagnostics.ErrorType,
-			RawError:            doc.Generation.Diagnostics.RawError,
-			ParseError:          doc.Generation.Diagnostics.ParseError,
-			Retried:             doc.Generation.Diagnostics.Retried,
-			RetryCount:          doc.Generation.Diagnostics.RetryCount,
-			FinalResult:         doc.Generation.Diagnostics.FinalResult,
-			FailedStage:         doc.Generation.Diagnostics.FailedStage,
-			ValidationResult:    doc.Generation.Diagnostics.ValidationResult,
-			UnloadAttempted:     doc.Generation.Diagnostics.UnloadAttempted,
-			UnloadResult:        doc.Generation.Diagnostics.UnloadResult,
-			UnloadError:         doc.Generation.Diagnostics.UnloadError,
+			Provider:                      doc.Generation.Diagnostics.Provider,
+			ModelName:                     doc.Generation.Diagnostics.ModelName,
+			Endpoint:                      doc.Generation.Diagnostics.Endpoint,
+			StartedAt:                     doc.Generation.Diagnostics.StartedAt,
+			DurationMs:                    doc.Generation.Diagnostics.DurationMs,
+			ActivityCount:                 doc.Generation.Diagnostics.ActivityCount,
+			RepoCount:                     doc.Generation.Diagnostics.RepoCount,
+			SelectedCommits:               doc.Generation.Diagnostics.SelectedCommits,
+			PromptChars:                   doc.Generation.Diagnostics.PromptChars,
+			ResponseStatus:                doc.Generation.Diagnostics.ResponseStatus,
+			ErrorType:                     doc.Generation.Diagnostics.ErrorType,
+			RawError:                      doc.Generation.Diagnostics.RawError,
+			ParseError:                    doc.Generation.Diagnostics.ParseError,
+			Retried:                       doc.Generation.Diagnostics.Retried,
+			RetryCount:                    doc.Generation.Diagnostics.RetryCount,
+			FinalResult:                   doc.Generation.Diagnostics.FinalResult,
+			FailedStage:                   doc.Generation.Diagnostics.FailedStage,
+			ValidationResult:              doc.Generation.Diagnostics.ValidationResult,
+			UnloadAttempted:               doc.Generation.Diagnostics.UnloadAttempted,
+			UnloadResult:                  doc.Generation.Diagnostics.UnloadResult,
+			UnloadError:                   doc.Generation.Diagnostics.UnloadError,
 			PhraseHopsUsed:                doc.Generation.Diagnostics.PhraseHopsUsed,
 			FieldRepairsApplied:           doc.Generation.Diagnostics.FieldRepairsApplied,
 			ContentRepairAttempted:        doc.Generation.Diagnostics.ContentRepairAttempted,
 			ContentRepairFields:           append([]string(nil), doc.Generation.Diagnostics.ContentRepairFields...),
 			ValidationReasonsBeforeRepair: append([]string(nil), doc.Generation.Diagnostics.ValidationReasonsBeforeRepair...),
 			ValidationReasonsAfterRepair:  append([]string(nil), doc.Generation.Diagnostics.ValidationReasonsAfterRepair...),
+			OptionalFieldsDropped:         append([]string(nil), doc.Generation.Diagnostics.OptionalFieldsDropped...),
+			DeterministicFieldsAdjusted:   append([]string(nil), doc.Generation.Diagnostics.DeterministicFieldsAdjusted...),
+			ValidationWarnings:            append([]string(nil), doc.Generation.Diagnostics.ValidationWarnings...),
+			ContentRepairSucceeded:        doc.Generation.Diagnostics.ContentRepairSucceeded,
 			Stages:                        stages,
 		},
 	}

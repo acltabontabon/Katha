@@ -21,7 +21,9 @@ function pushPostMemoryMarkdown(lines: string[], entry: KathaEntry): void {
   for (const ln of v.lines) {
     lines.push(`- ${ln}`);
   }
-  lines.push("", "### What this says", "", v.whatThisSays, "");
+  if (v.whatThisSays?.trim()) {
+    lines.push("", "### What this says", "", v.whatThisSays.trim(), "");
+  }
   lines.push("### What to continue", "", v.whatToContinue, "");
 }
 

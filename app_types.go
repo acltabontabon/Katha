@@ -64,31 +64,31 @@ type GenerationDTO struct {
 }
 
 type GenerationDiagnosticsDTO struct {
-	Provider                 string                          `json:"provider"`
-	ModelName                string                          `json:"modelName"`
-	Endpoint                 string                          `json:"endpoint"`
-	StartedAt                string                          `json:"startedAt"`
-	DurationMs               int64                           `json:"durationMs"`
-	ActivityCount            int                             `json:"activityCount"`
-	RepoCount                int                             `json:"repoCount"`
-	SelectedCommits          int                             `json:"selectedCommits"`
-	PromptChars              int                             `json:"promptChars"`
-	ResponseStatus           int                             `json:"responseStatus"`
-	ErrorType                string                          `json:"errorType"`
-	RawError                 string                          `json:"rawError"`
-	ParseError               string                          `json:"parseError"`
-	Retried                  bool                            `json:"retried"`
-	RetryCount               int                             `json:"retryCount"`
-	FinalResult              string                          `json:"finalResult"`
-	FailedStage              string                          `json:"failedStage"`
-	Stages                   []GenerationStageDiagnosticsDTO `json:"stages"`
-	ValidationResult         string                          `json:"validationResult"`
-	ValidationReasons        []string                        `json:"validationReasons,omitempty"`
-	UnloadAttempted          bool                            `json:"unloadAttempted"`
-	UnloadResult             string                          `json:"unloadResult"`
-	UnloadError              string                          `json:"unloadError,omitempty"`
-	PhraseHopsUsed           int                             `json:"phraseHopsUsed,omitempty"`
-	FieldRepairsApplied      int                             `json:"fieldRepairsApplied,omitempty"`
+	Provider                      string                          `json:"provider"`
+	ModelName                     string                          `json:"modelName"`
+	Endpoint                      string                          `json:"endpoint"`
+	StartedAt                     string                          `json:"startedAt"`
+	DurationMs                    int64                           `json:"durationMs"`
+	ActivityCount                 int                             `json:"activityCount"`
+	RepoCount                     int                             `json:"repoCount"`
+	SelectedCommits               int                             `json:"selectedCommits"`
+	PromptChars                   int                             `json:"promptChars"`
+	ResponseStatus                int                             `json:"responseStatus"`
+	ErrorType                     string                          `json:"errorType"`
+	RawError                      string                          `json:"rawError"`
+	ParseError                    string                          `json:"parseError"`
+	Retried                       bool                            `json:"retried"`
+	RetryCount                    int                             `json:"retryCount"`
+	FinalResult                   string                          `json:"finalResult"`
+	FailedStage                   string                          `json:"failedStage"`
+	Stages                        []GenerationStageDiagnosticsDTO `json:"stages"`
+	ValidationResult              string                          `json:"validationResult"`
+	ValidationReasons             []string                        `json:"validationReasons,omitempty"`
+	UnloadAttempted               bool                            `json:"unloadAttempted"`
+	UnloadResult                  string                          `json:"unloadResult"`
+	UnloadError                   string                          `json:"unloadError,omitempty"`
+	PhraseHopsUsed                int                             `json:"phraseHopsUsed,omitempty"`
+	FieldRepairsApplied           int                             `json:"fieldRepairsApplied,omitempty"`
 	CompressedThemeCount          int                             `json:"compressedThemeCount,omitempty"`
 	FinalPromptMaterialCount      int                             `json:"finalPromptMaterialCount,omitempty"`
 	RepairAttempted               bool                            `json:"repairAttempted,omitempty"`
@@ -97,6 +97,10 @@ type GenerationDiagnosticsDTO struct {
 	ContentRepairFields           []string                        `json:"contentRepairFields,omitempty"`
 	ValidationReasonsBeforeRepair []string                        `json:"validationReasonsBeforeRepair,omitempty"`
 	ValidationReasonsAfterRepair  []string                        `json:"validationReasonsAfterRepair,omitempty"`
+	OptionalFieldsDropped         []string                        `json:"optionalFieldsDropped,omitempty"`
+	DeterministicFieldsAdjusted   []string                        `json:"deterministicFieldsAdjusted,omitempty"`
+	ValidationWarnings            []string                        `json:"validationWarnings,omitempty"`
+	ContentRepairSucceeded        string                          `json:"contentRepairSucceeded,omitempty"`
 }
 
 type GenerationStageDiagnosticsDTO struct {
@@ -160,7 +164,7 @@ type ChapterCarryForwardDTO struct {
 
 	OneSentence           string   `json:"oneSentence,omitempty"`
 	WhatMovedForwardLines []string `json:"whatMovedForwardLines,omitempty"`
-	WhatThisSays          string `json:"whatThisSays,omitempty"`
+	WhatThisSays          string   `json:"whatThisSays,omitempty"`
 }
 
 // ChapterNarrativeDTO mirrors domain.ChapterNarrative.

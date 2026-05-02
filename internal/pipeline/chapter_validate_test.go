@@ -64,7 +64,7 @@ func TestValidateGeneratedChapter_AcceptsGroundedChapter(t *testing.T) {
 	frags := []domain.MaterialFragment{
 		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
 	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter", nil)
 	if iss.any() {
 		t.Fatalf("unexpected issues: %+v", iss)
 	}
@@ -89,7 +89,7 @@ func TestValidateGeneratedChapter_FlagsBannedTitlePrefix(t *testing.T) {
 	frags := []domain.MaterialFragment{
 		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
 	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter", nil)
 	if len(iss.Title) == 0 {
 		t.Fatal("expected title issues")
 	}
@@ -108,7 +108,7 @@ func TestValidateGeneratedChapter_AcceptsWorkMemoryV2Chapter(t *testing.T) {
 	cf := v2ChapterCF()
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "api", Summary: "I tightened rate limits on the public API and kept the changes reviewable for bursts."}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter")
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter", nil)
 	if iss.any() {
 		t.Fatalf("unexpected issues: %+v", iss)
 	}
@@ -123,7 +123,7 @@ func TestValidateGeneratedChapter_WorkMemoryCorporateFiller(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter")
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter", nil)
 	if len(iss.CarryForward) == 0 {
 		t.Fatal("expected carryForward corporate filler issue")
 	}
@@ -139,7 +139,7 @@ func TestValidateGeneratedChapter_WorkMemoryArcLineNotGrounded(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.OneSentence}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "monthly_arc")
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "monthly_arc", nil)
 	if len(iss.CarryForward) == 0 {
 		t.Fatal("expected carryForward arc grounding issue")
 	}
@@ -153,7 +153,7 @@ func TestValidateGeneratedChapter_FieldNoteTakeawayCaveat(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.Takeaway}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "field_note")
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "field_note", nil)
 	found := false
 	for _, s := range iss.CarryForward {
 		if s == "carryForward.takeaway contains caveat phrasing" {
@@ -192,6 +192,51 @@ func TestScrubCarryForwardInPlace_RemovesCaveatSentenceFromLegacySummary(t *test
 	}
 }
 
+func TestValidateGeneratedChapter_YTD_EmptyWhatThisSaysStrictWithoutOpt(t *testing.T) {
+	cf := ytdTwoLineCarryForwardFixture()
+	cf.WhatThisSays = ""
+	ch := goodChapterNarrative(cf)
+	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), nil, nil, nil, "year_to_date", nil)
+	found := false
+	for _, s := range iss.CarryForward {
+		if s == "carryForward.whatThisSays empty" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected whatThisSays empty without opt, got %v", iss.CarryForward)
+	}
+}
+
+func TestValidateGeneratedChapter_YTD_IgnoresTitleSimilarityWithOpt(t *testing.T) {
+	cf := ytdTwoLineCarryForwardFixture()
+	ch := goodChapterNarrative(cf)
+	recent := []string{ch.Title}
+	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), recent, nil, nil, "year_to_date", nil)
+	if len(iss.Title) == 0 {
+		t.Fatalf("expected title similarity without opt, got %v", iss.Title)
+	}
+	opts := &ChapterValidateOpts{YTDIgnoreTitleSimilarity: true}
+	iss2 := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), recent, nil, nil, "year_to_date", opts)
+	if len(iss2.Title) > 0 {
+		t.Fatalf("expected no title issues with YTDIgnoreTitleSimilarity, got %v", iss2.Title)
+	}
+}
+
+func TestValidateGeneratedChapter_YTD_AllowsEmptyWhatThisSaysWithOpt(t *testing.T) {
+	cf := ytdTwoLineCarryForwardFixture()
+	cf.WhatThisSays = ""
+	ch := goodChapterNarrative(cf)
+	opts := &ChapterValidateOpts{AllowEmptyYTDWhatThisSays: true}
+	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), nil, nil, nil, "year_to_date", opts)
+	for _, s := range iss.CarryForward {
+		if strings.Contains(s, "whatThisSays") {
+			t.Fatalf("unexpected whatThisSays issue with opt: %q in %v", s, iss.CarryForward)
+		}
+	}
+}
+
 func TestValidateGeneratedChapter_WorkMemoryWhatToContinueVague(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
 		Version:          domain.CarryForwardVersionV2,
@@ -201,7 +246,7 @@ func TestValidateGeneratedChapter_WorkMemoryWhatToContinueVague(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter")
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter", nil)
 	found := false
 	for _, s := range iss.CarryForward {
 		if s == "carryForward.whatToContinue too vague" {
@@ -295,7 +340,7 @@ func TestValidateWorkMemoryCarryForward_YTDFlagsChapterModeFields(t *testing.T) 
 		WhatToContinue:   "I want to line up the same discipline on the internal admin routes after the api rate work.",
 	}
 	chapterText := goodChapterBodyP1 + " " + goodChapterBodyP2
-	out := validateWorkMemoryCarryForward(cf, chapterText, goodFrags(), "year_to_date")
+	out := validateWorkMemoryCarryForward(cf, chapterText, goodFrags(), "year_to_date", nil)
 	if len(out) == 0 {
 		t.Fatal("expected YTD validation to flag missing oneSentence / whatMovedForwardLines / whatThisSays")
 	}
@@ -332,7 +377,7 @@ func TestValidateWorkMemoryCarryForward_YTDAcceptsProperShape(t *testing.T) {
 	cf.WhatThisSays = "The strongest thread was patience at the acme api boundary on rate limiting polish."
 	cf.WhatToContinue = "I want to take the same patience to the rate limiting polish on acme api endpoints."
 	chapterText := goodChapterBodyP1 + " " + goodChapterBodyP2
-	out := validateWorkMemoryCarryForward(cf, chapterText, goodFrags(), "year_to_date")
+	out := validateWorkMemoryCarryForward(cf, chapterText, goodFrags(), "year_to_date", nil)
 	if len(out) > 0 {
 		t.Fatalf("expected no carryForward validation issues, got %v", out)
 	}
@@ -351,7 +396,7 @@ func ytdThreeThemeFrags() []domain.MaterialFragment {
 func TestValidateWorkMemoryCarryForward_YTD_OneThemeLowActivityAcceptsTwoStrongLines(t *testing.T) {
 	cf := ytdTwoLineCarryForwardFixture()
 	chapterText := goodChapterBodyP1 + " " + goodChapterBodyP2
-	out := validateWorkMemoryCarryForward(cf, chapterText, goodFrags(), "year_to_date")
+	out := validateWorkMemoryCarryForward(cf, chapterText, goodFrags(), "year_to_date", nil)
 	if len(out) > 0 {
 		t.Fatalf("expected no validation issues for two strong YTD lines with one theme fragment, got %v", out)
 	}
@@ -373,7 +418,7 @@ func TestValidateWorkMemoryCarryForward_YTD_ThreeStrongThemesAcceptsThreeOrFourL
 		WhatThisSays:   "The year showed a shift from scattered setup into calmer tool foundations across repos.",
 		WhatToContinue: "I want to finish George Encryptor onboarding with the SFTP key flow next.",
 	}
-	if out := validateWorkMemoryCarryForward(cf3, chapterText, frags, "year_to_date"); len(out) > 0 {
+	if out := validateWorkMemoryCarryForward(cf3, chapterText, frags, "year_to_date", nil); len(out) > 0 {
 		t.Fatalf("expected no issues for 3 grounded lines with 3 themes, got %v", out)
 	}
 	cf4 := &domain.ChapterCarryForward{
@@ -388,7 +433,7 @@ func TestValidateWorkMemoryCarryForward_YTD_ThreeStrongThemesAcceptsThreeOrFourL
 		WhatThisSays:   "The year showed a shift from scattered setup into calmer tool foundations across repos.",
 		WhatToContinue: "I want to finish George Encryptor onboarding with the SFTP key flow next.",
 	}
-	if out := validateWorkMemoryCarryForward(cf4, chapterText, frags, "year_to_date"); len(out) > 0 {
+	if out := validateWorkMemoryCarryForward(cf4, chapterText, frags, "year_to_date", nil); len(out) > 0 {
 		t.Fatalf("expected no issues for 4 grounded lines with 3 themes, got %v", out)
 	}
 }
@@ -409,7 +454,7 @@ func TestValidateWorkMemoryCarryForward_YTD_RejectsThreePaddedGenericLines(t *te
 		WhatToContinue: "I want to tighten the George Encryptor SFTP key path after the Litmus graph work.",
 	}
 	chapterText := goodChapterBodyP1 + " " + goodChapterBodyP2
-	out := validateWorkMemoryCarryForward(cf, chapterText, frags, "year_to_date")
+	out := validateWorkMemoryCarryForward(cf, chapterText, frags, "year_to_date", nil)
 	foundPad := false
 	for _, s := range out {
 		if s == "carryForward.whatMovedForwardLines item too vague or padded for year_to_date" {

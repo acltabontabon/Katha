@@ -173,7 +173,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	normalizeChapterCarryForwardInPlace(&ch)
 	material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 
-	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode)
+	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode, nil)
 	firstIssues := issues
 	var repairedFields []string
 	if issues.any() {
@@ -264,10 +264,15 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 			}
 		}
-		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode)
+		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode, nil)
+	}
+	if writingMode == "year_to_date" && brief != nil {
+		polishOpts := polishYTDAfterContentRepair(&ch, &material, brief, req.RecentTitles, req.RecentClosingLines, issues, &diag)
+		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode, polishOpts)
 	}
 	diag.FieldRepairsApplied = repairs
 	applyContentRepairDiagnostics(&diag, firstIssues, issues, repairedFields)
+	setContentRepairSucceeded(&diag, issues)
 
 	if issues.any() {
 		reasons := FlattenChapterValidationIssues(issues)
@@ -326,6 +331,21 @@ func applyContentRepairDiagnostics(
 	diag.ValidationReasonsBeforeRepair = FlattenChapterValidationIssues(before)
 	diag.ContentRepairFields = append([]string(nil), repairedFields...)
 	diag.ValidationReasonsAfterRepair = FlattenChapterValidationIssues(after)
+}
+
+func setContentRepairSucceeded(diag *domain.GenerationDiagnostics, finalIssues ChapterValidationIssues) {
+	if diag == nil || !diag.ContentRepairAttempted {
+		return
+	}
+	if finalIssues.any() {
+		diag.ContentRepairSucceeded = ""
+		return
+	}
+	if len(diag.OptionalFieldsDropped) > 0 || len(diag.DeterministicFieldsAdjusted) > 0 || len(diag.ValidationWarnings) > 0 {
+		diag.ContentRepairSucceeded = "partial"
+		return
+	}
+	diag.ContentRepairSucceeded = "full"
 }
 
 func countCommits(ra domain.RangeActivity) int {

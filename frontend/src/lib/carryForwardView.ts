@@ -104,7 +104,7 @@ function proseOk(s: string, chapterBits: string): boolean {
 export type PostMemoryView =
   | { kind: "field_note"; takeaway: string; keepGoingWith: string[] }
   | { kind: "chapter"; whatMovedForward: string; whyItMattered: string; whatToContinue: string }
-  | { kind: "arc"; oneSentence: string; lines: string[]; whatThisSays: string; whatToContinue: string };
+  | { kind: "arc"; oneSentence: string; lines: string[]; whatThisSays?: string; whatToContinue: string };
 
 /** Resolves carryForward v2 for post-chapter UI; returns null for legacy or filler. */
 export function resolvePostMemoryView(entry: KathaEntry, mode: PostStoryWritingMode): PostMemoryView | null {
@@ -147,16 +147,31 @@ export function resolvePostMemoryView(entry: KathaEntry, mode: PostStoryWritingM
           !hasHrFiller(x),
       )
       .slice(0, 5);
-    if (lines.length < 3) return null;
-    let whatThisSays = fixCarryForwardIdentifiers((raw.whatThisSays ?? "").trim());
-    whatThisSays = trimSummaryCaveats(whatThisSays);
-    const wtsSc = sentenceCountSummary(whatThisSays);
-    if (!whatThisSays || wtsSc < 1 || wtsSc > 3 || !proseOk(whatThisSays, chapterBits)) return null;
+    const minLines = mode === "year_to_date" ? 2 : 3;
+    if (lines.length < minLines) return null;
+
+    let whatThisSaysOut: string | undefined;
+    const rawWts = fixCarryForwardIdentifiers((raw.whatThisSays ?? "").trim());
+    const wtsTrimmed = trimSummaryCaveats(rawWts);
+    if (wtsTrimmed) {
+      const wtsSc = sentenceCountSummary(wtsTrimmed);
+      const wtsOk = wtsSc >= 1 && wtsSc <= 3 && proseOk(wtsTrimmed, chapterBits);
+      if (mode === "monthly_arc") {
+        if (!wtsOk) return null;
+        whatThisSaysOut = wtsTrimmed;
+      } else {
+        // year_to_date: optional interpretive line — omit when empty or weak (matches server polish).
+        if (wtsOk) whatThisSaysOut = wtsTrimmed;
+      }
+    } else if (mode === "monthly_arc") {
+      return null;
+    }
+
     let whatToContinue = fixCarryForwardIdentifiers((raw.whatToContinue ?? "").trim());
     whatToContinue = trimSummaryCaveats(whatToContinue);
     const wtcSc = sentenceCountSummary(whatToContinue);
     if (!whatToContinue || wtcSc < 1 || wtcSc > 2 || !proseOk(whatToContinue, chapterBits)) return null;
-    return { kind: "arc", oneSentence, lines, whatThisSays, whatToContinue };
+    return { kind: "arc", oneSentence, lines, whatThisSays: whatThisSaysOut, whatToContinue };
   }
 
   let whatMovedForward = fixCarryForwardIdentifiers((raw.whatMovedForward ?? "").trim());

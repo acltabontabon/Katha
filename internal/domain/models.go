@@ -47,11 +47,11 @@ func EffectiveTone(t ToneMode) ToneMode {
 type MockTheme string
 
 const (
-	MockThemeBalanced         MockTheme = "balanced"
-	MockThemeFeatureHeavy     MockTheme = "feature-heavy"
-	MockThemeBugFixing        MockTheme = "bug-fixing"
-	MockThemeRefactorCleanup  MockTheme = "refactor-cleanup"
-	MockThemeChaoticIncident  MockTheme = "chaotic-incident"
+	MockThemeBalanced        MockTheme = "balanced"
+	MockThemeFeatureHeavy    MockTheme = "feature-heavy"
+	MockThemeBugFixing       MockTheme = "bug-fixing"
+	MockThemeRefactorCleanup MockTheme = "refactor-cleanup"
+	MockThemeChaoticIncident MockTheme = "chaotic-incident"
 )
 
 type FetchOptions struct {
@@ -187,26 +187,31 @@ type GenerationDiagnostics struct {
 	ContentRepairFields           []string `json:"contentRepairFields,omitempty"`
 	ValidationReasonsBeforeRepair []string `json:"validationReasonsBeforeRepair,omitempty"`
 	ValidationReasonsAfterRepair  []string `json:"validationReasonsAfterRepair,omitempty"`
+	// YTD post-repair polish and outcome (optional metadata; empty when unused).
+	OptionalFieldsDropped       []string `json:"optionalFieldsDropped,omitempty"`
+	DeterministicFieldsAdjusted []string `json:"deterministicFieldsAdjusted,omitempty"`
+	ValidationWarnings          []string `json:"validationWarnings,omitempty"`
+	ContentRepairSucceeded      string   `json:"contentRepairSucceeded,omitempty"` // "full" | "partial"
 }
 
 // GenerationStageDiagnostics captures one Ollama round-trip (chapter or repair).
 type GenerationStageDiagnostics struct {
-	Stage                   string `json:"stage"`
-	StartedAt               string `json:"startedAt"`
-	DurationMs              int64  `json:"durationMs"`
-	PromptChars             int    `json:"promptChars"`
-	ResponseStatus          int    `json:"responseStatus"`
-	ErrorType               string `json:"errorType"`
-	RawError                string `json:"rawError"`
-	ParseError              string `json:"parseError"`
-	Retried                 bool   `json:"retried"`
-	RetryCount              int    `json:"retryCount"`
-	FinalResult             string `json:"finalResult"`
-	TimeoutMs               int64  `json:"timeoutMs,omitempty"`
-	RepoCount               int    `json:"repoCount,omitempty"`
-	RawModelOutputPreview   string `json:"rawModelOutputPreview,omitempty"`
-	ExtractedJSONPreview    string `json:"extractedJsonPreview,omitempty"`
-	DetectedThinkingBlock   string `json:"detectedThinkingBlock,omitempty"`
-	DetectedMarkdownFence   string `json:"detectedMarkdownFence,omitempty"`
-	DetectedJSONCandidate   string `json:"detectedJsonCandidate,omitempty"`
+	Stage                 string `json:"stage"`
+	StartedAt             string `json:"startedAt"`
+	DurationMs            int64  `json:"durationMs"`
+	PromptChars           int    `json:"promptChars"`
+	ResponseStatus        int    `json:"responseStatus"`
+	ErrorType             string `json:"errorType"`
+	RawError              string `json:"rawError"`
+	ParseError            string `json:"parseError"`
+	Retried               bool   `json:"retried"`
+	RetryCount            int    `json:"retryCount"`
+	FinalResult           string `json:"finalResult"`
+	TimeoutMs             int64  `json:"timeoutMs,omitempty"`
+	RepoCount             int    `json:"repoCount,omitempty"`
+	RawModelOutputPreview string `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview  string `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock string `json:"detectedThinkingBlock,omitempty"`
+	DetectedMarkdownFence string `json:"detectedMarkdownFence,omitempty"`
+	DetectedJSONCandidate string `json:"detectedJsonCandidate,omitempty"`
 }

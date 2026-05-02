@@ -49,6 +49,20 @@ func TestApplyContentRepairDiagnostics_RepairFixesAllIssues(t *testing.T) {
 	if len(diag.ValidationReasonsAfterRepair) != 0 {
 		t.Fatalf("ValidationReasonsAfterRepair must be empty when re-validation passes, got %v", diag.ValidationReasonsAfterRepair)
 	}
+	setContentRepairSucceeded(diag, after)
+	if diag.ContentRepairSucceeded != "full" {
+		t.Fatalf("ContentRepairSucceeded want full, got %q", diag.ContentRepairSucceeded)
+	}
+}
+
+func TestSetContentRepairSucceeded_PartialWhenOptionalDropped(t *testing.T) {
+	diag := &domain.GenerationDiagnostics{ContentRepairAttempted: true}
+	diag.OptionalFieldsDropped = []string{"carryForward.whatThisSays"}
+	var clean ChapterValidationIssues
+	setContentRepairSucceeded(diag, clean)
+	if diag.ContentRepairSucceeded != "partial" {
+		t.Fatalf("want partial, got %q", diag.ContentRepairSucceeded)
+	}
 }
 
 // TestApplyContentRepairDiagnostics_RepairLeavesIssuesAfterRebalance is the failure-after-repair
