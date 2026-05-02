@@ -9,6 +9,7 @@ import {
   type LocalWriterStatus,
 } from "../../lib/localWriterStatus";
 import type { LocalAIDiagnostics, SetupStatus } from "../../types";
+import { KathaArchiveDivider } from "../KathaArchiveDivider";
 import { SetupActionPanel } from "./SetupActionPanel";
 
 const OLLAMA_DOWNLOAD_MAC = "https://ollama.com/download/mac";
@@ -438,7 +439,8 @@ export function LocalAiSetupPanel({
       </div>
 
       {showProgressTaskList ? (
-        <div className="mt-8 w-full min-w-0 max-w-full shrink-0 border-t border-parchment-200/70 pt-7">
+        <div className="mt-8 w-full min-w-0 max-w-full shrink-0">
+          <KathaArchiveDivider className="mb-6 sm:mb-7" />
           <p className="text-[11px] font-medium tracking-wide text-ink-500">Setup progress</p>
           <ul className="mt-5 min-w-0 space-y-0" aria-label="Setup progress">
             {SETUP_TASK_LABELS.map((label, i) => {

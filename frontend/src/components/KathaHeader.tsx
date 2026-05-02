@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
+import { KathaArchiveDivider } from "./KathaArchiveDivider";
 
 type Props = {
   /** Upper-right page utility (e.g. overflow menu); not part of the title block. */
@@ -11,7 +12,7 @@ type Props = {
 
 export function KathaHeader({ trailing, version }: Props) {
   return (
-    <header className="mb-6 w-full border-b border-parchment-200/50 pb-6">
+    <header className="mb-6 w-full pb-6">
       <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4 pr-2">
           <motion.div
@@ -55,6 +56,7 @@ export function KathaHeader({ trailing, version }: Props) {
           <div className="ml-auto flex h-11 shrink-0 items-center justify-end">{trailing}</div>
         ) : null}
       </div>
+      <KathaArchiveDivider className="mt-6" />
     </header>
   );
 }

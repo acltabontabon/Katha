@@ -10,20 +10,36 @@ const FieldNoteMaxSpan = 72 * time.Hour
 
 // ChapterSourceTouched is persisted provenance for how many sources shaped the chapter.
 type ChapterSourceTouched struct {
-	Provider         string `json:"provider"` // github | gitlab | mixed
-	MainSources      int    `json:"mainSources"`
-	SmallerTouches   int    `json:"smallerTouches"`
-	ScannedSources   int    `json:"scannedSources"`
+	Provider       string `json:"provider"` // github | gitlab | mixed
+	MainSources    int    `json:"mainSources"`
+	SmallerTouches int    `json:"smallerTouches"`
+	ScannedSources int    `json:"scannedSources"`
+}
+
+// ChapterEvidenceGroup is one labeled cluster under carryForward.evidence.
+type ChapterEvidenceGroup struct {
+	Label string   `json:"label"`
+	Items []string `json:"items"`
+}
+
+// ChapterCarryForward is reusable post-story value (1:1, reviews, retros).
+type ChapterCarryForward struct {
+	Summary       string                 `json:"summary"`
+	TalkingPoints []string               `json:"talkingPoints"`
+	Evidence      []ChapterEvidenceGroup `json:"evidence"`
+	Takeaway      string                 `json:"takeaway"`
+	NextThread    string                 `json:"nextThread"`
 }
 
 // ChapterNarrative is the validated main story block (first-person journal voice).
 type ChapterNarrative struct {
-	Number       int      `json:"number"`
-	Title        string   `json:"title"`
-	OpeningLine  string   `json:"openingLine"`
-	Body         []string `json:"body"`
-	ClosingLine  *string  `json:"closingLine"`
-	Tags         []string `json:"tags"`
+	Number       int                  `json:"number"`
+	Title        string               `json:"title"`
+	OpeningLine  string               `json:"openingLine"`
+	Body         []string             `json:"body"`
+	ClosingLine  *string              `json:"closingLine"`
+	Tags         []string             `json:"tags"`
+	CarryForward *ChapterCarryForward `json:"carryForward,omitempty"`
 }
 
 // MaterialFragment groups evidence slips by source/theme.

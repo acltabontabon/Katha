@@ -92,24 +92,24 @@ type GenerationDiagnosticsDTO struct {
 }
 
 type GenerationStageDiagnosticsDTO struct {
-	Stage                   string `json:"stage"`
-	StartedAt               string `json:"startedAt"`
-	DurationMs              int64  `json:"durationMs"`
-	PromptChars             int    `json:"promptChars"`
-	ResponseStatus          int    `json:"responseStatus"`
-	ErrorType               string `json:"errorType"`
-	RawError                string `json:"rawError"`
-	ParseError              string `json:"parseError"`
-	Retried                 bool   `json:"retried"`
-	RetryCount              int    `json:"retryCount"`
-	FinalResult             string `json:"finalResult"`
-	TimeoutMs               int64  `json:"timeoutMs,omitempty"`
-	RepoCount               int    `json:"repoCount,omitempty"`
-	RawModelOutputPreview   string `json:"rawModelOutputPreview,omitempty"`
-	ExtractedJSONPreview    string `json:"extractedJsonPreview,omitempty"`
-	DetectedThinkingBlock   string `json:"detectedThinkingBlock,omitempty"`
-	DetectedMarkdownFence   string `json:"detectedMarkdownFence,omitempty"`
-	DetectedJSONCandidate   string `json:"detectedJsonCandidate,omitempty"`
+	Stage                 string `json:"stage"`
+	StartedAt             string `json:"startedAt"`
+	DurationMs            int64  `json:"durationMs"`
+	PromptChars           int    `json:"promptChars"`
+	ResponseStatus        int    `json:"responseStatus"`
+	ErrorType             string `json:"errorType"`
+	RawError              string `json:"rawError"`
+	ParseError            string `json:"parseError"`
+	Retried               bool   `json:"retried"`
+	RetryCount            int    `json:"retryCount"`
+	FinalResult           string `json:"finalResult"`
+	TimeoutMs             int64  `json:"timeoutMs,omitempty"`
+	RepoCount             int    `json:"repoCount,omitempty"`
+	RawModelOutputPreview string `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview  string `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock string `json:"detectedThinkingBlock,omitempty"`
+	DetectedMarkdownFence string `json:"detectedMarkdownFence,omitempty"`
+	DetectedJSONCandidate string `json:"detectedJsonCandidate,omitempty"`
 }
 
 // ChapterRangePayloadDTO matches the public chapter JSON range block.
@@ -128,14 +128,30 @@ type ChapterSourceDTO struct {
 	ScannedSources int    `json:"scannedSources"`
 }
 
+// ChapterEvidenceGroupDTO mirrors domain.ChapterEvidenceGroup.
+type ChapterEvidenceGroupDTO struct {
+	Label string   `json:"label"`
+	Items []string `json:"items"`
+}
+
+// ChapterCarryForwardDTO mirrors domain.ChapterCarryForward.
+type ChapterCarryForwardDTO struct {
+	Summary       string                    `json:"summary"`
+	TalkingPoints []string                  `json:"talkingPoints"`
+	Evidence      []ChapterEvidenceGroupDTO `json:"evidence"`
+	Takeaway      string                    `json:"takeaway"`
+	NextThread    string                    `json:"nextThread"`
+}
+
 // ChapterNarrativeDTO mirrors domain.ChapterNarrative.
 type ChapterNarrativeDTO struct {
-	Number       int      `json:"number"`
-	Title        string   `json:"title"`
-	OpeningLine  string   `json:"openingLine"`
-	Body         []string `json:"body"`
-	ClosingLine  *string  `json:"closingLine"`
-	Tags         []string `json:"tags"`
+	Number       int                     `json:"number"`
+	Title        string                  `json:"title"`
+	OpeningLine  string                  `json:"openingLine"`
+	Body         []string                `json:"body"`
+	ClosingLine  *string                 `json:"closingLine"`
+	Tags         []string                `json:"tags"`
+	CarryForward *ChapterCarryForwardDTO `json:"carryForward,omitempty"`
 }
 
 // MaterialFragmentDTO mirrors domain.MaterialFragment.
@@ -159,14 +175,14 @@ type ChapterMaterialDTO struct {
 
 // KathaDTO is one chapter document for the UI (journal v2 schema).
 type KathaDTO struct {
-	ID              string                 `json:"id"`
-	CreatedAt       string                 `json:"createdAt"`
-	Range           ChapterRangePayloadDTO `json:"range"`
-	Source          ChapterSourceDTO       `json:"source"`
-	Chapter         ChapterNarrativeDTO    `json:"chapter"`
-	Material        ChapterMaterialDTO   `json:"material"`
-	Generation     GenerationDTO     `json:"generation"`
-	SourceMetadata SourceMetadataDTO `json:"sourceMetadata,omitempty"`
+	ID             string                 `json:"id"`
+	CreatedAt      string                 `json:"createdAt"`
+	Range          ChapterRangePayloadDTO `json:"range"`
+	Source         ChapterSourceDTO       `json:"source"`
+	Chapter        ChapterNarrativeDTO    `json:"chapter"`
+	Material       ChapterMaterialDTO     `json:"material"`
+	Generation     GenerationDTO          `json:"generation"`
+	SourceMetadata SourceMetadataDTO      `json:"sourceMetadata,omitempty"`
 }
 
 // SourceMetadataDTO is persisted chapter provenance (non-secret).

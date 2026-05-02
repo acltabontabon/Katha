@@ -79,7 +79,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	res, err := g.callOllama(ctx, modelName, kathaChapterSystemPrompt, user, nil, ollamaStage3Timeout, "chapter", ollamaCallOpts{
 		Format:                    ollamaChapterJSONSchema,
 		ThinkFalse:                true,
-		Stage3Narrative:            true,
+		Stage3Narrative:           true,
 		QwenAllowPrivateReasoning: true,
 	})
 	stageDiag.DurationMs = time.Since(t0).Milliseconds()
@@ -105,7 +105,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 		}
 	}
 
-	ch, thread, perr := parseChapterLLMOutput(res.text, req.ChapterOrdinal)
+	ch, perr := parseChapterLLMOutput(res.text, req.ChapterOrdinal)
 	if perr != nil {
 		stageDiag.ErrorType = "json_parse_failed"
 		stageDiag.ParseError = perr.Error()
@@ -118,19 +118,22 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 		diag.ErrorType = "json_parse_failed"
 		diag.ParseError = perr.Error()
 		return domain.Katha{}, &GenerationError{
-			Code: "json_parse_failed",
+			Code:   "json_parse_failed",
 			Reason: (&GenerationError{Code: "json_parse_failed", Cause: perr}).FriendlyMessage(),
-			Cause: perr, Diagnostics: diag,
+			Cause:  perr, Diagnostics: diag,
 		}
 	}
 	stageDiag.FinalResult = "success"
 	diag.Stages = append(diag.Stages, stageDiag)
 
-	material.Thread = thread
 	repairs := 0
 	matJSON, _ := json.Marshal(material)
 
-	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints)
+	ScrubCarryForwardInPlace(&ch)
+	normalizeChapterCarryForwardInPlace(&ch)
+	material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
+
+	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode)
 	if issues.any() {
 		if len(issues.Title) > 0 {
 			if t, d, e := g.repairTitle(ctx, modelName, ch.Title, req.RecentTitles, req.RecentNarrativeHints, writingMode, string(matJSON)); e == nil && t != "" {
@@ -172,16 +175,30 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
-		if len(issues.ThreadLabel) > 0 || len(issues.ThreadSummary) > 0 {
+		if len(issues.CarryForward) > 0 && ch.CarryForward != nil {
 			chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
-			th, d, e := g.repairThread(ctx, modelName, material.Thread.Label, material.Thread.Summary, chapterText, req.RecentNarrativeHints, string(matJSON))
-			if e == nil {
-				material.Thread = th
+			cf, d, e := g.repairCarryForward(ctx, modelName, *ch.CarryForward, chapterText, strings.Join(issues.CarryForward, "; "), writingMode, string(matJSON))
+			if e == nil && strings.TrimSpace(cf.Summary) != "" {
+				ch.CarryForward = &cf
+				ScrubCarryForwardInPlace(&ch)
+				normalizeChapterCarryForwardInPlace(&ch)
+				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 				repairs++
 				diag.Stages = append(diag.Stages, d)
 			}
 		}
-		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints)
+		if len(issues.ThreadLabel) > 0 || len(issues.ThreadSummary) > 0 {
+			if ch.CarryForward == nil {
+				chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
+				th, d, e := g.repairThread(ctx, modelName, material.Thread.Label, material.Thread.Summary, chapterText, req.RecentNarrativeHints, string(matJSON))
+				if e == nil {
+					material.Thread = th
+					repairs++
+					diag.Stages = append(diag.Stages, d)
+				}
+			}
+		}
+		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode)
 	}
 	diag.FieldRepairsApplied = repairs
 

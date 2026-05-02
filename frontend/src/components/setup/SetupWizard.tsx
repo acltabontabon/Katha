@@ -8,6 +8,7 @@ import type {
   LocalAIDiagnostics,
   SetupStatus,
 } from "../../types";
+import { KathaArchiveDivider } from "../KathaArchiveDivider";
 import { ConnectSourcePanel } from "./ConnectSourcePanel";
 import { SetupActionPanel } from "./SetupActionPanel";
 import { SetupErrorPanel } from "./SetupErrorPanel";
@@ -145,7 +146,10 @@ export function SetupWizard({
             </AnimatePresence>
           </div>
         </div>
-        <aside className="flex min-h-0 flex-col border-t border-parchment-200/60 bg-parchment-100/35 px-6 py-6 lg:h-full lg:border-l lg:border-t-0">
+        <aside className="flex min-h-0 flex-col bg-parchment-100/35 px-6 py-6 lg:h-full lg:border-l lg:border-t-0">
+          <div className="-mx-6 mb-1 px-6 lg:hidden">
+            <KathaArchiveDivider variant="compact" />
+          </div>
           <div
             className={`flex min-h-0 flex-1 flex-col gap-4 ${
               isWelcomeStage || activeStage === "connect-source"
@@ -161,7 +165,8 @@ export function SetupWizard({
               <SetupProgress activeStage={activeStage} failedStage={failedStage} compact={isWelcomeStage} />
             </div>
             {isWelcomeStage ? (
-              <div className="mt-auto min-h-0 shrink-0 border-t border-parchment-200/50 pt-6 lg:pt-7">
+              <div className="mt-auto min-h-0 shrink-0 pt-2 lg:pt-7">
+                <KathaArchiveDivider variant="compact" className="mb-6 lg:mb-7" />
                 <p className="text-sm leading-relaxed text-ink-600">
                   We&apos;ll check your local tools, connect your workspace, and prepare your first
                   story.
@@ -169,7 +174,8 @@ export function SetupWizard({
               </div>
             ) : null}
             {activeStage === "connect-source" ? (
-              <div className="mt-auto min-h-0 shrink-0 border-t border-parchment-200/50 pt-6 lg:pt-7">
+              <div className="mt-auto min-h-0 shrink-0 pt-2 lg:pt-7">
+                <KathaArchiveDivider variant="compact" className="mb-6 lg:mb-7" />
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
                   Next in your story
                 </p>
@@ -197,11 +203,12 @@ export function SetupWizard({
               transition={{ duration: 0.22, ease: "easeOut" }}
               className="w-full max-w-[560px] overflow-hidden rounded-3xl border border-parchment-200 bg-parchment-50 shadow-paper"
             >
-              <div className="border-b border-parchment-200/80 px-5 py-4">
+              <div className="px-5 py-4">
                 <h3 className="font-serif text-2xl font-semibold text-ink-900">
                   Access tokens (read-only)
                 </h3>
               </div>
+              <KathaArchiveDivider variant="compact" />
               <div className="max-h-[60vh] space-y-6 overflow-y-auto px-5 py-4 text-sm leading-6 text-ink-700">
                 <section>
                   <p className="mb-2 font-semibold text-ink-900">GitHub</p>
@@ -242,7 +249,8 @@ export function SetupWizard({
                   <p>Create a token in your GitLab browser (User Settings → Access tokens).</p>
                 </section>
               </div>
-              <div className="flex items-center justify-between border-t border-parchment-200/80 px-5 py-4">
+              <KathaArchiveDivider variant="compact" />
+              <div className="flex items-center justify-between px-5 py-4">
                 <button
                   type="button"
                   onClick={onOpenGitHubTokenSettings}

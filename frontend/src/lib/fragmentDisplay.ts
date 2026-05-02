@@ -43,7 +43,7 @@ export function lineJaccardSimilarity(a: string, b: string): number {
   return union === 0 ? 0 : inter / union;
 }
 
-/** When true, "The shape it took" mostly repeats the main chapter and should be omitted in UI/markdown. */
+/** When true, carry-forward / thread text mostly repeats the main chapter and should be omitted where relevant. */
 export function threadOverlapsMainChapter(entry: KathaEntry): boolean {
   const chapterBits = [
     entry.chapter.title,
@@ -52,6 +52,21 @@ export function threadOverlapsMainChapter(entry: KathaEntry): boolean {
   ]
     .join(" ")
     .trim();
+  const cf = entry.chapter.carryForward;
+  if (cf) {
+    const parts: string[] = [
+      cf.summary,
+      cf.takeaway,
+      cf.nextThread,
+      ...(cf.talkingPoints ?? []),
+    ];
+    for (const g of cf.evidence ?? []) {
+      parts.push(g.label, ...(g.items ?? []));
+    }
+    const extra = parts.map((s) => s.trim()).filter(Boolean).join(" ");
+    if (!extra) return true;
+    return lineJaccardSimilarity(chapterBits, extra) > 0.52;
+  }
   const threadBits = `${entry.material.thread.label} ${entry.material.thread.summary}`.trim();
   if (!threadBits) return true;
   return lineJaccardSimilarity(chapterBits, threadBits) > 0.52;

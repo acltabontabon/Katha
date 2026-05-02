@@ -60,6 +60,8 @@ import {
 } from "./lib/localWriterStatus";
 import { sceneTransition } from "./lib/motionPresets";
 import type {
+  ChapterCarryForward,
+  ChapterEvidenceGroup,
   LocalAIDiagnostics,
   ChapterSummary,
   GenerationDiagnostics,
@@ -91,6 +93,32 @@ function asNum(v: unknown, fallback = 0): number {
 function asStringArray(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   return v.filter((x): x is string => typeof x === "string");
+}
+
+function parseCarryForward(v: unknown): ChapterCarryForward | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  const evRaw = Array.isArray(o.evidence) ? o.evidence : [];
+  const evidence: ChapterEvidenceGroup[] = evRaw
+    .map((row) => {
+      const r = (row ?? {}) as Record<string, unknown>;
+      return { label: asStr(r.label), items: asStringArray(r.items) };
+    })
+    .filter((g) => g.label.trim() !== "" || g.items.length > 0);
+  const out: ChapterCarryForward = {
+    summary: asStr(o.summary),
+    talkingPoints: asStringArray(o.talkingPoints),
+    evidence,
+    takeaway: asStr(o.takeaway),
+    nextThread: asStr(o.nextThread),
+  };
+  const hasAny =
+    out.summary.trim() !== "" ||
+    out.talkingPoints.length > 0 ||
+    out.evidence.length > 0 ||
+    out.takeaway.trim() !== "" ||
+    out.nextThread.trim() !== "";
+  return hasAny ? out : undefined;
 }
 
 function isRangePreset(v: unknown): v is RangePreset {
@@ -160,6 +188,7 @@ function toEntry(input: unknown): KathaEntry {
       body: asStringArray(chapterRaw.body),
       closingLine,
       tags: asStringArray(chapterRaw.tags),
+      carryForward: parseCarryForward(chapterRaw.carryForward),
     },
     material: {
       fragments,

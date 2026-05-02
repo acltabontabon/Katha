@@ -82,27 +82,30 @@ var bannedParagraphStarts = []string{
 
 // ChapterValidationIssues lists semantic problems after schema parse.
 type ChapterValidationIssues struct {
-	Title            []string
-	OpeningLine      []string
-	Body             []string
-	ClosingLine      []string
-	Tags             []string
-	ThreadLabel      []string
-	ThreadSummary    []string
+	Title             []string
+	OpeningLine       []string
+	Body              []string
+	ClosingLine       []string
+	Tags              []string
+	ThreadLabel       []string
+	ThreadSummary     []string
 	MaterialFragments []string
+	CarryForward      []string
 }
 
 func (c *ChapterValidationIssues) any() bool {
 	return len(c.Title) > 0 || len(c.OpeningLine) > 0 || len(c.Body) > 0 || len(c.ClosingLine) > 0 ||
-		len(c.Tags) > 0 || len(c.ThreadLabel) > 0 || len(c.ThreadSummary) > 0 || len(c.MaterialFragments) > 0
+		len(c.Tags) > 0 || len(c.ThreadLabel) > 0 || len(c.ThreadSummary) > 0 || len(c.MaterialFragments) > 0 ||
+		len(c.CarryForward) > 0
 }
 
-// ValidateGeneratedChapter checks narrative + thread + tags; fragments are checked lightly (deterministic path).
+// ValidateGeneratedChapter checks narrative + carryForward or legacy thread + tags; fragments are checked lightly (deterministic path).
 func ValidateGeneratedChapter(
 	ch domain.ChapterNarrative,
 	thread domain.MaterialThread,
 	frags []domain.MaterialFragment,
 	recentTitles, recentClosing, recentHints []string,
+	writingMode string,
 ) ChapterValidationIssues {
 	var iss ChapterValidationIssues
 	_ = recentHints // wired for future cross-chapter validation; hints already inform the writer prompt.
@@ -114,10 +117,14 @@ func ValidateGeneratedChapter(
 		iss.ClosingLine = validateClosingLine(*ch.ClosingLine, recentClosing)
 	}
 	iss.Tags = validateTags(ch.Tags)
-	iss.ThreadLabel = validateThreadLabel(thread.Label)
 	chapterText := narrativeChapterText(ch)
-	iss.ThreadSummary = validateThreadSummary(thread.Summary)
-	iss.ThreadSummary = append(iss.ThreadSummary, validateThreadAgainstChapter(thread, chapterText, frags)...)
+	if ch.CarryForward != nil {
+		iss.CarryForward = validateCarryForward(ch.CarryForward, chapterText, frags, writingMode)
+	} else {
+		iss.ThreadLabel = validateThreadLabel(thread.Label)
+		iss.ThreadSummary = validateThreadSummary(thread.Summary)
+		iss.ThreadSummary = append(iss.ThreadSummary, validateThreadAgainstChapter(thread, chapterText, frags)...)
+	}
 	iss.MaterialFragments = validateFragments(frags)
 	return iss
 }
@@ -161,7 +168,36 @@ func validateFalseCreationDoubtSplit(opening string, body []string) (openingIss,
 }
 
 func validateStockPhraseBudget(ch domain.ChapterNarrative, thread domain.MaterialThread) []string {
-	low := strings.ToLower(ch.Title + " " + ch.OpeningLine + " " + strings.Join(ch.Body, " ") + " " + thread.Summary + " " + thread.Label)
+	var b strings.Builder
+	b.WriteString(ch.Title)
+	b.WriteByte(' ')
+	b.WriteString(ch.OpeningLine)
+	b.WriteByte(' ')
+	b.WriteString(strings.Join(ch.Body, " "))
+	if cf := ch.CarryForward; cf != nil {
+		b.WriteByte(' ')
+		b.WriteString(cf.Summary)
+		b.WriteByte(' ')
+		b.WriteString(strings.Join(cf.TalkingPoints, " "))
+		b.WriteByte(' ')
+		b.WriteString(cf.Takeaway)
+		b.WriteByte(' ')
+		b.WriteString(cf.NextThread)
+		for _, g := range cf.Evidence {
+			b.WriteByte(' ')
+			b.WriteString(g.Label)
+			for _, it := range g.Items {
+				b.WriteByte(' ')
+				b.WriteString(it)
+			}
+		}
+	} else {
+		b.WriteByte(' ')
+		b.WriteString(thread.Summary)
+		b.WriteByte(' ')
+		b.WriteString(thread.Label)
+	}
+	low := strings.ToLower(b.String())
 	n := 0
 	for _, ph := range heavyStockPhrases {
 		if strings.Contains(low, strings.ToLower(ph)) {
@@ -580,6 +616,516 @@ func lineJaccard(a, b string) float64 {
 	return float64(inter) / float64(union)
 }
 
+var carryForwardCorporateFillerRE = regexp.MustCompile(
+	`(?i)\b(improved|enhanced|enabled|streamlined|robust|scalable|impact|stakeholders)\b|` +
+		`\bbetter\s+user\s+experience\b|\buser\s+experience\s+improvements?\b|` +
+		`\bstreamlined\s+workflows?\b|\brobust\s+and\s+scalable\b|\bstakeholder\s+impact\b|` +
+		`\benhanced\s+productivity\b|\bsignificant\s+improvements?\b|\boverall\s+usability\b|` +
+		`\breusable\s+summary\b|\bcontinuous\s+improvement\b`,
+)
+
+func carryForwardHasCorporateFiller(s string) bool {
+	return carryForwardCorporateFillerRE.MatchString(s)
+}
+
+// summaryCaveatSubstrings: reflection/hedging that belongs in takeaway, not summary.
+var summaryCaveatSubstrings = []string{
+	"still felt preparatory",
+	"kept moving forward",
+	"solid enough",
+	"no single clean headline",
+	"but the structure",
+	"but it was",
+	"but it kept",
+}
+
+func summaryContainsCaveat(s string) bool {
+	low := strings.ToLower(s)
+	for _, sub := range summaryCaveatSubstrings {
+		if strings.Contains(low, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// evidenceLabelMalformedRE catches broken noun-phrase labels (not exhaustive; extend as needed).
+var evidenceLabelMalformedRE = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^team\b.*-based\b`),
+	regexp.MustCompile(`(?i)\bfunctionality\s+implementation\b`),
+	regexp.MustCompile(`(?i)\bcomponents?\s+update\b`),
+	regexp.MustCompile(`(?i)\bwork\s+changes\b`),
+	regexp.MustCompile(`(?i)^\w+\s+functionality$`),
+	regexp.MustCompile(`(?i)^\w+\s+implementation$`),
+}
+
+func carryForwardEvidenceLabelMalformed(label string) bool {
+	t := strings.TrimSpace(label)
+	if t == "" {
+		return true
+	}
+	wc := wordCount(t)
+	if wc < 2 || wc > 4 {
+		return true
+	}
+	for _, re := range evidenceLabelMalformedRE {
+		if re.MatchString(t) {
+			return true
+		}
+	}
+	return false
+}
+
+var evidenceItemLeadingVerbRE = regexp.MustCompile(
+	`(?i)^(added|ensured|checked|aligned|updated|made|implemented|refactored|introduced|created)\b`,
+)
+
+var vagueNextThreadSubstrings = []string{
+	"local enhancements",
+	"improve the system",
+	"continue refinement",
+	"continue to refine",
+}
+
+func nextThreadContainsVague(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	for _, sub := range vagueNextThreadSubstrings {
+		if strings.Contains(low, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+var bannedCarryForwardAbstractions = []string{
+	"shared signal",
+	"careful separation",
+	"pattern of setup-heavy tasks",
+}
+
+var vagueTalkingPointSubstrings = []string{
+	"improved user experience",
+	"improve user experience",
+	"worked on refactoring",
+	"user experience",
+	"robust and scalable",
+	"robust, scalable",
+	"made the system",
+	"continue improving",
+}
+
+var impactClaimSubstrings = []string{
+	"production impact",
+	"millions of users",
+	"user growth",
+	"revenue",
+	"drove conversion",
+	"increased revenue",
+}
+
+func materialEvidenceBlob(frags []domain.MaterialFragment) string {
+	var b strings.Builder
+	for _, f := range frags {
+		b.WriteString(strings.ToLower(f.Source))
+		b.WriteByte(' ')
+		b.WriteString(strings.ToLower(f.Label))
+		b.WriteByte(' ')
+		for _, d := range f.Details {
+			b.WriteString(strings.ToLower(strings.TrimSpace(d)))
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
+}
+
+func materialEvidenceVocab(frags []domain.MaterialFragment) map[string]struct{} {
+	v := map[string]struct{}{}
+	for _, f := range frags {
+		for _, s := range []string{f.Source, f.Label} {
+			for _, w := range evidenceWordTokens(s) {
+				if len(w) >= 3 {
+					v[w] = struct{}{}
+				}
+			}
+		}
+		for _, d := range f.Details {
+			for _, w := range evidenceWordTokens(d) {
+				if len(w) >= 3 {
+					v[w] = struct{}{}
+				}
+			}
+		}
+	}
+	return v
+}
+
+func evidenceWordTokens(s string) []string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte(' ')
+		}
+	}
+	return strings.Fields(b.String())
+}
+
+func evidencePhraseGrounded(phrase string, blob string, vocab map[string]struct{}) bool {
+	phrase = strings.TrimSpace(strings.ToLower(phrase))
+	if phrase == "" {
+		return true
+	}
+	if strings.Contains(blob, phrase) {
+		return true
+	}
+	toks := evidenceWordTokens(phrase)
+	if len(toks) == 0 {
+		return false
+	}
+	hit := 0
+	longish := 0
+	for _, w := range toks {
+		if len(w) < 3 {
+			continue
+		}
+		longish++
+		if _, ok := vocab[w]; ok {
+			hit++
+			continue
+		}
+		if strings.Contains(blob, w) {
+			hit++
+		}
+	}
+	if longish == 0 {
+		return strings.Contains(blob, strings.Join(toks, ""))
+	}
+	return float64(hit)/float64(longish) >= 0.55
+}
+
+func validateCarryForward(cf *domain.ChapterCarryForward, chapterText string, frags []domain.MaterialFragment, writingMode string) []string {
+	if cf == nil {
+		return []string{"missing carryForward"}
+	}
+	var out []string
+	out = append(out, validateCarryForwardSummary(cf.Summary, chapterText, frags)...)
+	out = append(out, validateCarryForwardTalkingPoints(cf.TalkingPoints, writingMode, chapterText)...)
+	out = append(out, validateCarryForwardEvidence(cf.Evidence, frags)...)
+	out = append(out, validateCarryForwardTakeaway(cf.Takeaway, frags)...)
+	out = append(out, validateCarryForwardNextThread(cf.NextThread)...)
+	return dedupeIssues(out)
+}
+
+func validateCarryForwardSummary(summary, chapterText string, frags []domain.MaterialFragment) []string {
+	var out []string
+	t := strings.TrimSpace(summary)
+	if t == "" {
+		return []string{"carryForward.summary empty"}
+	}
+	r0, _ := utf8.DecodeRuneInString(t)
+	if !unicode.IsUpper(r0) && r0 != '"' {
+		out = append(out, "carryForward.summary must start uppercase")
+	}
+	last := strings.TrimRight(t, " \t\n")
+	if last != "" {
+		c := last[len(last)-1]
+		if c != '.' && c != '?' && c != '!' {
+			out = append(out, "carryForward.summary must end with . ? or !")
+		}
+	}
+	n := sentenceCount(t)
+	if n < 1 || n > 2 {
+		out = append(out, "carryForward.summary not 1–2 sentences")
+	}
+	if lineJaccard(t, chapterText) > 0.52 {
+		out = append(out, "carryForward.summary overlaps main chapter")
+	}
+	low := strings.ToLower(t)
+	for _, ph := range []string{"i worked on improvements", "worked on improvements", "incremental progress", "steady progress"} {
+		if strings.Contains(low, ph) {
+			out = append(out, "carryForward.summary too generic")
+			break
+		}
+	}
+	anchors := materialAnchors(frags)
+	if len(anchors) > 0 && anchorHitsInString(low, anchors) < 1 {
+		out = append(out, "carryForward.summary lacks material anchor")
+	}
+	if carryForwardHasCorporateFiller(t) {
+		out = append(out, "carryForward.summary uses corporate filler phrasing")
+	}
+	if summaryContainsCaveat(t) {
+		out = append(out, "carryForward.summary contains caveat phrasing")
+	}
+	return dedupeIssues(out)
+}
+
+func anchorHitsInString(low string, anchors []string) int {
+	n := 0
+	for _, a := range anchors {
+		if a != "" && strings.Contains(low, strings.ToLower(a)) {
+			n++
+		}
+	}
+	return n
+}
+
+func validateCarryForwardTalkingPoints(points []string, writingMode, chapterText string) []string {
+	if len(points) == 0 {
+		return nil
+	}
+	var out []string
+	lowChapter := strings.ToLower(chapterText)
+	maxN := 4
+	switch writingMode {
+	case "field_note":
+		maxN = 2
+	case "chapter", "":
+		maxN = 3
+	case "monthly_arc", "year_to_date":
+		maxN = 4
+	}
+	if len(points) > maxN {
+		out = append(out, "carryForward.talkingPoints count too high for mode")
+	}
+	for _, p := range points {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if wordCount(p) < 5 {
+			out = append(out, "carryForward.talkingPoint too short")
+			continue
+		}
+		if carryForwardHasCorporateFiller(p) {
+			out = append(out, "carryForward.talkingPoint uses corporate filler phrasing")
+			continue
+		}
+		low := strings.ToLower(p)
+		for _, sub := range vagueTalkingPointSubstrings {
+			if strings.Contains(low, sub) {
+				out = append(out, "carryForward.talkingPoint too vague")
+				break
+			}
+		}
+		for _, sub := range impactClaimSubstrings {
+			if strings.Contains(low, sub) && !strings.Contains(lowChapter, sub) {
+				out = append(out, "carryForward.talkingPoint claims impact not in chapter")
+				break
+			}
+		}
+	}
+	return dedupeIssues(out)
+}
+
+func validateCarryForwardEvidence(groups []domain.ChapterEvidenceGroup, frags []domain.MaterialFragment) []string {
+	if len(groups) == 0 {
+		return nil
+	}
+	blob := materialEvidenceBlob(frags)
+	vocab := materialEvidenceVocab(frags)
+	var out []string
+	for _, g := range groups {
+		label := strings.TrimSpace(g.Label)
+		if label == "" {
+			out = append(out, "carryForward.evidence label empty")
+			continue
+		}
+		if carryForwardEvidenceLabelMalformed(label) {
+			out = append(out, "carryForward.evidence label malformed")
+			continue
+		}
+		if len(frags) > 0 && !evidencePhraseGrounded(label, blob, vocab) {
+			out = append(out, "carryForward.evidence label not grounded in material")
+		}
+		for _, it := range g.Items {
+			it = strings.TrimSpace(it)
+			if it == "" {
+				continue
+			}
+			iwc := wordCount(it)
+			if iwc < 2 || iwc > 5 {
+				out = append(out, "carryForward.evidence item not 2–5 words")
+				break
+			}
+			if evidenceItemLeadingVerbRE.MatchString(it) {
+				out = append(out, "carryForward.evidence item starts with verb")
+				break
+			}
+			if commitTypePrefixRE.MatchString(it) {
+				out = append(out, "carryForward.evidence item looks like raw commit")
+				break
+			}
+			if len(strings.Fields(it)) >= 2 && isWeakPhrase(it) {
+				out = append(out, "carryForward.evidence item too weak")
+				break
+			}
+			if len(frags) > 0 && !evidencePhraseGrounded(it, blob, vocab) {
+				out = append(out, "carryForward.evidence item not grounded in material")
+				break
+			}
+			if carryForwardHasCorporateFiller(it) {
+				out = append(out, "carryForward.evidence item uses corporate filler phrasing")
+				break
+			}
+		}
+	}
+	return dedupeIssues(out)
+}
+
+func validateCarryForwardTakeaway(takeaway string, frags []domain.MaterialFragment) []string {
+	t := strings.TrimSpace(takeaway)
+	if t == "" {
+		return nil
+	}
+	var out []string
+	if carryForwardHasCorporateFiller(t) {
+		out = append(out, "carryForward.takeaway uses corporate filler phrasing")
+	}
+	last := t[len(t)-1]
+	if last != '.' && last != '?' && last != '!' {
+		out = append(out, "carryForward.takeaway must end with punctuation")
+	}
+	if sentenceCount(t) != 1 {
+		out = append(out, "carryForward.takeaway must be one sentence")
+	}
+	low := strings.ToLower(t)
+	anchors := materialAnchors(frags)
+	hits := anchorHitsInString(low, anchors)
+	for _, ban := range bannedCarryForwardAbstractions {
+		if strings.Contains(low, ban) && hits < 2 {
+			out = append(out, "carryForward.takeaway too abstract")
+		}
+	}
+	return dedupeIssues(out)
+}
+
+func validateCarryForwardNextThread(s string) []string {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return nil
+	}
+	var out []string
+	if carryForwardHasCorporateFiller(t) {
+		out = append(out, "carryForward.nextThread uses corporate filler phrasing")
+	}
+	last := t[len(t)-1]
+	if last != '.' && last != '?' && last != '!' {
+		out = append(out, "carryForward.nextThread must end with punctuation")
+	}
+	low := strings.ToLower(t)
+	if strings.Contains(low, "continue improving") || strings.Contains(low, "keep improving") {
+		out = append(out, "carryForward.nextThread too generic")
+	}
+	if nextThreadContainsVague(t) {
+		out = append(out, "carryForward.nextThread too vague")
+	}
+	if wordCount(t) < 6 {
+		out = append(out, "carryForward.nextThread too short")
+	}
+	return dedupeIssues(out)
+}
+
+// splitCarryForwardSummaryParts splits on sentence-ending punctuation (same basis as sentenceCount).
+func splitCarryForwardSummaryParts(s string) []string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	parts := sentenceEndRE.Split(s, -1)
+	var out []string
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// scrubCarryForwardSummaryInPlace drops caveat-laden sentences and caps at two sentences when needed.
+func scrubCarryForwardSummaryInPlace(summary *string) {
+	s := strings.TrimSpace(*summary)
+	if s == "" {
+		return
+	}
+	needs := sentenceCount(s) > 2 || summaryContainsCaveat(s)
+	if !needs {
+		return
+	}
+	parts := splitCarryForwardSummaryParts(s)
+	if len(parts) == 0 {
+		return
+	}
+	var kept []string
+	for _, p := range parts {
+		if !summaryContainsCaveat(p) {
+			kept = append(kept, p)
+		}
+	}
+	var chosen []string
+	if len(kept) > 0 {
+		n := len(kept)
+		if n > 2 {
+			n = 2
+		}
+		chosen = kept[:n]
+	} else {
+		chosen = []string{parts[0]}
+	}
+	out := strings.Join(chosen, ". ")
+	out = strings.TrimSpace(out)
+	if out == "" {
+		return
+	}
+	last := out[len(out)-1]
+	if last != '.' && last != '?' && last != '!' {
+		out += "."
+	}
+	*summary = out
+}
+
+// ScrubCarryForwardInPlace removes commit-shaped evidence lines, malformed labels/items, caveat-heavy summaries, and vague nextThread.
+func ScrubCarryForwardInPlace(ch *domain.ChapterNarrative) {
+	if ch == nil || ch.CarryForward == nil {
+		return
+	}
+	cf := ch.CarryForward
+	var groups []domain.ChapterEvidenceGroup
+	for _, g := range cf.Evidence {
+		label := strings.TrimSpace(g.Label)
+		if carryForwardEvidenceLabelMalformed(label) {
+			continue
+		}
+		var items []string
+		for _, it := range g.Items {
+			it = strings.TrimSpace(it)
+			if it == "" || commitTypePrefixRE.MatchString(it) {
+				continue
+			}
+			iwc := wordCount(it)
+			if iwc < 2 || iwc > 5 {
+				continue
+			}
+			if evidenceItemLeadingVerbRE.MatchString(it) {
+				continue
+			}
+			items = append(items, it)
+		}
+		if label != "" && len(items) > 0 {
+			groups = append(groups, domain.ChapterEvidenceGroup{Label: label, Items: items})
+		}
+	}
+	cf.Evidence = groups
+
+	scrubCarryForwardSummaryInPlace(&cf.Summary)
+
+	if nextThreadContainsVague(cf.NextThread) {
+		cf.NextThread = ""
+	}
+}
+
 // ApplyDeterministicChapterFallbacks trims obvious bad fields when LLM repair is unavailable.
 func ApplyDeterministicChapterFallbacks(ch *domain.ChapterNarrative, thread *domain.MaterialThread, issues ChapterValidationIssues) {
 	if len(issues.Title) > 0 && ch != nil {
@@ -616,5 +1162,9 @@ func ApplyDeterministicChapterFallbacks(ch *domain.ChapterNarrative, thread *dom
 		if s != "" && !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "?") && !strings.HasSuffix(s, "!") {
 			thread.Summary = s + "."
 		}
+	}
+	if len(issues.CarryForward) > 0 && ch != nil && ch.CarryForward != nil {
+		ScrubCarryForwardInPlace(ch)
+		normalizeChapterCarryForwardInPlace(ch)
 	}
 }

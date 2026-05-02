@@ -3,6 +3,7 @@ import { format, isValid, parseISO } from "date-fns";
 import { useEffect, useMemo, useRef } from "react";
 import type { ChapterSummary, KathaEntry } from "../types";
 import { sourcesTouchedMetadata } from "../lib/sourcesTouched";
+import { KathaArchiveDivider } from "./KathaArchiveDivider";
 
 const MAX_VISIBLE = 5;
 
@@ -261,7 +262,8 @@ export function PastChapters({
       </LayoutGroup>
 
       {!embedded && active ? (
-        <div className="mt-6 border-t border-parchment-200/30 pt-4">
+        <div className="mt-6">
+          <KathaArchiveDivider className="mb-4" />
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400/90">
             On this spread
           </p>

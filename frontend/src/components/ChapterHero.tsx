@@ -44,10 +44,25 @@ export function ChapterHero({
   const rangeLabel =
     entry.range.label?.trim() ||
     (entry.range.from && entry.range.to ? formatRange(entry.range.from, entry.range.to) : "");
-  const themeHints = useMemo(
-    () => [...entry.chapter.tags, entry.material.thread.label].filter(Boolean),
-    [entry.chapter.tags, entry.material.thread.label],
-  );
+  const themeHints = useMemo(() => {
+    const hints: string[] = [...entry.chapter.tags];
+    const cf = entry.chapter.carryForward;
+    if (cf) {
+      for (const g of cf.evidence ?? []) {
+        const lab = g.label?.trim();
+        if (lab) hints.push(lab);
+        for (const it of g.items ?? []) {
+          const t = it.trim();
+          if (t && t.split(/\s+/).filter(Boolean).length <= 5) {
+            hints.push(t);
+          }
+        }
+      }
+    } else if (entry.material.thread.label?.trim()) {
+      hints.push(entry.material.thread.label.trim());
+    }
+    return hints.filter(Boolean);
+  }, [entry.chapter.tags, entry.chapter.carryForward, entry.material.thread.label]);
   const openingBlock = useMemo(() => {
     const parts = [entry.chapter.openingLine.trim(), ...entry.chapter.body.map((p) => p.trim())].filter(
       Boolean,
@@ -70,7 +85,7 @@ export function ChapterHero({
       initial="hidden"
       animate="visible"
       variants={chapterRevealVariants}
-      className={`mb-8 border-b border-parchment-200/45 pb-8 ${focusMode ? "sm:pb-10" : ""}`}
+      className={`mb-0 w-full max-w-3xl pb-8 ${focusMode ? "sm:pb-10" : ""}`}
     >
       <motion.div
         initial={{ opacity: 0, y: 8 }}
@@ -102,7 +117,7 @@ export function ChapterHero({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 10 }}
         transition={{ duration: 0.28 }}
-        className={`mt-6 max-w-3xl whitespace-pre-line font-sans leading-[1.75] text-ink-800 ${focusMode ? "text-xl" : "text-lg sm:text-[1.125rem]"}`}
+        className={`mt-6 whitespace-pre-line font-sans leading-[1.75] text-ink-800 ${focusMode ? "text-xl" : "text-lg sm:text-[1.125rem]"}`}
       >
         {highlightedOpening}
       </motion.div>

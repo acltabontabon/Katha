@@ -105,6 +105,23 @@ func toDTO(story domain.Katha) KathaDTO {
 		cp := *story.Chapter.ClosingLine
 		closing = &cp
 	}
+	var carryDTO *ChapterCarryForwardDTO
+	if cf := story.Chapter.CarryForward; cf != nil {
+		ev := make([]ChapterEvidenceGroupDTO, 0, len(cf.Evidence))
+		for _, g := range cf.Evidence {
+			ev = append(ev, ChapterEvidenceGroupDTO{
+				Label: g.Label,
+				Items: append([]string(nil), g.Items...),
+			})
+		}
+		carryDTO = &ChapterCarryForwardDTO{
+			Summary:       cf.Summary,
+			TalkingPoints: append([]string(nil), cf.TalkingPoints...),
+			Evidence:      ev,
+			Takeaway:      cf.Takeaway,
+			NextThread:    cf.NextThread,
+		}
+	}
 	return KathaDTO{
 		ID:        story.ID,
 		CreatedAt: story.CreatedAt.Format(time.RFC3339),
@@ -127,6 +144,7 @@ func toDTO(story domain.Katha) KathaDTO {
 			Body:         append([]string(nil), story.Chapter.Body...),
 			ClosingLine:  closing,
 			Tags:         append([]string(nil), story.Chapter.Tags...),
+			CarryForward: carryDTO,
 		},
 		Material: ChapterMaterialDTO{
 			Fragments: frags,

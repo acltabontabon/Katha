@@ -100,6 +100,19 @@ export interface ChapterSource {
   scannedSources: number;
 }
 
+export interface ChapterEvidenceGroup {
+  label: string;
+  items: string[];
+}
+
+export interface ChapterCarryForward {
+  summary: string;
+  talkingPoints: string[];
+  evidence: ChapterEvidenceGroup[];
+  takeaway: string;
+  nextThread: string;
+}
+
 export interface ChapterNarrative {
   number: number;
   title: string;
@@ -107,6 +120,7 @@ export interface ChapterNarrative {
   body: string[];
   closingLine: string | null;
   tags: string[];
+  carryForward?: ChapterCarryForward;
 }
 
 export interface MaterialFragment {

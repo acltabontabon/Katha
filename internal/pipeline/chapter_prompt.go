@@ -40,7 +40,7 @@ func buildChapterUserPrompt(
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Chapter number: %d\nWriting mode: %s\nRange label: %s\n\n", chapterNum, writingMode, rangeLabel))
-	b.WriteString("Story material (fragments are factual slips; thread.label/thread.summary are a distinct interpretive layer—see rules):\n")
+	b.WriteString("Story material (fragments are factual slips; chapter.carryForward is a short grounded note after the chapter—plain language, evidence, optional next thread and takeaway—see rules):\n")
 	b.WriteString(string(matJSON))
 	b.WriteString("\n\nrecentTitles (avoid repeating or closely mimicking; avoid same meaning as recent prep/foundation-style titles):\n")
 	b.WriteString(string(rt))
@@ -57,15 +57,31 @@ Writing-mode tone:
 - year_to_date: broader patterns are fine; avoid generic inspirational phrasing.
 
 Rules:
-- Return JSON with keys "chapter" and "material" only. material contains only "thread" with "label" and "summary" (no fragments array).
+- Return JSON with key "chapter" only. Do not include a material object.
 - chapter.title: 3–8 words; specific to the dominant work (repos, flows, tools from fragments); avoid prefixes "A chapter of", "Refactoring and", "Improvements to", "Updates and"; avoid overused words: quiet, refinement, improvements, construction, alignment, tooling.
 - chapter.openingLine: one sentence, at most 30 words, first-person or close reflective voice.
 - chapter.body: 2–4 paragraphs (each array entry is one paragraph), each paragraph 2–4 sentences. Each paragraph must name at least one concrete project, tool, or detail drawn from the fragments (repo name, path segment, or slip text). Paragraph roles: (1) what I worked on, (2) pattern or tension I noticed, (3) what it means next only if grounded. Do not list commits. Do not invent outcomes.
 - chapter.closingLine: optional string or null; if set, at most 8 words, memorable, not generic; otherwise null.
 - chapter.tags: 2–5 lowercase specific phrases; never: github, gitlab, test, fix, update, commit, refactor, work, repo as standalone tags.
-- material.thread.label: 2–5 words; specific, not generic slogans (avoid "Foundations Laid", "Threads Across Work", "Edges Without Walls", "Work in Motion").
-- material.thread.summary: exactly 1–2 sentences; start with a capital letter; end with . ? or ! ; must add interpretation not already stated in chapter.title, chapter.openingLine, or chapter.body: name a cross-repo pattern, setup-heavy stretch, or concrete through-line using fragment anchors. Do not repeat phrasing from the main chapter.
+- chapter.carryForward.summary (required): exactly 1–2 sentences; prefer 1; start with a capital letter; end with . ? or ! ; plain reusable description of what happened in this period; name concrete work from fragments; do not repeat phrasing from chapter.title, openingLine, or body; avoid generic lines like "I worked on improvements."; do NOT put reflection or caveats here (move those to takeaway)—avoid hedging like "some pieces still felt preparatory", "but the structure was solid enough", "it kept moving forward", "no single clean headline yet"; avoid corporate filler (improved user experience, streamlined workflows, robust and scalable, stakeholder impact, enhanced productivity, significant improvements, overall usability, reusable summary, continuous improvement, vague "enhanced usability" phrasing). Good: "I extended the Litmus graph view modes and aligned the dependencies needed for the service-based approach."
+- chapter.carryForward.talkingPoints (optional): `)
+	b.WriteString(carryForwardTalkingPointsRule(writingMode))
+	b.WriteString(`; omit the array or use [] unless each line adds something clearly beyond carryForward.summary. Prefer []. If present: one short sentence each; concrete; no padding; no fake production or business impact unless the chapter body clearly supports it; prefer grounded verbs (reviewed, tightened, added, started, cleaned up, made clearer) over vague uplift.
+- chapter.carryForward.evidence (optional): omit or [] if none. When present, each label and item must come from material.fragments only—group, merge, or lightly rephrase slip text; do not invent work or repos; items are not raw commit messages; preserve identifiers and proper names (WritingToneType, TimeRangeTabs, GitHub, GitLab, Ollama, SFTP, S3, JSON, LocalStack, Katha). Labels: exactly 2–4 words; clean noun phrase; natural casing (not title-case soup); reject malformed labels like "Team service-based", "Functionality implementation", "Components update", "Work changes"; prefer "Graph view modes", "Service-based structure", "Local/service boundary", "Dependency alignment", "Setup flow", "Source connection". Items: exactly 2–5 words each; prefer nouns over verbs; do not begin items with Added, Ensured, Checked, Aligned, Updated, Made, Implemented, Refactored, Introduced, Created; never sentence fragments or commit prose; prefer "new graph modes", "dependency alignment", "local/service interaction", "component boundaries", "setup cleanup".
+- chapter.carryForward.takeaway (optional): omit or "" if none. When set: one sentence; what became clearer; grounded, not motivational; avoid empty abstractions like "shared signal", "careful separation", or "pattern of setup-heavy tasks" unless tied to a concrete outcome from the chapter.
+- chapter.carryForward.nextThread (optional): omit or "" if none. When set: one sentence; specific and concrete; name the actual next focus (boundary, alignment, mode, gap); not Jira-speak ("Continue improving the system"); ban vague phrases like "local enhancements", "improve the system", "continue refinement". Good: "Tighten the local/service boundary and finish the dependency alignment."
 - Avoid overused stock phrases across the whole JSON: "no single headline", "not flashy but necessary", "quiet work", "laying the groundwork", "setting up for something else", "piece by piece", "future features", "solid base" — at most one light use in the entire chapter if any.
 `)
 	return b.String()
+}
+
+func carryForwardTalkingPointsRule(writingMode string) string {
+	switch writingMode {
+	case "field_note":
+		return "at most 2 strings"
+	case "monthly_arc", "year_to_date":
+		return "at most 4 strings"
+	default:
+		return "at most 3 strings (chapter mode)"
+	}
 }

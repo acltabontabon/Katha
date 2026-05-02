@@ -126,6 +126,33 @@ label 2–5 words, specific, not generic slogans; summary 1–2 sentences with a
 	return v, diag, nil
 }
 
+func (g *OllamaJournalGenerator) repairCarryForward(
+	ctx context.Context,
+	model string,
+	cf domain.ChapterCarryForward,
+	chapterText, issues, writingMode, materialJSON string,
+) (domain.ChapterCarryForward, domain.GenerationStageDiagnostics, error) {
+	cur, _ := json.Marshal(cf)
+	prompt := fmt.Sprintf(`Rewrite chapter.carryForward only. Current JSON: %s
+Writing mode: %s
+Validation issues: %s
+Main chapter text (do not repeat phrasing in summary, talking points, or evidence): %s
+Material fragments: %s
+Rules: summary required (1–2 sentences, prefer 1; anchored in fragments; plain reusable "what happened"—no reflection or caveats in summary, move those to takeaway). talkingPoints, evidence, takeaway, and nextThread are optional—omit or use empty arrays/strings rather than filler. Evidence: labels exactly 2–4 words, clean noun phrase, natural casing; reject malformed labels like "Team service-based" or "Functionality implementation"; items exactly 2–5 words, prefer nouns, do not start items with Added/Ensured/Checked/Aligned/Updated/Made/Implemented/Refactored/Introduced/Created; only from material.fragments (group or lightly rephrase); preserve identifiers (WritingToneType, TimeRangeTabs, GitHub, Ollama, LocalStack, etc.). nextThread: one concrete sentence naming the next focus; ban "local enhancements", "improve the system", "continue refinement". Good summary: "I extended the Litmus graph view modes and aligned the dependencies needed for the service-based approach." Good nextThread: "Tighten the local/service boundary and finish the dependency alignment." talkingPoints at most per mode (%s); prefer [] unless each line is short and clearly distinct from summary. Return JSON only: {"carryForward":{"summary":"...","talkingPoints":[],"evidence":[],"takeaway":"","nextThread":""}}`,
+		string(cur), writingMode, issues, chapterText, materialJSON, carryForwardTalkingPointsRule(writingMode))
+	raw, diag, err := g.callRepairJSON(ctx, model, "repair:carryForward", prompt, ollamaRepairCarryForwardJSONSchema)
+	if err != nil {
+		return domain.ChapterCarryForward{}, diag, err
+	}
+	var wrap struct {
+		CarryForward domain.ChapterCarryForward `json:"carryForward"`
+	}
+	if err := json.Unmarshal(raw, &wrap); err != nil {
+		return domain.ChapterCarryForward{}, diag, err
+	}
+	return wrap.CarryForward, diag, nil
+}
+
 func (g *OllamaJournalGenerator) callRepairJSON(
 	ctx context.Context,
 	modelName, stage, userPrompt string,

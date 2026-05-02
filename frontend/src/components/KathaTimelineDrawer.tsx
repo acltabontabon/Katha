@@ -3,6 +3,8 @@ import { AnimatePresence } from "./ui/AnimatePresence";
 import { X } from "lucide-react";
 import type { KathaEntry } from "../types";
 import { fragmentProjectDisplayName, joinFragmentDetails } from "../lib/fragmentDisplay";
+import { humanizeFragmentSourceName } from "../lib/postStory";
+import { KathaArchiveDivider } from "./KathaArchiveDivider";
 
 type Props = {
   open: boolean;
@@ -35,23 +37,26 @@ export function KathaTimelineDrawer({ open, onClose, entry }: Props) {
             transition={{ type: "spring", stiffness: 320, damping: 34 }}
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-parchment-200 bg-parchment-50 shadow-paper"
           >
-            <div className="flex items-center justify-between border-b border-parchment-200 px-5 py-4">
-              <h2
-                id="evidence-trail-title"
-                className="font-serif text-lg font-semibold text-ink-900"
-              >
-                Source material
-              </h2>
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={onClose}
-                className="rounded-full p-2 text-ink-500 hover:bg-parchment-200/60 hover:text-ink-700"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" strokeWidth={2} />
-              </motion.button>
+            <div className="shrink-0">
+              <div className="flex items-center justify-between px-5 py-4">
+                <h2
+                  id="evidence-trail-title"
+                  className="font-serif text-lg font-semibold text-ink-900"
+                >
+                  Source material
+                </h2>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={onClose}
+                  className="rounded-full p-2 text-ink-500 hover:bg-parchment-200/60 hover:text-ink-700"
+                  aria-label="Close"
+                >
+                  <X className="h-5 w-5" strokeWidth={2} />
+                </motion.button>
+              </div>
+              <KathaArchiveDivider variant="compact" />
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -61,7 +66,7 @@ export function KathaTimelineDrawer({ open, onClose, entry }: Props) {
               {entry && (
                 <div className="space-y-5 text-sm leading-relaxed text-ink-700">
                   {entry.material.fragments.map((f) => {
-                    const name = fragmentProjectDisplayName(f);
+                    const name = humanizeFragmentSourceName(f) ?? fragmentProjectDisplayName(f);
                     const line = joinFragmentDetails(f.details);
                     const fullPath = f.source?.trim();
                     const tip = fullPath && fullPath.toLowerCase() !== name.toLowerCase() ? fullPath : undefined;

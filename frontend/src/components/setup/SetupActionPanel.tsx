@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import { KathaArchiveDivider } from "../KathaArchiveDivider";
 
 type Props = {
   primaryLabel: string;
@@ -20,7 +21,9 @@ export function SetupActionPanel({
   secondaryDisabled,
 }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-parchment-200/70 bg-parchment-50/95 pt-3">
+    <div className="bg-parchment-50/95">
+      <KathaArchiveDivider variant="compact" />
+      <div className="flex flex-wrap items-center gap-2 pt-3">
       <button
         type="button"
         onClick={primaryAction}
@@ -42,6 +45,7 @@ export function SetupActionPanel({
           {secondaryLabel}
         </button>
       )}
+      </div>
     </div>
   );
 }

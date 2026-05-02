@@ -1,5 +1,6 @@
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { KathaArchiveDivider } from "./KathaArchiveDivider";
 
 type Props = {
   /** Optional wrapper classes from the parent (e.g. alignment tweaks). */
@@ -17,8 +18,6 @@ const menuPanelClass =
 
 const menuItemClass =
   "flex w-full items-center rounded-md px-2.5 py-1.5 text-left font-sans text-[13px] leading-snug text-ink-600/95 transition-colors hover:bg-parchment-200/35 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-300/60";
-
-const menuSepClass = "my-1 border-t border-parchment-200/35";
 
 export function ChapterJournalActions({
   className = "",
@@ -107,7 +106,9 @@ export function ChapterJournalActions({
               {focusMode ? "Exit focus mode" : "Focus mode"}
             </button>
 
-            <div className={menuSepClass} role="separator" aria-hidden />
+            <div className="my-1 px-1.5" role="separator" aria-hidden>
+              <KathaArchiveDivider variant="compact" />
+            </div>
 
             <button
               type="button"
