@@ -1,17 +1,15 @@
-package bootstrap
+package ollama
 
 import (
 	"context"
 	"net/http"
 	"time"
-
-	"Katha/internal/ollama"
 )
 
 const (
 	DefaultModel         = "qwen3:8b"
-	DefaultEndpoint      = ollama.DefaultBaseURL
-	manualInstallURLMac  = "https://ollama.com/download/mac"
+	DefaultEndpoint      = DefaultBaseURL
+	manualInstallURLMac  = "https://com/download/mac"
 	testPrompt           = "Write one short, grounded sentence about a productive coding day. Plain English. No filler."
 	defaultHTTPTimeout   = 25 * time.Second
 	defaultStartupWait   = 20 * time.Second
@@ -158,5 +156,5 @@ func NewOllamaBootstrapper() *DefaultOllamaBootstrapper {
 }
 
 func (b *DefaultOllamaBootstrapper) baseURL() string {
-	return ollama.ResolveBaseURL()
+	return ResolveBaseURL()
 }

@@ -6,16 +6,16 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/bootstrap"
 	"Katha/internal/domain"
 	intgithub "Katha/internal/integration/github"
+	"Katha/internal/ollama"
 )
 
 func resolveModelName(_ string, _ string) string {
-	return bootstrap.DefaultModel
+	return ollama.DefaultModel
 }
 
-func toSetupDTO(status bootstrap.SetupStatus, modelName string, setupCompleted bool, isAutoStart bool) SetupStatusDTO {
+func toSetupDTO(status ollama.SetupStatus, modelName string, setupCompleted bool, isAutoStart bool) SetupStatusDTO {
 	return SetupStatusDTO{
 		Installed:          status.Installed,
 		Running:            status.Running,

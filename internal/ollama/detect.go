@@ -1,4 +1,4 @@
-package bootstrap
+package ollama
 
 import (
 	"context"
@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"Katha/internal/homebrew"
 )
 
 type apiTagsResult struct {
@@ -94,15 +96,15 @@ func (b *DefaultOllamaBootstrapper) lookupOllamaCLI(ctx context.Context) (path s
 	// macOS GUI apps (including release builds opened from Finder) often get a minimal PATH
 	// without Homebrew. Brew still installs ollama next to brew; resolve the same way as install.
 	if runtime.GOOS == "darwin" {
-		res := ResolveHomebrew()
+		res := homebrew.ResolveHomebrew()
 		if res.Found && res.Path != "" {
 			candidate := filepath.Join(filepath.Dir(res.Path), "ollama")
-			if isExecutableFile(candidate) {
+			if homebrew.IsExecutableFile(candidate) {
 				return candidate, true
 			}
 		}
 		for _, candidate := range []string{"/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"} {
-			if isExecutableFile(candidate) {
+			if homebrew.IsExecutableFile(candidate) {
 				return candidate, true
 			}
 		}

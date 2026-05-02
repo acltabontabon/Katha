@@ -4,9 +4,9 @@ import (
 	"os"
 
 	activitygithub "Katha/internal/activity/github"
-	"Katha/internal/bootstrap"
 	"Katha/internal/credentials"
 	intgithub "Katha/internal/integration/github"
+	"Katha/internal/ollama"
 	"Katha/internal/pipeline"
 	srcgithub "Katha/internal/source/github"
 	srcgitlab "Katha/internal/source/gitlab"
@@ -32,10 +32,10 @@ func NewApp() *App {
 		aggregator:       pipeline.SimpleAggregator{},
 		generator:        pipeline.NewOllamaJournalGenerator(),
 		chapterRepo:      store.NewMemoryChapterRepository(),
-		bootstrapper:     bootstrap.NewOllamaBootstrapper(),
+		bootstrapper:     ollama.NewOllamaBootstrapper(),
 		settingsStore:    store.NewFileSettingsStore(settingsPath),
 		credentialStore:  credentialStore,
 		githubClient:     githubClient,
-		defaultModelName: bootstrap.DefaultModel,
+		defaultModelName: ollama.DefaultModel,
 	}
 }

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"Katha/internal/bootstrap"
 	"Katha/internal/domain"
+	"Katha/internal/ollama"
 )
 
 // thinkingTraceRE strips Qwen-style reasoning wrappers that break naive {…} extraction.
@@ -139,5 +139,5 @@ var _ domain.JournalGenerator = (*OllamaJournalGenerator)(nil)
 
 // DefaultJournalModel returns the bundled default model name.
 func DefaultJournalModel() string {
-	return bootstrap.DefaultModel
+	return ollama.DefaultModel
 }

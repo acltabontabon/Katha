@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"Katha/internal/bootstrap"
 	"Katha/internal/domain"
 	"Katha/internal/ollama"
 	"Katha/internal/source"
@@ -48,10 +47,10 @@ func (a *App) startup(ctx context.Context) {
 		a.settings = settings
 		ollama.SetAppHostOverride(strings.TrimSpace(settings.OllamaHost))
 		a.setupCompleted = settings.SetupCompleted || settings.LocalAIReady
-		a.defaultModelName = bootstrap.DefaultModel
+		a.defaultModelName = ollama.DefaultModel
 		needsModelPersist := false
-		if settings.ModelName == "" || settings.ModelName == "llama3.2:3b" || settings.ModelName == "qwen2.5:7b" || settings.ModelName != bootstrap.DefaultModel {
-			a.settings.ModelName = bootstrap.DefaultModel
+		if settings.ModelName == "" || settings.ModelName == "llama3.2:3b" || settings.ModelName == "qwen2.5:7b" || settings.ModelName != ollama.DefaultModel {
+			a.settings.ModelName = ollama.DefaultModel
 			needsModelPersist = true
 		}
 		if settings.SelectedDefaultRange == "" {

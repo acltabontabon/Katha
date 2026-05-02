@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"Katha/internal/bootstrap"
 	"Katha/internal/credentials"
 	"Katha/internal/domain"
 	intgithub "Katha/internal/integration/github"
+	"Katha/internal/ollama"
 	srcgithub "Katha/internal/source/github"
 	srcgitlab "Katha/internal/source/gitlab"
 	"Katha/internal/store"
@@ -39,7 +39,7 @@ type App struct {
 	// Single chapter store: NewApp uses an in-memory placeholder until startup replaces it
 	// with SQLite (or a fresh in-memory repo on DB failure). Nothing is merged across both.
 	chapterRepo      domain.ChapterRepository
-	bootstrapper     bootstrap.OllamaBootstrapper
+	bootstrapper     ollama.OllamaBootstrapper
 	settingsStore    store.SettingsStore
 	credentialStore  credentials.Store
 	githubClient     intgithub.Client
@@ -320,57 +320,57 @@ type StartupContextDTO struct {
 
 // LocalAIDiagnosticsDTO mirrors bootstrap.LocalAIDiagnostics for the Wails API.
 type LocalAIDiagnosticsDTO struct {
-	APIReachable     bool                      `json:"apiReachable"`
-	APIServerStatus  string                    `json:"apiServerStatus"`
-	APIEndpoint      string                    `json:"apiEndpoint"`
-	APIError         string                    `json:"apiError"`
-	DesktopAppFound  bool                      `json:"desktopAppFound"`
-	DesktopAppPath   string                    `json:"desktopAppPath"`
-	CLIFound         bool                      `json:"cliFound"`
-	CLIPath          string                    `json:"cliPath"`
-	CLIStatus        string                    `json:"cliStatus"`
-	RunningProcesses []bootstrap.OllamaProcess `json:"runningProcesses"`
-	ExpectedModel    string                    `json:"expectedModel"`
-	InstalledModels  []string                  `json:"installedModels"`
-	ModelAvailable   bool                      `json:"modelAvailable"`
-	ModelStatus      string                    `json:"modelStatus"`
-	Readiness        string                    `json:"readiness"`
-	CanGenerate      bool                      `json:"canGenerate"`
-	CanInstall       bool                      `json:"canInstall"`
-	CanStart         bool                      `json:"canStart"`
-	CanPullModel     bool                      `json:"canPullModel"`
-	LastCheckAt      string                    `json:"lastCheckAt"`
-	Platform         string                    `json:"platform"`
-	AppDataPath      string                    `json:"appDataPath"`
+	APIReachable     bool                   `json:"apiReachable"`
+	APIServerStatus  string                 `json:"apiServerStatus"`
+	APIEndpoint      string                 `json:"apiEndpoint"`
+	APIError         string                 `json:"apiError"`
+	DesktopAppFound  bool                   `json:"desktopAppFound"`
+	DesktopAppPath   string                 `json:"desktopAppPath"`
+	CLIFound         bool                   `json:"cliFound"`
+	CLIPath          string                 `json:"cliPath"`
+	CLIStatus        string                 `json:"cliStatus"`
+	RunningProcesses []ollama.OllamaProcess `json:"runningProcesses"`
+	ExpectedModel    string                 `json:"expectedModel"`
+	InstalledModels  []string               `json:"installedModels"`
+	ModelAvailable   bool                   `json:"modelAvailable"`
+	ModelStatus      string                 `json:"modelStatus"`
+	Readiness        string                 `json:"readiness"`
+	CanGenerate      bool                   `json:"canGenerate"`
+	CanInstall       bool                   `json:"canInstall"`
+	CanStart         bool                   `json:"canStart"`
+	CanPullModel     bool                   `json:"canPullModel"`
+	LastCheckAt      string                 `json:"lastCheckAt"`
+	Platform         string                 `json:"platform"`
+	AppDataPath      string                 `json:"appDataPath"`
 }
 
 type LocalWriterStatusDTO struct {
-	Provider           string                    `json:"provider"`
-	Status             string                    `json:"status"`
-	Endpoint           string                    `json:"endpoint"`
-	APIServerReachable bool                      `json:"apiServerReachable"`
-	APIServerStatus    string                    `json:"apiServerStatus"`
-	APIServerError     string                    `json:"apiServerError"`
-	Installed          bool                      `json:"installed"`
-	Running            bool                      `json:"running"`
-	CLIFound           bool                      `json:"cliFound"`
-	CLIPath            string                    `json:"cliPath"`
-	CLIStatus          string                    `json:"cliStatus"`
-	DesktopAppFound    bool                      `json:"desktopAppFound"`
-	DesktopAppPath     string                    `json:"desktopAppPath"`
-	RunningProcesses   []bootstrap.OllamaProcess `json:"runningProcesses"`
-	ModelPresent       bool                      `json:"modelPresent"`
-	ModelAvailable     bool                      `json:"modelAvailable"`
-	ModelStatus        string                    `json:"modelStatus"`
-	ModelName          string                    `json:"modelName"`
-	InstalledModels    []string                  `json:"installedModels"`
-	CanGenerate        bool                      `json:"canGenerate"`
-	CanInstall         bool                      `json:"canInstall"`
-	CanStart           bool                      `json:"canStart"`
-	CanPullModel       bool                      `json:"canPullModel"`
-	ErrorMessage       string                    `json:"errorMessage"`
-	CheckedAt          string                    `json:"checkedAt"`
-	Diagnostics        LocalAIDiagnosticsDTO     `json:"diagnostics"`
+	Provider           string                 `json:"provider"`
+	Status             string                 `json:"status"`
+	Endpoint           string                 `json:"endpoint"`
+	APIServerReachable bool                   `json:"apiServerReachable"`
+	APIServerStatus    string                 `json:"apiServerStatus"`
+	APIServerError     string                 `json:"apiServerError"`
+	Installed          bool                   `json:"installed"`
+	Running            bool                   `json:"running"`
+	CLIFound           bool                   `json:"cliFound"`
+	CLIPath            string                 `json:"cliPath"`
+	CLIStatus          string                 `json:"cliStatus"`
+	DesktopAppFound    bool                   `json:"desktopAppFound"`
+	DesktopAppPath     string                 `json:"desktopAppPath"`
+	RunningProcesses   []ollama.OllamaProcess `json:"runningProcesses"`
+	ModelPresent       bool                   `json:"modelPresent"`
+	ModelAvailable     bool                   `json:"modelAvailable"`
+	ModelStatus        string                 `json:"modelStatus"`
+	ModelName          string                 `json:"modelName"`
+	InstalledModels    []string               `json:"installedModels"`
+	CanGenerate        bool                   `json:"canGenerate"`
+	CanInstall         bool                   `json:"canInstall"`
+	CanStart           bool                   `json:"canStart"`
+	CanPullModel       bool                   `json:"canPullModel"`
+	ErrorMessage       string                 `json:"errorMessage"`
+	CheckedAt          string                 `json:"checkedAt"`
+	Diagnostics        LocalAIDiagnosticsDTO  `json:"diagnostics"`
 }
 
 // ChapterSummaryDTO is a lightweight row for the recent-chapters list.

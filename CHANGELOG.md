@@ -8,26 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Year-to-date writing:** activity is compressed into a deterministic **Year Brief** (themes, projects, caps) before a single local generation call; one structural **JSON repair** pass on malformed model output; failure cards can show **compressed theme count**, **final prompt material count**, JSON repair flags, and **content repair** diagnostics (**fields touched**, validation reasons **before** and **after** targeted repairs). Katha does **not** synthesize a placeholder chapter when checks still fail.
+- **Year-to-date writing:** activity is compressed into a **Year Brief** before generation; includes JSON repair for malformed model output and diagnostic flags for failed checks.
 
 ### Changed
-- **Year-to-date chapter body:** validation treats the body as one unit (**2–3** paragraphs, **4–9** sentences total, **≤5** sentences per paragraph, **1-sentence** opening or closing allowed) instead of requiring **2–4** sentences in every paragraph; **chapter, monthly arc, and field note** body rules are unchanged. Body repair for YTD follows the same shape and includes **material anchors**.
-- **Reader:** arc / long-range post-memory section title is **Carry it forward** (was **Use this later**), including markdown export; **Line to keep** (optional closing line) sits **inside** the same card as takeaway / memory / carry-forward when both are present, with a light in-card divider; removed the extra **A phrase worth carrying** line under Line to keep.
+- **Year-to-date chapter body:** relaxed validation rules for paragraph and sentence counts (2–3 paragraphs total).
+- **Reader:** updated section titles and UI layout for carry-forward memories and "Line to keep" cards.
 
 ### Fixed
-- **Year-to-date:** carry-forward parsing and repair are aligned with the YTD JSON shape (no hard reject on mixed-mode carry-forward objects); optional **closing line** falls back to empty after a failed targeted repair instead of failing the whole chapter when rules still fail.
+- **Year-to-date:** improved carry-forward parsing and fallback logic for failed repairs.
 
 ### Changed (internal)
-- **Go layout:** split large `app.go` / `generator_ollama.go` / `bootstrap/ollama.go` into smaller same-package files for readability; shared multiline parsing in `internal/source`; GitLab UI host string via `gitlab.DisplayHost`. No intentional API or behavior change. Follow-ups: further split `generator_ollama.go` (still large), optional GitHub client layering cleanup.
-- **`go vet`:** `OllamaJournalGenerator` now uses pointer receivers (fixes copy-lock warnings); `NewOllamaJournalGenerator` returns `*OllamaJournalGenerator`.
-- **Dead code:** removed unused Wails-bound methods (`History`, skip/setup helpers, host/source toggles), unused `domain.ModelProvider`, unused `GitHubTokenStore` type alias, duplicate `LocalWriterStatusDTO` / internal probe JSON-alias fields, orphan setup components (`ReadyState`, `SetupStep`), empty `katha-releases/` dir; replaced `maxInt` with built-in `max`.
-- **Tests:** root `package main` tests colocated as `app_chapters_test.go` and `app_dto_map_test.go` (replacing `app_test.go` / `app_ollama_copy_test.go`); behavior unchanged.
+- **Refactoring:** reorganized project structure into capability-based packages (`internal/ollama`, `internal/homebrew`).
+- **Cleanup:** removed unused methods, types, and empty directories; updated `OllamaJournalGenerator` to use pointer receivers.
+- **Tests:** consolidated and colocated root package tests.
 
 ### Fixed
-- **Setup:** failed GitHub/GitLab verify no longer closes the setup screen if onboarding was already complete.
-### Changed
-- **`GetSetupStatus`:** skips Ollama generate; uses reachability + saved “last good” test when the model still matches.
-- **Setup:** no GitHub/GitLab → setup on launch; **Back to Katha** ignored until a source is connected.
+- **Setup:** fixed screen closing behavior on failed source verification.
+- **`GetSetupStatus`:** optimized by skipping redundant Ollama generation checks.
+- **Onboarding:** improved source connection requirements during launch.
 
 ## [0.1.6] - 2026-05-01
 ### Added

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/bootstrap"
 	"Katha/internal/domain"
 	intgithub "Katha/internal/integration/github"
 	"Katha/internal/ollama"
@@ -89,7 +88,7 @@ func (a *App) GetStartupContext() (StartupContextDTO, error) {
 func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 	modelName := a.defaultModelName
 	probe := a.bootstrapper.Probe(a.ctx, modelName)
-	if probe.Readiness == bootstrap.ProbeStatusNotRunning && probe.CanStart {
+	if probe.Readiness == ollama.ProbeStatusNotRunning && probe.CanStart {
 		if err := a.bootstrapper.TryAutoStart(a.ctx); err == nil {
 			probe = a.bootstrapper.Probe(a.ctx, modelName)
 		}
@@ -116,7 +115,7 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 		CLIStatus:          probe.CLIStatus,
 		DesktopAppFound:    probe.DesktopAppFound,
 		DesktopAppPath:     probe.DesktopAppPath,
-		RunningProcesses:   append([]bootstrap.OllamaProcess(nil), probe.RunningProcesses...),
+		RunningProcesses:   append([]ollama.OllamaProcess(nil), probe.RunningProcesses...),
 		ModelPresent:       probe.ModelPresent,
 		ModelAvailable:     probe.ModelAvailable,
 		ModelStatus:        probe.ModelStatus,
@@ -138,7 +137,7 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 			CLIFound:         details.CLIFound,
 			CLIPath:          details.CLIPath,
 			CLIStatus:        details.CLIStatus,
-			RunningProcesses: append([]bootstrap.OllamaProcess(nil), details.RunningProcesses...),
+			RunningProcesses: append([]ollama.OllamaProcess(nil), details.RunningProcesses...),
 			ExpectedModel:    details.ExpectedModel,
 			InstalledModels:  append([]string(nil), details.InstalledModels...),
 			ModelAvailable:   details.ModelAvailable,
@@ -153,7 +152,7 @@ func (a *App) CheckLocalWriter() (LocalWriterStatusDTO, error) {
 			AppDataPath:      details.AppDataPath,
 		},
 	}
-	if probe.Readiness == bootstrap.ProbeStatusReady || probe.Readiness == bootstrap.ProbeStatusServerRunningCLIMissing {
+	if probe.Readiness == ollama.ProbeStatusReady || probe.Readiness == ollama.ProbeStatusServerRunningCLIMissing {
 		a.settings.LastLocalAIReadyAt = now
 		a.settings.LastLocalAIReadyModel = probe.SelectedModel
 		_ = a.settingsStore.Save(a.ctx, a.settings)
@@ -177,7 +176,7 @@ func (a *App) computeNeedsOnboarding(localAIReady bool) bool {
 
 func (a *App) RunSetup(modelName string) (SetupStatusDTO, error) {
 	resolvedModel := resolveModelName(modelName, a.defaultModelName)
-	status := a.bootstrapper.Bootstrap(a.ctx, resolvedModel, func(s bootstrap.SetupStatus) {
+	status := a.bootstrapper.Bootstrap(a.ctx, resolvedModel, func(s ollama.SetupStatus) {
 		a.emitSetupProgress(s, resolvedModel)
 	})
 	dto := toSetupDTO(status, resolvedModel, a.setupCompleted, false)
@@ -310,7 +309,7 @@ func (a *App) selectedRange() string {
 	return a.settings.SelectedDefaultRange
 }
 
-func (a *App) emitSetupProgress(status bootstrap.SetupStatus, modelName string) {
+func (a *App) emitSetupProgress(status ollama.SetupStatus, modelName string) {
 	dto := toSetupDTO(status, modelName, a.setupCompleted, false)
 	dto.LocalAIReady = dto.Installed && dto.Running && dto.ModelAvailable && dto.TestPassed
 	dto.GitHubConnected = a.settings.GitHubConnected

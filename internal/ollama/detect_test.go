@@ -1,4 +1,4 @@
-package bootstrap
+package ollama
 
 import (
 	"context"
@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"Katha/internal/ollama"
 )
 
 func TestParseTagsModelsJSON_detectsQwen38b(t *testing.T) {
@@ -39,8 +37,8 @@ func TestProbe_APIReachable_CLIMissing_readyWhenModelPresent(t *testing.T) {
 		_, _ = w.Write([]byte(`{"models":[{"name":"qwen3:8b"}]}`))
 	}))
 	defer srv.Close()
-	ollama.SetAppHostOverride(srv.URL)
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride(srv.URL)
+	t.Cleanup(ResetAppHostOverrideForTest)
 
 	t.Setenv("PATH", t.TempDir())
 
@@ -73,8 +71,8 @@ func TestProbe_APIReachable_modelMissing(t *testing.T) {
 		_, _ = w.Write([]byte(`{"models":[{"name":"llama3:latest"}]}`))
 	}))
 	defer srv.Close()
-	ollama.SetAppHostOverride(srv.URL)
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride(srv.URL)
+	t.Cleanup(ResetAppHostOverrideForTest)
 	t.Setenv("PATH", t.TempDir())
 
 	b := NewOllamaBootstrapper()
@@ -88,8 +86,8 @@ func TestProbe_APIReachable_modelMissing(t *testing.T) {
 }
 
 func TestProbe_APIUnreachable_installNeeded(t *testing.T) {
-	ollama.SetAppHostOverride(ollama.DefaultBaseURL)
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride(DefaultBaseURL)
+	t.Cleanup(ResetAppHostOverrideForTest)
 	t.Setenv("PATH", t.TempDir())
 
 	b := NewOllamaBootstrapper()
@@ -119,8 +117,8 @@ func TestProbe_APIUnreachable_installNeeded(t *testing.T) {
 }
 
 func TestProbe_APIUnreachable_notRunningWhenCLIFound(t *testing.T) {
-	ollama.SetAppHostOverride(ollama.DefaultBaseURL)
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride(DefaultBaseURL)
+	t.Cleanup(ResetAppHostOverrideForTest)
 
 	dir := t.TempDir()
 	fake := filepath.Join(dir, "ollama")
@@ -146,8 +144,8 @@ func TestProbe_APIUnreachable_notRunningWhenCLIFound(t *testing.T) {
 }
 
 func TestProbe_APIUnreachable_customEndpoint(t *testing.T) {
-	ollama.SetAppHostOverride("http://127.0.0.1:15555")
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride("http://127.0.0.1:15555")
+	t.Cleanup(ResetAppHostOverrideForTest)
 	t.Setenv("PATH", t.TempDir())
 
 	b := NewOllamaBootstrapper()
@@ -169,8 +167,8 @@ func TestPullModelStream_postsToHTTPAPI(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"success"}` + "\n"))
 	}))
 	defer srv.Close()
-	ollama.SetAppHostOverride(srv.URL)
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride(srv.URL)
+	t.Cleanup(ResetAppHostOverrideForTest)
 
 	b := NewOllamaBootstrapper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -193,8 +191,8 @@ func TestProbe_diagnosticsSeparateAPIAndCLI(t *testing.T) {
 		_, _ = w.Write([]byte(`{"models":[]}`))
 	}))
 	defer srv.Close()
-	ollama.SetAppHostOverride(srv.URL)
-	t.Cleanup(ollama.ResetAppHostOverrideForTest)
+	SetAppHostOverride(srv.URL)
+	t.Cleanup(ResetAppHostOverrideForTest)
 	t.Setenv("PATH", t.TempDir())
 
 	b := NewOllamaBootstrapper()

@@ -1,4 +1,4 @@
-package bootstrap
+package homebrew
 
 import (
 	"context"
@@ -105,7 +105,7 @@ func TestResolveHomebrew_PATHBeatsFallback(t *testing.T) {
 func TestNewBrewInstallOllamaCommand_usesAbsoluteBrewPath(t *testing.T) {
 	ctx := context.Background()
 	want := "/opt/homebrew/bin/brew"
-	cmd := newBrewInstallOllamaCommand(ctx, want)
+	cmd := NewBrewInstallOllamaCommand(ctx, want)
 	if len(cmd.Args) < 1 || cmd.Args[0] != want {
 		t.Fatalf("Args[0]=%q full Args=%v", cmd.Args[0], cmd.Args)
 	}

@@ -1,4 +1,4 @@
-package bootstrap
+package ollama
 
 import (
 	"bufio"
@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"Katha/internal/homebrew"
 )
 
 func (b *DefaultOllamaBootstrapper) IsInstalled(ctx context.Context) bool {
@@ -246,7 +248,7 @@ func (b *DefaultOllamaBootstrapper) installOllama(ctx context.Context, onFoundOf
 	pathSeen := os.Getenv("PATH")
 	log.Printf("katha bootstrap: local AI setup PATH seen by app: %q", pathSeen)
 
-	res := ResolveHomebrew()
+	res := homebrew.ResolveHomebrew()
 	log.Printf("katha bootstrap: brew resolution found=%v path=%q detectionReason=%s", res.Found, res.Path, res.DetectionReason)
 
 	if !res.Found {
@@ -254,11 +256,11 @@ func (b *DefaultOllamaBootstrapper) installOllama(ctx context.Context, onFoundOf
 		return newBootstrapError(ErrCodeHomebrewMissing, errors.New("homebrew not found after resolver checks"))
 	}
 
-	if res.DetectionReason != HomebrewReasonPATH && onFoundOffPATH != nil {
+	if res.DetectionReason != homebrew.HomebrewReasonPATH && onFoundOffPATH != nil {
 		onFoundOffPATH("Homebrew is installed, but Katha could not access it through the app environment. I found it at " + res.Path + " and will use that directly.")
 	}
 
-	cmd := newBrewInstallOllamaCommand(ctx, res.Path)
+	cmd := homebrew.NewBrewInstallOllamaCommand(ctx, res.Path)
 	output, runErr := cmd.CombinedOutput()
 	exitCode := -1
 	var exitErr *exec.ExitError

@@ -1,4 +1,4 @@
-package bootstrap
+package homebrew
 
 import (
 	"context"
@@ -49,7 +49,7 @@ func resolveHomebrew(pathEnv string, fallbacks []brewFallback) HomebrewResolveRe
 		return HomebrewResolveResult{Found: true, Path: p, DetectionReason: HomebrewReasonPATH}
 	}
 	for _, fb := range fallbacks {
-		if isExecutableFile(fb.path) {
+		if IsExecutableFile(fb.path) {
 			return HomebrewResolveResult{Found: true, Path: fb.path, DetectionReason: fb.reason}
 		}
 	}
@@ -62,7 +62,7 @@ func lookBrewInPATH(pathEnv string) (string, bool) {
 			dir = "."
 		}
 		p := filepath.Join(dir, "brew")
-		if !isExecutableFile(p) {
+		if !IsExecutableFile(p) {
 			continue
 		}
 		abs, err := filepath.Abs(p)
@@ -75,7 +75,7 @@ func lookBrewInPATH(pathEnv string) (string, bool) {
 	return "", false
 }
 
-func isExecutableFile(path string) bool {
+func IsExecutableFile(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		return false
@@ -106,8 +106,8 @@ func brewSubprocessEnv() []string {
 	return out
 }
 
-// newBrewInstallOllamaCommand builds exec.CommandContext(ctx, brewPath, "install", "ollama") with brewSubprocessEnv.
-func newBrewInstallOllamaCommand(ctx context.Context, brewPath string) *exec.Cmd {
+// NewBrewInstallOllamaCommand builds exec.CommandContext(ctx, brewPath, "install", "ollama") with brewSubprocessEnv.
+func NewBrewInstallOllamaCommand(ctx context.Context, brewPath string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, brewPath, "install", "ollama")
 	cmd.Env = brewSubprocessEnv()
 	return cmd

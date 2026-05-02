@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"Katha/internal/bootstrap"
 	"Katha/internal/domain"
 	"Katha/internal/ollama"
 )
@@ -14,7 +13,7 @@ import (
 func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, _ domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
 	modelName := strings.TrimSpace(req.ModelName)
 	if modelName == "" {
-		modelName = bootstrap.DefaultModel
+		modelName = ollama.DefaultModel
 	}
 	startedAt := time.Now()
 	diag := domain.GenerationDiagnostics{
