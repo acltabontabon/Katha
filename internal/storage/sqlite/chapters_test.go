@@ -306,6 +306,35 @@ func TestMultipleSameRangeKeepsBoth(t *testing.T) {
 	}
 }
 
+func TestSaveChapter_rejectsUnsetRange(t *testing.T) {
+	dir := t.TempDir()
+	db, err := OpenKathaDB(filepath.Join(dir, "rangeguard.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := RunMigrations(ctx, db.Conn()); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(db)
+	k := domain.Katha{
+		Range:   domain.TimeRange{Preset: domain.RangeWeekly},
+		Chapter: domain.ChapterNarrative{Title: "No range", OpeningLine: "o", Body: []string{"p1. Two."}},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
+		Generation: domain.GenerationInfo{
+			Provider: "ollama", ModelName: "m",
+			Diagnostics: domain.GenerationDiagnostics{},
+		},
+	}
+	if err := repo.SaveChapter(ctx, &k, domain.SourceActivityCounts{}); err == nil {
+		t.Fatal("expected error when range From/To are zero")
+	}
+}
+
 func TestEmptyOptionalSectionsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	db, err := OpenKathaDB(filepath.Join(dir, "z.db"))

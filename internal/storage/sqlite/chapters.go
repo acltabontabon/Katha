@@ -37,6 +37,9 @@ func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts do
 	if k == nil {
 		return fmt.Errorf("sqlite: nil katha")
 	}
+	if k.Range.From.IsZero() || k.Range.To.IsZero() {
+		return fmt.Errorf("sqlite: chapter range start/end must be set")
+	}
 	domain.AssignChapterID(k)
 
 	story, err := buildStoryJSON(*k)

@@ -224,11 +224,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 
 	diag.FinalResult = "success"
 	diag.DurationMs = time.Since(startedAt).Milliseconds()
-	return domain.Katha{
-		Chapter:    ch,
-		Material:   mat,
-		Generation: domain.GenerationInfo{Diagnostics: diag},
-	}, nil
+	return AssemblePersistedKatha(rangeActivity, ch, mat, src, diag), nil
 }
 
 func applyContentRepairDiagnostics(diag *domain.GenerationDiagnostics, before quality.ChapterValidationIssues, after quality.ChapterValidationIssues, repairedFields []string) {
