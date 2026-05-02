@@ -215,7 +215,7 @@ func (g *OllamaJournalGenerator) repairCarryForward(
 }
 
 // repairCarryForwardSchemaForMode picks the YTD-tightened schema for year_to_date so the repair LLM
-// must emit the four required YTD carryForward fields; other modes keep the looser shared schema.
+// must emit required YTD carryForward fields (whatToContinue optional on repair); other modes keep the shared schema.
 func repairCarryForwardSchemaForMode(writingMode string) json.RawMessage {
 	if writingMode == "year_to_date" {
 		return ollamaRepairCarryForwardYTDJSONSchema
@@ -227,6 +227,14 @@ func repairCarryForwardSchemaForMode(writingMode string) json.RawMessage {
 // so it is unit-testable without a live LLM. The "Material anchors" line gives the model the exact
 // ground-truth vocabulary for whatMovedForwardLines so a returned bullet does not fail
 // evidencePhraseGrounded for lacking material vocabulary.
+func carryForwardWhatToContinueRepairHint(issues string) string {
+	low := strings.ToLower(issues)
+	if !strings.Contains(low, "whattocontinue") {
+		return ""
+	}
+	return `Priority: fix carryForward.whatToContinue in 1–2 concrete sentences (name repos, paths, tickets, or files). Ban vague stakeholder phrasing like "continue improving the user experience", "enhance the workflow further", or "drive better outcomes". If you cannot write something specific and grounded, set whatToContinue to "" (empty string).`
+}
+
 func buildCarryForwardRepairPrompt(
 	cf domain.ChapterCarryForward,
 	chapterText, issues, writingMode, materialJSON string,
@@ -237,6 +245,10 @@ func buildCarryForwardRepairPrompt(
 	if anchors == "" {
 		anchors = "(none — rely on materialJSON above)"
 	}
+	rules := carryForwardRepairRules(writingMode)
+	if h := carryForwardWhatToContinueRepairHint(issues); h != "" {
+		rules = h + "\n" + rules
+	}
 	return fmt.Sprintf(`Rewrite chapter.carryForward only (version 2 work memory). Current JSON: %s
 Writing mode: %s
 Validation issues: %s
@@ -245,7 +257,7 @@ Material fragments (ground truth only; do not paste raw slips or commits): %s
 Material anchors (each whatMovedForwardLines item must reuse at least one of these terms verbatim or as a clear substring; do not invent new project names): %s
 %s
 Return JSON only: {"carryForward":{"version":2,...}}`,
-		string(cur), writingMode, issues, chapterText, materialJSON, anchors, carryForwardRepairRules(writingMode))
+		string(cur), writingMode, issues, chapterText, materialJSON, anchors, rules)
 }
 
 func carryForwardRepairRules(writingMode string) string {

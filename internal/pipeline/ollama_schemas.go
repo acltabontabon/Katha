@@ -29,10 +29,9 @@ var ollamaRepairThreadJSONSchema = json.RawMessage(`{"type":"object","properties
 // ollamaRepairCarryForwardJSONSchema: carryForward v2 (same shape as generation).
 var ollamaRepairCarryForwardJSONSchema = json.RawMessage(`{"type":"object","properties":{"carryForward":{"type":"object","properties":{"version":{"type":"integer"},"takeaway":{"type":"string"},"keepGoingWith":{"type":"array","maxItems":4,"items":{"type":"string"}},"whatMovedForward":{"type":"string"},"whyItMattered":{"type":"string"},"whatToContinue":{"type":"string"},"oneSentence":{"type":"string"},"whatMovedForwardLines":{"type":"array","maxItems":5,"items":{"type":"string"}},"whatThisSays":{"type":"string"}},"required":["version"]}},"required":["carryForward"]}`)
 
-// ollamaRepairCarryForwardYTDJSONSchema mirrors ollamaChapterYTDJSONSchema's carryForward shape so the
-// repair LLM cannot drop required YTD fields. The shared repair schema only required `version`,
-// which let qwen return a CF with empty `whatToContinue` after a repair pass.
-var ollamaRepairCarryForwardYTDJSONSchema = json.RawMessage(`{"type":"object","properties":{"carryForward":{"type":"object","properties":{"version":{"type":"integer"},"takeaway":{"type":"string"},"keepGoingWith":{"type":"array","maxItems":4,"items":{"type":"string"}},"whatMovedForward":{"type":"string"},"whyItMattered":{"type":"string"},"whatToContinue":{"type":"string"},"oneSentence":{"type":"string"},"whatMovedForwardLines":{"type":"array","minItems":2,"maxItems":4,"items":{"type":"string"}},"whatThisSays":{"type":"string"}},"required":["version","oneSentence","whatMovedForwardLines","whatThisSays","whatToContinue"]}},"required":["carryForward"]}`)
+// ollamaRepairCarryForwardYTDJSONSchema requires core YTD fields; whatToContinue is optional so repair
+// may clear it when only generic corporate phrasing fits.
+var ollamaRepairCarryForwardYTDJSONSchema = json.RawMessage(`{"type":"object","properties":{"carryForward":{"type":"object","properties":{"version":{"type":"integer"},"takeaway":{"type":"string"},"keepGoingWith":{"type":"array","maxItems":4,"items":{"type":"string"}},"whatMovedForward":{"type":"string"},"whyItMattered":{"type":"string"},"whatToContinue":{"type":"string"},"oneSentence":{"type":"string"},"whatMovedForwardLines":{"type":"array","minItems":2,"maxItems":4,"items":{"type":"string"}},"whatThisSays":{"type":"string"}},"required":["version","oneSentence","whatMovedForwardLines","whatThisSays"]}},"required":["carryForward"]}`)
 
 // ollamaPhraseHopJSONSchema: short phrases from noisy commit lines (2–4 words each).
 var ollamaPhraseHopJSONSchema = json.RawMessage(`{"type":"object","properties":{"phrases":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"string"}}},"required":["phrases"]}`)

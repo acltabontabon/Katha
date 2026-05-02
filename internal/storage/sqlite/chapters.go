@@ -277,6 +277,76 @@ func (r *Repository) RecentChapterNarrativeHints(ctx context.Context, limit int)
 	return out, rows.Err()
 }
 
+type chapterJSONDedup struct {
+	Chapter struct {
+		Title       string  `json:"title"`
+		OpeningLine string  `json:"openingLine"`
+		ClosingLine *string `json:"closingLine"`
+	} `json:"chapter"`
+	Material struct {
+		Thread struct {
+			Summary string `json:"summary"`
+		} `json:"thread"`
+		Fragments []struct {
+			Source string `json:"source"`
+		} `json:"fragments"`
+	} `json:"material"`
+}
+
+// RecentChaptersForDedup returns recent chapters with range and material keys for overlap scoring (newest first).
+func (r *Repository) RecentChaptersForDedup(ctx context.Context, limit int) ([]domain.RecentChapterDedup, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	db := r.Conn()
+	rows, err := db.QueryContext(ctx,
+		`SELECT title, range_start, range_end, story_json FROM chapters ORDER BY created_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []domain.RecentChapterDedup
+	for rows.Next() {
+		var title, rs, re, raw string
+		if err := rows.Scan(&title, &rs, &re, &raw); err != nil {
+			return nil, err
+		}
+		var doc chapterJSONDedup
+		_ = json.Unmarshal([]byte(raw), &doc)
+		if strings.TrimSpace(title) == "" {
+			title = doc.Chapter.Title
+		}
+		closing := ""
+		if doc.Chapter.ClosingLine != nil {
+			closing = strings.TrimSpace(*doc.Chapter.ClosingLine)
+		}
+		srcSeen := map[string]struct{}{}
+		var sources []string
+		for _, fr := range doc.Material.Fragments {
+			s := strings.ToLower(strings.TrimSpace(fr.Source))
+			if s == "" {
+				continue
+			}
+			if _, ok := srcSeen[s]; ok {
+				continue
+			}
+			srcSeen[s] = struct{}{}
+			sources = append(sources, s)
+		}
+		out = append(out, domain.RecentChapterDedup{
+			Title:           strings.TrimSpace(title),
+			ClosingLine:     closing,
+			RangeStart:      rs,
+			RangeEnd:        re,
+			MaterialSources: sources,
+			OpeningLine:     strings.TrimSpace(doc.Chapter.OpeningLine),
+			ThreadSummary:   strings.TrimSpace(doc.Material.Thread.Summary),
+		})
+	}
+	return out, rows.Err()
+}
+
 func nullStringToEmpty(ns sql.NullString) string {
 	if !ns.Valid {
 		return ""

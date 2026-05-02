@@ -237,6 +237,10 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 		DeterministicFieldsAdjusted:   append([]string(nil), in.DeterministicFieldsAdjusted...),
 		ValidationWarnings:            append([]string(nil), in.ValidationWarnings...),
 		ContentRepairSucceeded:        in.ContentRepairSucceeded,
+		SimilarityIgnoredDueToOverlap: in.SimilarityIgnoredDueToOverlap,
+		RangeOverlapMax:               in.RangeOverlapMax,
+		MaterialOverlapMax:            in.MaterialOverlapMax,
+		SimilarityWarnings:            append([]string(nil), in.SimilarityWarnings...),
 	}
 }
 

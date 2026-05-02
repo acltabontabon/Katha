@@ -64,7 +64,7 @@ func TestValidateGeneratedChapter_AcceptsGroundedChapter(t *testing.T) {
 	frags := []domain.MaterialFragment{
 		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
 	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter", nil)
+	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, nil, "chapter", SimilarityRelaxContext{}, nil)
 	if iss.any() {
 		t.Fatalf("unexpected issues: %+v", iss)
 	}
@@ -89,7 +89,7 @@ func TestValidateGeneratedChapter_FlagsBannedTitlePrefix(t *testing.T) {
 	frags := []domain.MaterialFragment{
 		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
 	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter", nil)
+	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, nil, "chapter", SimilarityRelaxContext{}, nil)
 	if len(iss.Title) == 0 {
 		t.Fatal("expected title issues")
 	}
@@ -108,7 +108,7 @@ func TestValidateGeneratedChapter_AcceptsWorkMemoryV2Chapter(t *testing.T) {
 	cf := v2ChapterCF()
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "api", Summary: "I tightened rate limits on the public API and kept the changes reviewable for bursts."}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter", nil)
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, nil, "chapter", SimilarityRelaxContext{}, nil)
 	if iss.any() {
 		t.Fatalf("unexpected issues: %+v", iss)
 	}
@@ -123,7 +123,7 @@ func TestValidateGeneratedChapter_WorkMemoryCorporateFiller(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter", nil)
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, nil, "chapter", SimilarityRelaxContext{}, nil)
 	if len(iss.CarryForward) == 0 {
 		t.Fatal("expected carryForward corporate filler issue")
 	}
@@ -139,7 +139,7 @@ func TestValidateGeneratedChapter_WorkMemoryArcLineNotGrounded(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.OneSentence}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "monthly_arc", nil)
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, nil, "monthly_arc", SimilarityRelaxContext{}, nil)
 	if len(iss.CarryForward) == 0 {
 		t.Fatal("expected carryForward arc grounding issue")
 	}
@@ -153,7 +153,7 @@ func TestValidateGeneratedChapter_FieldNoteTakeawayCaveat(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.Takeaway}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "field_note", nil)
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, nil, "field_note", SimilarityRelaxContext{}, nil)
 	found := false
 	for _, s := range iss.CarryForward {
 		if s == "carryForward.takeaway contains caveat phrasing" {
@@ -196,7 +196,7 @@ func TestValidateGeneratedChapter_YTD_EmptyWhatThisSaysStrictWithoutOpt(t *testi
 	cf := ytdTwoLineCarryForwardFixture()
 	cf.WhatThisSays = ""
 	ch := goodChapterNarrative(cf)
-	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), nil, nil, nil, "year_to_date", nil)
+	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), nil, nil, nil, nil, "year_to_date", SimilarityRelaxContext{}, nil)
 	found := false
 	for _, s := range iss.CarryForward {
 		if s == "carryForward.whatThisSays empty" {
@@ -209,16 +209,38 @@ func TestValidateGeneratedChapter_YTD_EmptyWhatThisSaysStrictWithoutOpt(t *testi
 	}
 }
 
+func TestValidateGeneratedChapter_TitleSimilarityWarningWhenRelaxed(t *testing.T) {
+	cf := v2ChapterCF()
+	ch := goodChapterNarrative(cf)
+	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
+	recent := []string{ch.Title}
+	relax := SimilarityRelaxContext{RelaxRecentSimilarity: true}
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), recent, nil, nil, nil, "chapter", relax, nil)
+	if iss.any() {
+		t.Fatalf("expected no hard issues, got %+v", iss)
+	}
+	found := false
+	for _, w := range iss.SimilarityWarnings {
+		if strings.HasPrefix(w, "title:") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected title similarity warning, got warnings=%v", iss.SimilarityWarnings)
+	}
+}
+
 func TestValidateGeneratedChapter_YTD_IgnoresTitleSimilarityWithOpt(t *testing.T) {
 	cf := ytdTwoLineCarryForwardFixture()
 	ch := goodChapterNarrative(cf)
 	recent := []string{ch.Title}
-	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), recent, nil, nil, "year_to_date", nil)
+	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), recent, nil, nil, nil, "year_to_date", SimilarityRelaxContext{}, nil)
 	if len(iss.Title) == 0 {
 		t.Fatalf("expected title similarity without opt, got %v", iss.Title)
 	}
 	opts := &ChapterValidateOpts{YTDIgnoreTitleSimilarity: true}
-	iss2 := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), recent, nil, nil, "year_to_date", opts)
+	iss2 := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), recent, nil, nil, nil, "year_to_date", SimilarityRelaxContext{}, opts)
 	if len(iss2.Title) > 0 {
 		t.Fatalf("expected no title issues with YTDIgnoreTitleSimilarity, got %v", iss2.Title)
 	}
@@ -229,7 +251,7 @@ func TestValidateGeneratedChapter_YTD_AllowsEmptyWhatThisSaysWithOpt(t *testing.
 	cf.WhatThisSays = ""
 	ch := goodChapterNarrative(cf)
 	opts := &ChapterValidateOpts{AllowEmptyYTDWhatThisSays: true}
-	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), nil, nil, nil, "year_to_date", opts)
+	iss := ValidateGeneratedChapter(ch, domain.MaterialThread{}, goodFrags(), nil, nil, nil, nil, "year_to_date", SimilarityRelaxContext{}, opts)
 	for _, s := range iss.CarryForward {
 		if strings.Contains(s, "whatThisSays") {
 			t.Fatalf("unexpected whatThisSays issue with opt: %q in %v", s, iss.CarryForward)
@@ -246,7 +268,7 @@ func TestValidateGeneratedChapter_WorkMemoryWhatToContinueVague(t *testing.T) {
 	}
 	ch := goodChapterNarrative(cf)
 	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
-	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter", nil)
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, nil, "chapter", SimilarityRelaxContext{}, nil)
 	found := false
 	for _, s := range iss.CarryForward {
 		if s == "carryForward.whatToContinue too vague" {

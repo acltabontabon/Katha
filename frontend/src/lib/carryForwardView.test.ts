@@ -77,7 +77,7 @@ describe("resolvePostMemoryView", () => {
     expect(v?.kind).toBe("chapter");
   });
 
-  it("returns null when corporate filler appears", () => {
+  it("returns null when corporate filler appears in core fields", () => {
     const cf = {
       version: 2 as const,
       whatMovedForward: "We streamlined workflows for robust scalable impact.",
@@ -86,6 +86,21 @@ describe("resolvePostMemoryView", () => {
     };
     const v = resolvePostMemoryView(baseEntry(cf), "chapter");
     expect(v).toBeNull();
+  });
+
+  it("omits whatToContinue when only that field has corporate filler", () => {
+    const cf = {
+      version: 2 as const,
+      whatMovedForward:
+        "I tightened rate limits on the public API and kept the changes reviewable for bursts on the api.",
+      whyItMattered: "The public api mattered because callers feel surprise before they feel malice on rate limits.",
+      whatToContinue: "We enhanced productivity significantly for stakeholders next quarter.",
+    };
+    const v = resolvePostMemoryView(baseEntry(cf), "chapter");
+    expect(v?.kind).toBe("chapter");
+    if (v?.kind === "chapter") {
+      expect(v.whatToContinue).toBeUndefined();
+    }
   });
 
   it("resolves arc with lines", () => {

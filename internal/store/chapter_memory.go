@@ -134,6 +134,49 @@ func (m *MemoryChapterRepository) RecentChapterNarrativeHints(ctx context.Contex
 	return out, nil
 }
 
+func (m *MemoryChapterRepository) RecentChaptersForDedup(ctx context.Context, limit int) ([]domain.RecentChapterDedup, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	stories, err := m.store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.RecentChapterDedup
+	for i, s := range stories {
+		if i >= limit {
+			break
+		}
+		closing := ""
+		if s.Chapter.ClosingLine != nil {
+			closing = strings.TrimSpace(*s.Chapter.ClosingLine)
+		}
+		srcSeen := map[string]struct{}{}
+		var sources []string
+		for _, fr := range s.Material.Fragments {
+			key := strings.ToLower(strings.TrimSpace(fr.Source))
+			if key == "" {
+				continue
+			}
+			if _, ok := srcSeen[key]; ok {
+				continue
+			}
+			srcSeen[key] = struct{}{}
+			sources = append(sources, key)
+		}
+		out = append(out, domain.RecentChapterDedup{
+			Title:           strings.TrimSpace(s.Chapter.Title),
+			ClosingLine:     closing,
+			RangeStart:      s.Range.From.UTC().Format(time.RFC3339),
+			RangeEnd:        s.Range.To.UTC().Format(time.RFC3339),
+			MaterialSources: sources,
+			OpeningLine:     strings.TrimSpace(s.Chapter.OpeningLine),
+			ThreadSummary:   strings.TrimSpace(s.Material.Thread.Summary),
+		})
+	}
+	return out, nil
+}
+
 // Ensure MemoryChapterRepository satisfies domain.ChapterRepository.
 var _ domain.ChapterRepository = (*MemoryChapterRepository)(nil)
 

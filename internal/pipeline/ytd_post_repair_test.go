@@ -47,7 +47,7 @@ func TestPolishYTDAfterContentRepair_DropsWhatThisSays(t *testing.T) {
 	if len(diag.OptionalFieldsDropped) != 1 || diag.OptionalFieldsDropped[0] != "carryForward.whatThisSays" {
 		t.Fatalf("diag optional dropped: %v", diag.OptionalFieldsDropped)
 	}
-	iss := ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, nil, nil, nil, "year_to_date", opts)
+	iss := ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, nil, nil, nil, nil, "year_to_date", SimilarityRelaxContext{}, opts)
 	if len(iss.CarryForward) > 0 {
 		t.Fatalf("expected clean carryForward after polish+opts validate, got %v", iss.CarryForward)
 	}

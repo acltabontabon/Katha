@@ -64,6 +64,10 @@ type generationDiagnosticsPersist struct {
 	DeterministicFieldsAdjusted   []string                  `json:"deterministicFieldsAdjusted,omitempty"`
 	ValidationWarnings            []string                  `json:"validationWarnings,omitempty"`
 	ContentRepairSucceeded        string                    `json:"contentRepairSucceeded,omitempty"`
+	SimilarityIgnoredDueToOverlap bool                      `json:"similarityIgnoredDueToOverlap,omitempty"`
+	RangeOverlapMax               float64                   `json:"rangeOverlapMax,omitempty"`
+	MaterialOverlapMax            float64                   `json:"materialOverlapMax,omitempty"`
+	SimilarityWarnings            []string                  `json:"similarityWarnings,omitempty"`
 	Stages                        []stageDiagnosticsPersist `json:"stages,omitempty"`
 }
 
@@ -119,6 +123,10 @@ func trimGenerationForPersist(d domain.GenerationDiagnostics) generationDiagnost
 		DeterministicFieldsAdjusted:   append([]string(nil), d.DeterministicFieldsAdjusted...),
 		ValidationWarnings:            append([]string(nil), d.ValidationWarnings...),
 		ContentRepairSucceeded:        d.ContentRepairSucceeded,
+		SimilarityIgnoredDueToOverlap: d.SimilarityIgnoredDueToOverlap,
+		RangeOverlapMax:               d.RangeOverlapMax,
+		MaterialOverlapMax:            d.MaterialOverlapMax,
+		SimilarityWarnings:            append([]string(nil), d.SimilarityWarnings...),
 	}
 	for _, s := range d.Stages {
 		out.Stages = append(out.Stages, stageDiagnosticsPersist{
@@ -264,6 +272,10 @@ func kathaFromRow(
 			DeterministicFieldsAdjusted:   append([]string(nil), doc.Generation.Diagnostics.DeterministicFieldsAdjusted...),
 			ValidationWarnings:            append([]string(nil), doc.Generation.Diagnostics.ValidationWarnings...),
 			ContentRepairSucceeded:        doc.Generation.Diagnostics.ContentRepairSucceeded,
+			SimilarityIgnoredDueToOverlap: doc.Generation.Diagnostics.SimilarityIgnoredDueToOverlap,
+			RangeOverlapMax:               doc.Generation.Diagnostics.RangeOverlapMax,
+			MaterialOverlapMax:            doc.Generation.Diagnostics.MaterialOverlapMax,
+			SimilarityWarnings:            append([]string(nil), doc.Generation.Diagnostics.SimilarityWarnings...),
 			Stages:                        stages,
 		},
 	}

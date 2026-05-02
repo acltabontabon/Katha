@@ -9,8 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Year-to-date writing:** activity is compressed into a **Year Brief** before generation; includes JSON repair for malformed model output and diagnostic flags for failed checks.
+- **Generation diagnostics:** overlap scores (`rangeOverlapMax`, `materialOverlapMax`), `similarityIgnoredDueToOverlap`, and `similarityWarnings` when cross-chapter similarity is downgraded because the new range or material strongly overlaps recent chapters.
+- **Recent chapters for dedup:** persisted chapters contribute range and fragment sources so the pipeline can score overlap against the chapter being generated.
 
 ### Changed
+- **Chapter validation (overlap-aware):** when date range overlap or material source overlap against recent work is high, title similarity, duplicate closing lines vs recent, and “thread summary vs recent archive” checks become **warnings** instead of failing the run; strict behavior remains when overlap is low.
+- **Carry-forward `whatToContinue`:** after a repair pass, generic corporate or vague phrasing can be **cleared** so the chapter still passes; YTD repair JSON may omit the field; the reader and markdown export **hide “What to continue”** when it is absent while keeping bullets and other memory fields.
 - **Year-to-date chapter body:** relaxed validation rules for paragraph and sentence counts (2–3 paragraphs total).
 - **Reader:** updated section titles and UI layout for carry-forward memories and "Line to keep" cards.
 

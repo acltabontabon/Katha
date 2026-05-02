@@ -31,6 +31,17 @@ type ChapterSummary struct {
 	CreatedAt  time.Time
 }
 
+// RecentChapterDedup is a snapshot of a saved chapter used for overlap-aware similarity checks.
+type RecentChapterDedup struct {
+	Title            string
+	ClosingLine      string
+	RangeStart       string
+	RangeEnd         string
+	MaterialSources  []string // fragment Source values from persisted material (deduped, lowercased)
+	OpeningLine      string   // for thread-vs-recent similarity
+	ThreadSummary    string   // material.thread.summary when present
+}
+
 // ChapterRepository persists and loads canonical Katha chapters locally.
 type ChapterRepository interface {
 	Path() string
@@ -44,6 +55,8 @@ type ChapterRepository interface {
 	RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error)
 	// RecentChapterNarrativeHints returns compact excerpt lines for writer deduplication (newest first).
 	RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error)
+	// RecentChaptersForDedup returns recent chapters with range and material keys for overlap scoring (newest first).
+	RecentChaptersForDedup(ctx context.Context, limit int) ([]RecentChapterDedup, error)
 }
 
 type ActivityProvider interface {

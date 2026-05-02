@@ -13,7 +13,9 @@ function pushPostMemoryMarkdown(lines: string[], entry: KathaEntry): void {
   if (v.kind === "chapter") {
     lines.push("## Memory made useful", "", "### What moved forward", "", v.whatMovedForward, "");
     lines.push("### Why it mattered", "", v.whyItMattered, "");
-    lines.push("### What to continue", "", v.whatToContinue, "");
+    if (v.whatToContinue?.trim()) {
+      lines.push("### What to continue", "", v.whatToContinue.trim(), "");
+    }
     return;
   }
   lines.push("## Carry it forward", "", "### In one sentence", "", v.oneSentence, "");
@@ -24,7 +26,9 @@ function pushPostMemoryMarkdown(lines: string[], entry: KathaEntry): void {
   if (v.whatThisSays?.trim()) {
     lines.push("", "### What this says", "", v.whatThisSays.trim(), "");
   }
-  lines.push("### What to continue", "", v.whatToContinue, "");
+  if (v.whatToContinue?.trim()) {
+    lines.push("### What to continue", "", v.whatToContinue.trim(), "");
+  }
 }
 
 export function buildKathaMarkdown(entry: KathaEntry): string {

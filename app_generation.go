@@ -144,6 +144,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 	recentTitles, _ := a.chapterRepo.RecentChapterTitles(a.ctx, 10)
 	recentClosing, _ := a.chapterRepo.RecentChapterClosingLines(a.ctx, 10)
 	recentHints, _ := a.chapterRepo.RecentChapterNarrativeHints(a.ctx, 5)
+	recentDedup, _ := a.chapterRepo.RecentChaptersForDedup(a.ctx, 10)
 	existingChapters, _ := a.chapterRepo.ListRecentChapters(a.ctx, 2000)
 	chapterOrdinal := len(existingChapters) + 1
 	req := domain.GenerationRequest{
@@ -153,6 +154,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		RecentTitles:         recentTitles,
 		RecentClosingLines:   recentClosing,
 		RecentNarrativeHints: recentHints,
+		RecentChapters:       recentDedup,
 		ChapterOrdinal:       chapterOrdinal,
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)

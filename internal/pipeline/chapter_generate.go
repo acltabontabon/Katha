@@ -172,7 +172,8 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	normalizeChapterCarryForwardInPlace(&ch)
 	material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 
-	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode, nil)
+	relax := ComputeSimilarityRelaxContext(rangeActivity.Range, material.Fragments, req.RecentChapters)
+	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, req.RecentChapters, writingMode, relax, nil)
 	firstIssues := issues
 	var repairedFields []string
 	if issues.any() {
@@ -263,14 +264,18 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
 			}
 		}
-		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode, nil)
+		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, req.RecentChapters, writingMode, relax, nil)
 	}
+	var polishOpts *ChapterValidateOpts
 	if writingMode == "year_to_date" && brief != nil {
-		polishOpts := polishYTDAfterContentRepair(&ch, &material, brief, req.RecentTitles, req.RecentClosingLines, issues, &diag)
-		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, writingMode, polishOpts)
+		polishOpts = polishYTDAfterContentRepair(&ch, &material, brief, req.RecentTitles, req.RecentClosingLines, issues, &diag)
 	}
+	wtcOpts := polishWhatToContinueIfUnsalvageable(&ch, &material, &diag)
+	polishOpts = mergeChapterValidateOpts(polishOpts, wtcOpts)
+	issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, req.RecentChapters, writingMode, relax, polishOpts)
 	diag.FieldRepairsApplied = repairs
 	applyContentRepairDiagnostics(&diag, firstIssues, issues, repairedFields)
+	applyOverlapDiagnostics(&diag, relax, issues)
 	setContentRepairSucceeded(&diag, issues)
 
 	if issues.any() {
@@ -340,7 +345,7 @@ func setContentRepairSucceeded(diag *domain.GenerationDiagnostics, finalIssues C
 		diag.ContentRepairSucceeded = ""
 		return
 	}
-	if len(diag.OptionalFieldsDropped) > 0 || len(diag.DeterministicFieldsAdjusted) > 0 || len(diag.ValidationWarnings) > 0 {
+	if len(diag.OptionalFieldsDropped) > 0 || len(diag.DeterministicFieldsAdjusted) > 0 || len(diag.ValidationWarnings) > 0 || len(diag.SimilarityWarnings) > 0 {
 		diag.ContentRepairSucceeded = "partial"
 		return
 	}

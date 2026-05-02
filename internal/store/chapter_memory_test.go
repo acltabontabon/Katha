@@ -62,4 +62,11 @@ func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
 	if err != nil || len(hints) != 1 || !strings.Contains(hints[0], "A") {
 		t.Fatalf("RecentChapterNarrativeHints %v err=%v", hints, err)
 	}
+	dedup, err := r.RecentChaptersForDedup(ctx, 5)
+	if err != nil || len(dedup) != 1 {
+		t.Fatalf("RecentChaptersForDedup %v err=%v", dedup, err)
+	}
+	if dedup[0].ClosingLine != "Memory line to keep." || len(dedup[0].MaterialSources) != 1 || dedup[0].MaterialSources[0] != "org/r" {
+		t.Fatalf("dedup %+v", dedup[0])
+	}
 }

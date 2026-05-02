@@ -159,6 +159,17 @@ func TestSaveGetListRecentTitles(t *testing.T) {
 	if err != nil || len(titles) != 1 || titles[0] != "Hello" {
 		t.Fatalf("titles: %v %v", err, titles)
 	}
+
+	dedup, err := repo.RecentChaptersForDedup(ctx, 5)
+	if err != nil || len(dedup) != 1 {
+		t.Fatalf("RecentChaptersForDedup: err=%v n=%d", err, len(dedup))
+	}
+	if dedup[0].Title != "Hello" || dedup[0].ClosingLine != "" {
+		t.Fatalf("dedup row: %+v", dedup[0])
+	}
+	if len(dedup[0].MaterialSources) != 1 || dedup[0].MaterialSources[0] != "r/x" {
+		t.Fatalf("material sources: %+v", dedup[0].MaterialSources)
+	}
 }
 
 func TestRecentChapterClosingLines(t *testing.T) {

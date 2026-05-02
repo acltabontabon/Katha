@@ -144,6 +144,7 @@ type GenerationRequest struct {
 	RecentTitles         []string
 	RecentClosingLines   []string
 	RecentNarrativeHints []string
+	RecentChapters       []RecentChapterDedup
 	ChapterOrdinal       int
 }
 
@@ -192,6 +193,11 @@ type GenerationDiagnostics struct {
 	DeterministicFieldsAdjusted []string `json:"deterministicFieldsAdjusted,omitempty"`
 	ValidationWarnings          []string `json:"validationWarnings,omitempty"`
 	ContentRepairSucceeded      string   `json:"contentRepairSucceeded,omitempty"` // "full" | "partial"
+	// Overlap-aware similarity (optional; set during chapter generation when recent chapters are compared).
+	SimilarityIgnoredDueToOverlap bool     `json:"similarityIgnoredDueToOverlap,omitempty"`
+	RangeOverlapMax               float64  `json:"rangeOverlapMax,omitempty"`
+	MaterialOverlapMax            float64  `json:"materialOverlapMax,omitempty"`
+	SimilarityWarnings            []string `json:"similarityWarnings,omitempty"`
 }
 
 // GenerationStageDiagnostics captures one Ollama round-trip (chapter or repair).

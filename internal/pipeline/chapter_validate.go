@@ -82,15 +82,16 @@ var bannedParagraphStarts = []string{
 
 // ChapterValidationIssues lists semantic problems after schema parse.
 type ChapterValidationIssues struct {
-	Title             []string
-	OpeningLine       []string
-	Body              []string
-	ClosingLine       []string
-	Tags              []string
-	ThreadLabel       []string
-	ThreadSummary     []string
-	MaterialFragments []string
-	CarryForward      []string
+	Title               []string
+	OpeningLine         []string
+	Body                []string
+	ClosingLine         []string
+	Tags                []string
+	ThreadLabel         []string
+	ThreadSummary       []string
+	MaterialFragments   []string
+	CarryForward        []string
+	SimilarityWarnings  []string // overlap-aware soft issues; ignored by any()
 }
 
 func (c *ChapterValidationIssues) any() bool {
@@ -104,6 +105,7 @@ func (c *ChapterValidationIssues) any() bool {
 type ChapterValidateOpts struct {
 	AllowEmptyYTDWhatThisSays bool
 	YTDIgnoreTitleSimilarity  bool
+	AllowEmptyWhatToContinue    bool
 }
 
 // ValidateGeneratedChapter checks narrative + carryForward or legacy thread + tags; fragments are checked lightly (deterministic path).
@@ -112,18 +114,29 @@ func ValidateGeneratedChapter(
 	thread domain.MaterialThread,
 	frags []domain.MaterialFragment,
 	recentTitles, recentClosing, recentHints []string,
+	recentDedup []domain.RecentChapterDedup,
 	writingMode string,
+	relax SimilarityRelaxContext,
 	opts *ChapterValidateOpts,
 ) ChapterValidationIssues {
 	var iss ChapterValidationIssues
-	_ = recentHints // wired for future cross-chapter validation; hints already inform the writer prompt.
 	ignoreTitleSim := opts != nil && opts.YTDIgnoreTitleSimilarity
-	iss.Title = validateTitle(ch.Title, recentTitles, ignoreTitleSim)
+	titleHard, titleWarn := validateTitleSplit(ch.Title, recentTitles, ignoreTitleSim, relax)
+	iss.Title = titleHard
+	iss.SimilarityWarnings = append(iss.SimilarityWarnings, titleWarn...)
 	openingFC, bodyFC := validateFalseCreationDoubtSplit(ch.OpeningLine, ch.Body)
 	iss.OpeningLine = dedupeIssues(append(validateOpeningLine(ch.OpeningLine), openingFC...))
 	iss.Body = dedupeIssues(append(append(validateBody(ch.Body, frags, writingMode), bodyFC...), validateStockPhraseBudget(ch, thread)...))
 	if ch.ClosingLine != nil {
-		iss.ClosingLine = validateClosingLine(*ch.ClosingLine, recentClosing)
+		cur := strings.TrimSpace(*ch.ClosingLine)
+		iss.ClosingLine = dedupeIssues(validateClosingLineCore(cur))
+		if dup := validateClosingLineDuplicateRecent(cur, recentClosing); len(dup) > 0 {
+			if relax.RelaxRecentSimilarity {
+				iss.SimilarityWarnings = append(iss.SimilarityWarnings, "closingLine: "+dup[0])
+			} else {
+				iss.ClosingLine = dedupeIssues(append(iss.ClosingLine, dup...))
+			}
+		}
 	}
 	iss.Tags = validateTags(ch.Tags)
 	chapterText := narrativeChapterText(ch)
@@ -136,7 +149,21 @@ func ValidateGeneratedChapter(
 		iss.ThreadSummary = validateThreadSummary(thread.Summary)
 		iss.ThreadSummary = append(iss.ThreadSummary, validateThreadAgainstChapter(thread, chapterText, frags)...)
 	}
+	if sim := validateThreadSummaryVsRecent(thread.Summary, recentHints, recentDedup); len(sim) > 0 {
+		if relax.RelaxRecentSimilarity {
+			for _, s := range sim {
+				iss.SimilarityWarnings = append(iss.SimilarityWarnings, "thread.summary: "+s)
+			}
+		} else {
+			if ch.CarryForward != nil && ch.CarryForward.IsCarryForwardV2() {
+				iss.CarryForward = append(iss.CarryForward, sim...)
+			} else {
+				iss.ThreadSummary = append(iss.ThreadSummary, sim...)
+			}
+		}
+	}
 	iss.MaterialFragments = validateFragments(frags, writingMode)
+	iss.SimilarityWarnings = dedupeIssues(iss.SimilarityWarnings)
 	return iss
 }
 
@@ -283,17 +310,24 @@ func validateTitleRecentSimilarity(title string, recent []string) []string {
 	return out
 }
 
-func validateTitle(title string, recent []string, ignoreSimilarity bool) []string {
-	out := validateTitleCore(title)
+func validateTitleSplit(title string, recent []string, ignoreSimilarity bool, relax SimilarityRelaxContext) (hard []string, warn []string) {
+	hard = validateTitleCore(title)
 	if ignoreSimilarity {
-		return out
+		return dedupeIssues(hard), nil
 	}
 	t := strings.TrimSpace(title)
 	if t == "" {
-		return out
+		return dedupeIssues(hard), nil
 	}
-	out = append(out, validateTitleRecentSimilarity(t, recent)...)
-	return dedupeIssues(out)
+	sim := validateTitleRecentSimilarity(t, recent)
+	if relax.RelaxRecentSimilarity {
+		for _, s := range sim {
+			warn = append(warn, "title: "+s)
+		}
+		return dedupeIssues(hard), dedupeIssues(warn)
+	}
+	hard = append(hard, sim...)
+	return dedupeIssues(hard), nil
 }
 
 func titleTokenOverlap(a, b string) float64 {
@@ -603,7 +637,7 @@ func validateThreadAgainstChapter(thread domain.MaterialThread, chapterText stri
 	return dedupeIssues(out)
 }
 
-func validateClosingLine(s string, recent []string) []string {
+func validateClosingLineCore(s string) []string {
 	var out []string
 	t := strings.TrimSpace(s)
 	if t == "" {
@@ -625,13 +659,55 @@ func validateClosingLine(s string, recent []string) []string {
 			break
 		}
 	}
+	return out
+}
+
+func validateClosingLineDuplicateRecent(s string, recent []string) []string {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return nil
+	}
 	for _, prev := range recent {
 		if lineJaccard(t, prev) >= 0.6 {
-			out = append(out, "closingLine duplicates recent")
-			break
+			return []string{"closingLine duplicates recent"}
 		}
 	}
-	return out
+	return nil
+}
+
+func validateClosingLine(s string, recent []string) []string {
+	out := validateClosingLineCore(s)
+	out = append(out, validateClosingLineDuplicateRecent(s, recent)...)
+	return dedupeIssues(out)
+}
+
+const threadSummarySimilarRecentJaccard = 0.6
+
+// validateThreadSummaryVsRecent flags synthesized thread summaries that closely match a recent chapter line.
+func validateThreadSummaryVsRecent(summary string, recentHints []string, recentDedup []domain.RecentChapterDedup) []string {
+	s := strings.TrimSpace(summary)
+	if s == "" {
+		return nil
+	}
+	for _, h := range recentHints {
+		h = strings.TrimSpace(h)
+		if h != "" && lineJaccard(s, h) >= threadSummarySimilarRecentJaccard {
+			return []string{"thread summary too similar to recent"}
+		}
+	}
+	for _, ch := range recentDedup {
+		if ch.ThreadSummary != "" && lineJaccard(s, ch.ThreadSummary) >= threadSummarySimilarRecentJaccard {
+			return []string{"thread summary too similar to recent"}
+		}
+		h := domain.NarrativeExcerptHint(ch.Title, "", ch.OpeningLine, nil)
+		if h != "" && lineJaccard(s, h) >= threadSummarySimilarRecentJaccard {
+			return []string{"thread summary too similar to recent"}
+		}
+		if ch.Title != "" && lineJaccard(s, ch.Title) >= threadSummarySimilarRecentJaccard {
+			return []string{"thread summary too similar to recent"}
+		}
+	}
+	return nil
 }
 
 func validateTags(tags []string) []string {
@@ -1053,6 +1129,8 @@ func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText 
 		return nil
 	}
 	var out []string
+	wtcEmpty := strings.TrimSpace(cf.WhatToContinue) == ""
+	allowEmptyWTC := opts != nil && opts.AllowEmptyWhatToContinue && wtcEmpty
 	lowChapter := strings.ToLower(chapterText)
 	switch writingMode {
 	case "field_note":
@@ -1098,7 +1176,9 @@ func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText 
 			out = append(out, validateArcWhatMovedForwardLine(ln, lowChapter, frags, blob, vocab)...)
 		}
 		out = append(out, validateWMProse("carryForward.whatThisSays", cf.WhatThisSays, chapterText, frags, 1, 3)...)
-		out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+		if !allowEmptyWTC {
+			out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+		}
 	case "year_to_date":
 		out = append(out, validateWMProse("carryForward.oneSentence", cf.OneSentence, chapterText, frags, 1, 1)...)
 		minL := ytdMinWhatMovedForwardLines(frags)
@@ -1142,13 +1222,17 @@ func validateWorkMemoryCarryForward(cf *domain.ChapterCarryForward, chapterText 
 		if !allowEmptyWTS {
 			out = append(out, validateWMProse("carryForward.whatThisSays", cf.WhatThisSays, chapterText, frags, 1, 3)...)
 		}
-		out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+		if !allowEmptyWTC {
+			out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+		}
 	default:
 		out = append(out, validateWMProse("carryForward.whatMovedForward", cf.WhatMovedForward, chapterText, frags, 1, 3)...)
 		out = append(out, validateWMProse("carryForward.whyItMattered", cf.WhyItMattered, chapterText, frags, 1, 2)...)
-		out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+		if !allowEmptyWTC {
+			out = append(out, validateWMProse("carryForward.whatToContinue", cf.WhatToContinue, chapterText, frags, 1, 2)...)
+		}
 	}
-	if strings.TrimSpace(cf.WhatToContinue) != "" && nextThreadContainsVague(cf.WhatToContinue) {
+	if !wtcEmpty && nextThreadContainsVague(cf.WhatToContinue) {
 		out = append(out, "carryForward.whatToContinue too vague")
 	}
 	return dedupeIssues(out)
@@ -1353,4 +1437,12 @@ func FlattenChapterValidationIssues(iss ChapterValidationIssues) []string {
 	add("material.fragments", iss.MaterialFragments)
 	add("carryForward", iss.CarryForward)
 	return out
+}
+
+// FlattenChapterValidationWarnings returns overlap-aware similarity warnings (not hard failures).
+func FlattenChapterValidationWarnings(iss ChapterValidationIssues) []string {
+	if len(iss.SimilarityWarnings) == 0 {
+		return nil
+	}
+	return append([]string(nil), iss.SimilarityWarnings...)
 }

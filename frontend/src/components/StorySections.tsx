@@ -97,9 +97,11 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
                 <ProseRow icon={Lightbulb} label="Why it mattered">
                   {pmView.whyItMattered}
                 </ProseRow>
-                <ProseRow icon={CornerDownRight} label="What to continue">
-                  {pmView.whatToContinue}
-                </ProseRow>
+                {pmView.whatToContinue?.trim() ? (
+                  <ProseRow icon={CornerDownRight} label="What to continue">
+                    {pmView.whatToContinue}
+                  </ProseRow>
+                ) : null}
               </>
             ) : null}
 
@@ -120,9 +122,11 @@ export function StorySections({ entry, revealStage = 4, focusMode = false }: Pro
                     {pmView.whatThisSays}
                   </ProseRow>
                 ) : null}
-                <ProseRow icon={CornerDownRight} label="What to continue">
-                  {pmView.whatToContinue}
-                </ProseRow>
+                {pmView.whatToContinue?.trim() ? (
+                  <ProseRow icon={CornerDownRight} label="What to continue">
+                    {pmView.whatToContinue}
+                  </ProseRow>
+                ) : null}
               </>
             ) : null}
 

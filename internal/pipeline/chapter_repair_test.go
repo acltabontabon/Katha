@@ -105,7 +105,7 @@ func TestRepairCarryForwardYTDSchema_RequiresYTDFields(t *testing.T) {
 	props, _ := root["properties"].(map[string]any)
 	cfWrap, _ := props["carryForward"].(map[string]any)
 	cfReq, _ := cfWrap["required"].([]any)
-	wantReq := []string{"version", "oneSentence", "whatMovedForwardLines", "whatThisSays", "whatToContinue"}
+	wantReq := []string{"version", "oneSentence", "whatMovedForwardLines", "whatThisSays"}
 	got := map[string]bool{}
 	for _, r := range cfReq {
 		if s, ok := r.(string); ok {
@@ -162,6 +162,14 @@ func TestBuildCarryForwardRepairPrompt_HandlesEmptyFrags(t *testing.T) {
 	prompt := buildCarryForwardRepairPrompt(cf, "chapter", "issues", "year_to_date", "{}", nil)
 	if !strings.Contains(prompt, "(none — rely on materialJSON above)") {
 		t.Fatalf("expected explicit empty-anchor fallback marker, got: %s", prompt)
+	}
+}
+
+func TestBuildCarryForwardRepairPrompt_IncludesWhatToContinueHint(t *testing.T) {
+	cf := domain.ChapterCarryForward{Version: domain.CarryForwardVersionV2}
+	prompt := buildCarryForwardRepairPrompt(cf, "chapter", "carryForward.whatToContinue uses corporate filler", "chapter", "{}", nil)
+	if !strings.Contains(prompt, "Priority:") || !strings.Contains(prompt, "whatToContinue") {
+		t.Fatalf("expected WTC priority hint in prompt: %s", prompt)
 	}
 }
 

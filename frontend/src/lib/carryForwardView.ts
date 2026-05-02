@@ -103,8 +103,8 @@ function proseOk(s: string, chapterBits: string): boolean {
 
 export type PostMemoryView =
   | { kind: "field_note"; takeaway: string; keepGoingWith: string[] }
-  | { kind: "chapter"; whatMovedForward: string; whyItMattered: string; whatToContinue: string }
-  | { kind: "arc"; oneSentence: string; lines: string[]; whatThisSays?: string; whatToContinue: string };
+  | { kind: "chapter"; whatMovedForward: string; whyItMattered: string; whatToContinue?: string }
+  | { kind: "arc"; oneSentence: string; lines: string[]; whatThisSays?: string; whatToContinue?: string };
 
 /** Resolves carryForward v2 for post-chapter UI; returns null for legacy or filler. */
 export function resolvePostMemoryView(entry: KathaEntry, mode: PostStoryWritingMode): PostMemoryView | null {
@@ -170,8 +170,16 @@ export function resolvePostMemoryView(entry: KathaEntry, mode: PostStoryWritingM
     let whatToContinue = fixCarryForwardIdentifiers((raw.whatToContinue ?? "").trim());
     whatToContinue = trimSummaryCaveats(whatToContinue);
     const wtcSc = sentenceCountSummary(whatToContinue);
-    if (!whatToContinue || wtcSc < 1 || wtcSc > 2 || !proseOk(whatToContinue, chapterBits)) return null;
-    return { kind: "arc", oneSentence, lines, whatThisSays: whatThisSaysOut, whatToContinue };
+    const arc: { kind: "arc"; oneSentence: string; lines: string[]; whatThisSays?: string; whatToContinue?: string } = {
+      kind: "arc",
+      oneSentence,
+      lines,
+      whatThisSays: whatThisSaysOut,
+    };
+    if (whatToContinue && wtcSc >= 1 && wtcSc <= 2 && proseOk(whatToContinue, chapterBits)) {
+      arc.whatToContinue = whatToContinue;
+    }
+    return arc;
   }
 
   let whatMovedForward = fixCarryForwardIdentifiers((raw.whatMovedForward ?? "").trim());
@@ -187,7 +195,13 @@ export function resolvePostMemoryView(entry: KathaEntry, mode: PostStoryWritingM
   let whatToContinue = fixCarryForwardIdentifiers((raw.whatToContinue ?? "").trim());
   whatToContinue = trimSummaryCaveats(whatToContinue);
   const wtcSc = sentenceCountSummary(whatToContinue);
-  if (!whatToContinue || wtcSc < 1 || wtcSc > 2 || !proseOk(whatToContinue, chapterBits)) return null;
-
-  return { kind: "chapter", whatMovedForward, whyItMattered, whatToContinue };
+  const chapter: { kind: "chapter"; whatMovedForward: string; whyItMattered: string; whatToContinue?: string } = {
+    kind: "chapter",
+    whatMovedForward,
+    whyItMattered,
+  };
+  if (whatToContinue && wtcSc >= 1 && wtcSc <= 2 && proseOk(whatToContinue, chapterBits)) {
+    chapter.whatToContinue = whatToContinue;
+  }
+  return chapter;
 }
