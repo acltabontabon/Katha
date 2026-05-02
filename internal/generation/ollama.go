@@ -1,7 +1,8 @@
-package pipeline
+package generation
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -14,15 +15,15 @@ import (
 )
 
 // thinkingTraceRE strips Qwen-style reasoning wrappers that break naive {…} extraction.
-var thinkingTraceRE = regexp.MustCompile(
+var ThinkingTraceRE = regexp.MustCompile(
 	`(?is)\x3cthink\x3e.*?\x3c/think\x3e|` +
 		`\x3cthinking\x3e.*?\x3c/thinking\x3e|` +
 		`\x3credacted\x5fthinking\x3e.*?\x3c/redacted\x5fthinking\x3e`,
 )
 
-func stripThinkingTraces(s string) string {
+func StripThinkingTraces(s string) string {
 	s = strings.TrimSpace(s)
-	s = thinkingTraceRE.ReplaceAllString(s, "")
+	s = ThinkingTraceRE.ReplaceAllString(s, "")
 	s = strings.TrimSpace(s)
 	low := strings.ToLower(s)
 	for _, key := range []string{"```thinking", "```reasoning"} {
@@ -42,12 +43,12 @@ func stripThinkingTraces(s string) string {
 }
 
 const (
-	stage3TotalPromptMax           = 9600
-	ollamaStage3Timeout            = 180 * time.Second
-	ollamaMaxGenerateResponseBytes = 32 << 20
+	Stage3TotalPromptMax           = 9600
+	OllamaStage3Timeout            = 180 * time.Second
+	OllamaMaxGenerateResponseBytes = 32 << 20
 )
 
-func ollamaCloneInferenceOptions() map[string]any {
+func OllamaCloneInferenceOptions() map[string]any {
 	return map[string]any{
 		"temperature":    0.5,
 		"top_p":          0.85,
@@ -56,9 +57,9 @@ func ollamaCloneInferenceOptions() map[string]any {
 	}
 }
 
-func ollamaInferenceOptions(modelName string, opts ollamaCallOpts) map[string]any {
-	o := ollamaCloneInferenceOptions()
-	if !ollamaThinkFalseForModel(modelName) {
+func OllamaInferenceOptions(modelName string, opts OllamaCallOpts) map[string]any {
+	o := OllamaCloneInferenceOptions()
+	if !OllamaThinkFalseForModel(modelName) {
 		return o
 	}
 	if opts.Stage3Narrative {
@@ -73,14 +74,7 @@ func ollamaInferenceOptions(modelName string, opts ollamaCallOpts) map[string]an
 	return o
 }
 
-type ollamaCallOpts struct {
-	Format                    any
-	ThinkFalse                bool
-	Stage3Narrative           bool
-	QwenAllowPrivateReasoning bool
-}
-
-const qwen3JSONHardInstructions = `Reason privately if needed, but do not reveal your reasoning. Return only the requested JSON object. No markdown, no code fences, no explanation, no prose outside JSON.
+const Qwen3JSONHardInstructions = `Reason privately if needed, but do not reveal your reasoning. Return only the requested JSON object. No markdown, no code fences, no explanation, no prose outside JSON.
 
 Return only valid JSON.
 Do not include <think> blocks.
@@ -90,30 +84,30 @@ Do not include prose before or after the JSON.
 
 Your response must start with { and end with }.`
 
-func qwenUserPromptOverhead() int {
-	return len(qwen3JSONHardInstructions) + 2
+func QwenUserPromptOverhead() int {
+	return len(Qwen3JSONHardInstructions) + 2
 }
 
-func wrapQwen3UserIfNeeded(modelName, user string) string {
-	if !ollamaThinkFalseForModel(modelName) {
+func WrapQwen3UserIfNeeded(modelName, user string) string {
+	if !OllamaThinkFalseForModel(modelName) {
 		return user
 	}
-	return qwen3JSONHardInstructions + "\n" + strings.TrimSpace(user)
+	return Qwen3JSONHardInstructions + "\n" + strings.TrimSpace(user)
 }
 
-func wrapQwen3SystemIfNeeded(modelName, system string) string {
-	if !ollamaThinkFalseForModel(modelName) {
+func WrapQwen3SystemIfNeeded(modelName, system string) string {
+	if !OllamaThinkFalseForModel(modelName) {
 		return strings.TrimSpace(system)
 	}
 	return strings.TrimSpace(system)
 }
 
-func ollamaThinkFalseForModel(modelName string) bool {
+func OllamaThinkFalseForModel(modelName string) bool {
 	m := strings.ToLower(strings.TrimSpace(modelName))
 	return strings.HasPrefix(m, "qwen3") || strings.Contains(m, "qwen3:")
 }
 
-func ollamaFormatIsJSONObject(f any) bool {
+func OllamaFormatIsJSONObject(f any) bool {
 	switch x := f.(type) {
 	case json.RawMessage:
 		s := bytes.TrimSpace(x)
@@ -133,6 +127,10 @@ func NewOllamaJournalGenerator() *OllamaJournalGenerator {
 	return &OllamaJournalGenerator{
 		httpClient: &http.Client{Timeout: 0},
 	}
+}
+
+func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, weekly domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
+	return domain.Katha{}, nil // Overwritten by pipeline
 }
 
 var _ domain.JournalGenerator = (*OllamaJournalGenerator)(nil)

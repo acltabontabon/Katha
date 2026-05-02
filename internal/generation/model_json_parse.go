@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import (
 	"encoding/json"
@@ -39,8 +39,8 @@ func (e *JSONParseError) Unwrap() error {
 // SanitizeModelOutput trims, removes thinking blocks and markdown fences, preparing text for JSON scan.
 func SanitizeModelOutput(text string) string {
 	s := strings.TrimSpace(text)
-	s = stripThinkingTraces(s)
-	s = stripMarkdownCodeFences(s)
+	s = StripThinkingTraces(s)
+	s = StripMarkdownCodeFences(s)
 	return strings.TrimSpace(s)
 }
 
@@ -72,7 +72,7 @@ func ParseModelJSONFromOllamaHTTPBody(body []byte) (map[string]interface{}, erro
 	if err := json.Unmarshal(body, &top); err != nil {
 		return nil, &JSONParseError{
 			Cause:                fmt.Errorf("ollama envelope invalid JSON: %w", err),
-			RawModelPreview:      previewRunes(string(body), jsonParsePreviewRunes),
+			RawModelPreview:      PreviewRunes(string(body), jsonParsePreviewRunes),
 			SanitizedPreview:     "",
 			JSONCandidatePreview: "",
 		}
@@ -102,8 +102,8 @@ func ParseModelJSONFromModelText(modelText string) (map[string]interface{}, erro
 func ParseModelJSONObjectFromModelText(modelText string) (map[string]interface{}, JSONExtractionDiagnostics, error) {
 	rawTrim := strings.TrimSpace(modelText)
 	diag := JSONExtractionDiagnostics{
-		DetectedThinkingBlock: thinkingTraceRE.MatchString(rawTrim) || modelTextHasRedactedThinking(rawTrim),
-		DetectedMarkdownFence: modelTextHasMarkdownFence(rawTrim),
+		DetectedThinkingBlock: ThinkingTraceRE.MatchString(rawTrim) || ModelTextHasRedactedThinking(rawTrim),
+		DetectedMarkdownFence: ModelTextHasMarkdownFence(rawTrim),
 	}
 	sanitized := SanitizeModelOutput(modelText)
 	jsonStr, err := ExtractJSON(sanitized)
@@ -114,7 +114,7 @@ func ParseModelJSONObjectFromModelText(modelText string) (map[string]interface{}
 		return nil, diag, errors.New("expected JSON object in model response")
 	}
 	diag.DetectedJSONCandidate = true
-	diag.ExtractedJSONPreview = previewRunes(jsonStr, ollamaLogPreviewRunes)
+	diag.ExtractedJSONPreview = PreviewRunes(jsonStr, OllamaLogPreviewRunes)
 
 	m, err := unmarshalModelJSONMap(jsonStr, rawTrim, sanitized)
 	if err != nil {
@@ -135,9 +135,9 @@ func unmarshalModelJSONMap(jsonBlock, rawModel, sanitized string) (map[string]in
 		if err2 := json.Unmarshal([]byte(fixed), &m); err2 != nil {
 			return nil, &JSONParseError{
 				Cause:                err2,
-				RawModelPreview:      previewRunes(rawModel, jsonParsePreviewRunes),
-				SanitizedPreview:     previewRunes(sanitized, jsonParsePreviewRunes),
-				JSONCandidatePreview: previewRunes(jsonBlock, jsonParsePreviewRunes),
+				RawModelPreview:      PreviewRunes(rawModel, jsonParsePreviewRunes),
+				SanitizedPreview:     PreviewRunes(sanitized, jsonParsePreviewRunes),
+				JSONCandidatePreview: PreviewRunes(jsonBlock, jsonParsePreviewRunes),
 			}
 		}
 		return m, nil

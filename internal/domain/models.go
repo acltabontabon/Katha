@@ -105,6 +105,7 @@ type RangeActivity struct {
 type GenerationInfo struct {
 	Provider    string                `json:"provider"`
 	ModelName   string                `json:"modelName"`
+	Endpoint    string                `json:"endpoint,omitempty"`
 	Tone        string                `json:"tone,omitempty"`
 	Diagnostics GenerationDiagnostics `json:"diagnostics"`
 }
@@ -143,8 +144,8 @@ type GenerationRequest struct {
 	OnGenerationProgress func(GenerationProgress)
 	RecentTitles         []string
 	RecentClosingLines   []string
-	RecentNarrativeHints []string
-	RecentChapters       []RecentChapterDedup
+	RecentArchiveHints   []string
+	RecentDedup          []RecentChapterDedup
 	ChapterOrdinal       int
 }
 
@@ -179,6 +180,13 @@ type GenerationDiagnostics struct {
 	FinalPromptMaterialCount int                          `json:"finalPromptMaterialCount,omitempty"`
 	RepairAttempted          bool                         `json:"repairAttempted,omitempty"`
 	RepairSucceeded          bool                         `json:"repairSucceeded,omitempty"`
+	// New fields after refactor
+	Stage1                   GenerationStageDiagnostics   `json:"stage1,omitempty"`
+	JSONRepair               GenerationStageDiagnostics   `json:"jsonRepair,omitempty"`
+	ContentRepairDiagnostics []GenerationStageDiagnostics `json:"contentRepairDiagnostics,omitempty"`
+	PhraseHopDiagnostics     []GenerationStageDiagnostics `json:"phraseHopDiagnostics,omitempty"`
+	SourceTouched            ChapterSourceTouched         `json:"sourceTouched,omitempty"`
+
 	// Content-level repair diagnostics (per-field repairs, distinct from RepairAttempted which is
 	// the structural JSON repair). ContentRepairAttempted is true whenever the first validation pass
 	// surfaced any issues that triggered targeted repairs (title/openingLine/body/closingLine/tags/

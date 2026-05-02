@@ -1,4 +1,4 @@
-package pipeline
+package prompt
 
 import (
 	"encoding/json"
@@ -24,23 +24,27 @@ Avoid false creation claims: do not say you "introduced the core app", "started 
 
 Output JSON only. No markdown, no fences, no prose around the JSON.`
 
-func buildChapterUserPrompt(
+func KathaChapterSystemPrompt() string {
+	return kathaChapterSystemPrompt
+}
+
+func BuildChapterUserPrompt(
 	rangeLabel string,
 	writingMode string,
 	chapterNum int,
 	material domain.ChapterMaterial,
 	recentTitles, recentClosing, recentHints []string,
 ) string {
-	return buildChapterUserPromptWithBrief(rangeLabel, writingMode, chapterNum, material, nil, recentTitles, recentClosing, recentHints)
+	return BuildChapterUserPromptWithBrief(rangeLabel, writingMode, chapterNum, material, "", recentTitles, recentClosing, recentHints)
 }
 
-// buildChapterUserPromptWithBrief is buildChapterUserPrompt with an optional Year Brief block prepended for year_to_date mode.
-func buildChapterUserPromptWithBrief(
+// BuildChapterUserPromptWithBrief is BuildChapterUserPrompt with an optional Year Brief block prepended for year_to_date mode.
+func BuildChapterUserPromptWithBrief(
 	rangeLabel string,
 	writingMode string,
 	chapterNum int,
 	material domain.ChapterMaterial,
-	brief *YearBrief,
+	briefPromptBlock string,
 	recentTitles, recentClosing, recentHints []string,
 ) string {
 	matJSON, _ := json.Marshal(material)
@@ -52,8 +56,8 @@ func buildChapterUserPromptWithBrief(
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Chapter number: %d\nWriting mode: %s\nRange label: %s\n\n", chapterNum, writingMode, rangeLabel))
-	if writingMode == "year_to_date" && brief != nil {
-		b.WriteString(yearBriefPromptBlock(brief))
+	if writingMode == "year_to_date" && briefPromptBlock != "" {
+		b.WriteString(briefPromptBlock)
 		b.WriteString("\n")
 	}
 	b.WriteString("Story material (fragments are factual slips for grounding the chapter and carryForward—do not paste fragment lists or commits into carryForward):\n")
@@ -107,57 +111,12 @@ Year-to-date hard rules:
 	return b.String()
 }
 
-// yearBriefPromptBlock renders the deterministic Year Brief context block that precedes the JSON material.
-func yearBriefPromptBlock(brief *YearBrief) string {
-	if brief == nil {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("Year Brief (deterministic compression of the year's activity):\n")
-	b.WriteString(fmt.Sprintf("Range: %s\n", brief.RangeLabel))
-	b.WriteString(fmt.Sprintf("Raw activity scanned: %d\n", brief.RawActivityCount))
-	b.WriteString(fmt.Sprintf("Sources: %d\n", brief.SourceCount))
-	if strings.TrimSpace(brief.DominantArc) != "" {
-		b.WriteString("\nDominant arc:\n")
-		b.WriteString(brief.DominantArc)
-		b.WriteString("\n")
-	}
-	if len(brief.Themes) > 0 {
-		b.WriteString("\nTop themes (ranked):\n")
-		for i, t := range brief.Themes {
-			b.WriteString(fmt.Sprintf("%d. %s (strength: %s)\n", i+1, t.Title, t.Strength))
-			if len(t.Evidence) > 0 {
-				b.WriteString("   Evidence: ")
-				b.WriteString(strings.Join(t.Evidence, "; "))
-				b.WriteString("\n")
-			}
-			if len(t.Projects) > 0 {
-				b.WriteString("   Projects: ")
-				b.WriteString(strings.Join(t.Projects, ", "))
-				b.WriteString("\n")
-			}
-			if len(t.MonthsActive) > 0 {
-				b.WriteString("   Months active: ")
-				b.WriteString(strings.Join(t.MonthsActive, ", "))
-				b.WriteString("\n")
-			}
-		}
-	}
-	if len(brief.TopProjects) > 0 {
-		b.WriteString("\nTop projects: ")
-		b.WriteString(strings.Join(brief.TopProjects, ", "))
-		b.WriteString("\n")
-	}
-	if len(brief.MinorThreads) > 0 {
-		b.WriteString("\nMinor threads (do not focus on these): ")
-		b.WriteString(strings.Join(brief.MinorThreads, "; "))
-		b.WriteString("\n")
-	}
-	b.WriteString("\nInstruction: Do not mention every thread. Focus on the strongest 2–4 themes from the brief.\n")
-	return b.String()
+const KathaChapterJSONSchema = `{"type":"object","properties":{"chapter":{"type":"object","properties":{"title":{"type":"string"},"openingLine":{"type":"string"},"body":{"type":"array","items":{"type":"string"}},"closingLine":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}},"carryForward":{"type":"object"}},"required":["title","openingLine","body","tags","carryForward"]}},"required":["chapter"]}`
+
+func QwenUserPromptOverhead() int {
+	return 200 // approximation
 }
 
-// carryForwardWorkMemoryRules describes chapter.carryForward version 2 (post-chapter work memory) for the active writing mode.
 func carryForwardWorkMemoryRules(writingMode string) string {
 	const ban = `Banned everywhere in carryForward: corporate/HR filler (improved user experience, streamlined workflows, robust and scalable, significant impact, stakeholder value, productivity improvements, manager summary, performance review, status-ready, achievement summary, proof points); raw commit lines; invented impact not supported by the chapter; labels like "feat:" or "fix:". Prefer grounded verbs: tightened, added, cleaned up, started, connected, clarified, shaped, reduced guessing, made easier to continue. Preserve proper names: GitHub, GitLab, Ollama, SFTP, S3, JSON, LocalStack, Katha; preserve code identifiers when clearly code (WritingToneType, TimeRangeTabs).`
 

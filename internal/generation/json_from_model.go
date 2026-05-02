@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
-const ollamaLogPreviewRunes = 1000
+const OllamaLogPreviewRunes = 1000
 
 // JSONExtractionDiagnostics captures signals from model output before JSON parse.
 type JSONExtractionDiagnostics struct {
@@ -19,7 +19,7 @@ type JSONExtractionDiagnostics struct {
 	ExtractedJSONPreview  string
 }
 
-func previewRunes(s string, maxRunes int) string {
+func PreviewRunes(s string, maxRunes int) string {
 	if maxRunes <= 0 || s == "" {
 		return ""
 	}
@@ -36,15 +36,15 @@ func previewRunes(s string, maxRunes int) string {
 	return b.String()
 }
 
-func modelTextHasRedactedThinking(s string) bool {
+func ModelTextHasRedactedThinking(s string) bool {
 	return strings.Contains(strings.ToLower(s), "<think>")
 }
 
-func modelTextHasMarkdownFence(s string) bool {
+func ModelTextHasMarkdownFence(s string) bool {
 	return strings.Contains(s, "```")
 }
 
-func modelTextStartsWithJSONDelim(s string) bool {
+func ModelTextStartsWithJSONDelim(s string) bool {
 	t := strings.TrimSpace(s)
 	if t == "" {
 		return false
@@ -112,19 +112,19 @@ func extractBalancedJSONValue(s string, start int) (end int, err error) {
 	return -1, errors.New("unclosed JSON object or array")
 }
 
-// extractJSONFromModelOutput strips thinking blocks and markdown fences, then returns
+// ExtractJSONFromModelOutput strips thinking blocks and markdown fences, then returns
 // the first balanced JSON object or array substring.
-func extractJSONFromModelOutput(raw string) (json string, diag JSONExtractionDiagnostics, err error) {
+func ExtractJSONFromModelOutput(raw string) (json string, diag JSONExtractionDiagnostics, err error) {
 	rawTrim := strings.TrimSpace(raw)
-	diag.DetectedThinkingBlock = thinkingTraceRE.MatchString(rawTrim) || modelTextHasRedactedThinking(rawTrim)
-	diag.DetectedMarkdownFence = modelTextHasMarkdownFence(rawTrim)
+	diag.DetectedThinkingBlock = ThinkingTraceRE.MatchString(rawTrim) || ModelTextHasRedactedThinking(rawTrim)
+	diag.DetectedMarkdownFence = ModelTextHasMarkdownFence(rawTrim)
 	sanitized := SanitizeModelOutput(raw)
 	out, err := ExtractJSON(sanitized)
 	if err != nil {
 		return "", diag, err
 	}
 	diag.DetectedJSONCandidate = true
-	diag.ExtractedJSONPreview = previewRunes(out, ollamaLogPreviewRunes)
+	diag.ExtractedJSONPreview = PreviewRunes(out, OllamaLogPreviewRunes)
 	return out, diag, nil
 }
 
@@ -187,9 +187,9 @@ func ApplyJSONExtractionToStageDiagnostics(diag *domain.GenerationStageDiagnosti
 	if diag == nil {
 		return
 	}
-	diag.RawModelOutputPreview = previewRunes(rawModel, ollamaLogPreviewRunes)
+	diag.RawModelOutputPreview = PreviewRunes(rawModel, OllamaLogPreviewRunes)
 	if strings.TrimSpace(extractedJSON) != "" {
-		diag.ExtractedJSONPreview = previewRunes(extractedJSON, ollamaLogPreviewRunes)
+		diag.ExtractedJSONPreview = PreviewRunes(extractedJSON, OllamaLogPreviewRunes)
 	} else if ext.ExtractedJSONPreview != "" {
 		diag.ExtractedJSONPreview = ext.ExtractedJSONPreview
 	}

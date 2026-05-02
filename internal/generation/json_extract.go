@@ -1,9 +1,9 @@
-package pipeline
+package generation
 
 import "strings"
 
-// stripMarkdownCodeFences removes a leading ```json / ``` fence and matching closing fence when present.
-func stripMarkdownCodeFences(s string) string {
+// StripMarkdownCodeFences removes a leading ```json / ``` fence and matching closing fence when present.
+func StripMarkdownCodeFences(s string) string {
 	s = strings.TrimSpace(s)
 	const maxPasses = 4
 	for pass := 0; pass < maxPasses; pass++ {

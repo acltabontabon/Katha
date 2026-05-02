@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import (
 	"context"
@@ -14,17 +14,14 @@ const jsonRepairTimeout = 60 * time.Second
 
 const kathaJSONRepairSystemPrompt = `You repair malformed JSON. Return only the corrected JSON object matching the requested schema. Do not invent new content. Preserve meaning. No markdown. No code fences. No commentary outside JSON. Your response must start with { and end with }.`
 
-// repairChapterJSON makes one repair call when the initial chapter response was structurally
-// malformed (unclosed object/array, unterminated string, unexpected EOF). The repair only
-// fixes JSON structure; it does not rewrite or invent content.
-//
-// Returns the cleaned JSON text and stage diagnostics. err is non-nil when the repair stage
-// itself failed (HTTP error or repair output still unparseable).
-func (g *OllamaJournalGenerator) repairChapterJSON(
+func RepairJSON(
 	ctx context.Context,
+	caller ModelCaller,
 	modelName string,
 	rawText string,
 	schema json.RawMessage,
+	extractJSON func(string) (string, JSONExtractionDiagnostics, error),
+	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, JSONExtractionDiagnostics, string),
 ) (string, domain.GenerationStageDiagnostics, error) {
 	diag := domain.GenerationStageDiagnostics{
 		Stage:       "repair:chapter_json",
@@ -49,27 +46,27 @@ Malformed JSON:
 %s`, candidate)
 
 	start := time.Now()
-	res, err := g.callOllama(ctx, modelName, kathaJSONRepairSystemPrompt, user, nil, jsonRepairTimeout, diag.Stage, ollamaCallOpts{
+	res, err := caller(ctx, modelName, kathaJSONRepairSystemPrompt, user, nil, jsonRepairTimeout, diag.Stage, OllamaCallOpts{
 		Format:     schema,
 		ThinkFalse: true,
 	})
 	diag.DurationMs = time.Since(start).Milliseconds()
 	diag.PromptChars = len(user) + len(kathaJSONRepairSystemPrompt)
-	diag.ResponseStatus = res.status
+	diag.ResponseStatus = res.Status
 	if err != nil {
 		diag.ErrorType = "http_error"
-		diag.RawError = sanitizeRawError(err)
+		diag.RawError = SanitizeRawError(err)
 		return "", diag, err
 	}
 
-	text := strings.TrimSpace(res.text)
-	out, extDiag, jerr := extractJSONFromModelOutput(text)
+	text := strings.TrimSpace(res.Text)
+	out, extDiag, jerr := extractJSON(text)
 	if jerr != nil {
-		ApplyJSONExtractionToStageDiagnostics(&diag, text, extDiag, out)
+		applyJSONDiag(&diag, text, extDiag, out)
 		diag.ParseError = jerr.Error()
 		return "", diag, jerr
 	}
-	ApplyJSONExtractionToStageDiagnostics(&diag, text, extDiag, out)
+	applyJSONDiag(&diag, text, extDiag, out)
 	diag.FinalResult = "success"
 	return out, diag, nil
 }

@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import (
 	"encoding/json"
@@ -13,7 +13,7 @@ type chapterLLMEnvelope struct {
 }
 
 func parseChapterLLMOutput(raw string, chapterNumber int, writingMode string) (domain.ChapterNarrative, error) {
-	j, _, err := extractJSONFromModelOutput(strings.TrimSpace(raw))
+	j, _, err := ExtractJSONFromModelOutput(strings.TrimSpace(raw))
 	if err != nil {
 		return domain.ChapterNarrative{}, err
 	}
@@ -106,15 +106,15 @@ func normalizeChapterCarryForwardInPlace(ch *domain.ChapterNarrative) {
 		cf.Evidence = nil
 		cf.NextThread = ""
 	}
-	cf.Takeaway = normalizeCarryForwardIdentifiers(strings.TrimSpace(cf.Takeaway))
-	cf.WhatMovedForward = normalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhatMovedForward))
-	cf.WhyItMattered = normalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhyItMattered))
-	cf.WhatToContinue = normalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhatToContinue))
-	cf.OneSentence = normalizeCarryForwardIdentifiers(strings.TrimSpace(cf.OneSentence))
-	cf.WhatThisSays = normalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhatThisSays))
+	cf.Takeaway = NormalizeCarryForwardIdentifiers(strings.TrimSpace(cf.Takeaway))
+	cf.WhatMovedForward = NormalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhatMovedForward))
+	cf.WhyItMattered = NormalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhyItMattered))
+	cf.WhatToContinue = NormalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhatToContinue))
+	cf.OneSentence = NormalizeCarryForwardIdentifiers(strings.TrimSpace(cf.OneSentence))
+	cf.WhatThisSays = NormalizeCarryForwardIdentifiers(strings.TrimSpace(cf.WhatThisSays))
 	var kg []string
 	for _, s := range cf.KeepGoingWith {
-		s = normalizeCarryForwardIdentifiers(strings.TrimSpace(s))
+		s = NormalizeCarryForwardIdentifiers(strings.TrimSpace(s))
 		if s != "" {
 			kg = append(kg, s)
 		}
@@ -125,7 +125,7 @@ func normalizeChapterCarryForwardInPlace(ch *domain.ChapterNarrative) {
 	cf.KeepGoingWith = kg
 	var lines []string
 	for _, s := range cf.WhatMovedForwardLines {
-		s = normalizeCarryForwardIdentifiers(strings.TrimSpace(s))
+		s = NormalizeCarryForwardIdentifiers(strings.TrimSpace(s))
 		if s != "" {
 			lines = append(lines, s)
 		}

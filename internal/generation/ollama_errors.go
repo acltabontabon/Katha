@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import (
 	"errors"
@@ -50,7 +50,7 @@ func (e *GenerationError) FriendlyMessage() string {
 	}
 }
 
-func classifyGenerationError(err error) *GenerationError {
+func ClassifyGenerationError(err error) *GenerationError {
 	var genErr *GenerationError
 	if errors.As(err, &genErr) {
 		return &GenerationError{
@@ -89,11 +89,11 @@ func classifyGenerationError(err error) *GenerationError {
 	}
 }
 
-func isTransientError(code string) bool {
+func IsTransientError(code string) bool {
 	return code == "timeout" || code == "http_error" || code == "not_running"
 }
 
-func sanitizeRawError(err error) string {
+func SanitizeRawError(err error) string {
 	if err == nil {
 		return ""
 	}

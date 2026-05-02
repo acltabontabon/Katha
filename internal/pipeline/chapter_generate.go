@@ -3,14 +3,29 @@ package pipeline
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/generation"
+	"github.com/acltabontabon/katha/internal/material"
 	"github.com/acltabontabon/katha/internal/ollama"
+	"github.com/acltabontabon/katha/internal/prompt"
+	"github.com/acltabontabon/katha/internal/quality"
+	"github.com/acltabontabon/katha/internal/yearbrief"
 )
 
-func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity domain.RangeActivity, _ domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
+type Pipeline struct {
+	Generator domain.JournalGenerator
+}
+
+func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActivity, _ domain.WeeklyActivity, rawActivities []domain.RawActivity, req domain.GenerationRequest) (domain.Katha, error) {
+	g, ok := p.Generator.(*generation.OllamaJournalGenerator)
+	if !ok {
+		return domain.Katha{}, fmt.Errorf("pipeline only supports OllamaJournalGenerator currently")
+	}
 	modelName := strings.TrimSpace(req.ModelName)
 	if modelName == "" {
 		modelName = ollama.DefaultModel
@@ -25,366 +40,226 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	}
 	emit := req.OnGenerationProgress
 	if emit != nil {
-		emit(domain.GenerationProgress{Stage: "synthesis", Label: "Turning fragments into a chapter…", Progress: 40})
+		emit(domain.GenerationProgress{Stage: "material_prep", Label: "Analyzing development activity..."})
 	}
-
+	writingMode := string(domain.WritingModeForChapterPrompt(rangeActivity.Range))
 	provider := inferProviderFromRaw(rawActivities)
-	writingMode := domain.WritingModeForChapterPrompt(rangeActivity.Range)
 	_, _, rangeLabel := domain.ChapterRangePresentation(rangeActivity.Range)
 
 	var (
-		material domain.ChapterMaterial
-		src      domain.ChapterSourceTouched
-		brief    *YearBrief
+		mat   domain.ChapterMaterial
+		src   domain.ChapterSourceTouched
+		brief *yearbrief.YearBrief
 	)
 	if writingMode == "year_to_date" {
-		yb, ybSrc, ybDiag := BuildYearBrief(rangeActivity, provider)
+		yb, ybSrc, ybDiag := yearbrief.BuildYearBrief(rangeActivity, provider)
 		brief = &yb
 		src = ybSrc
-		material = yb.ToChapterMaterial()
+		mat = yb.ToChapterMaterial()
 		diag.CompressedThemeCount = ybDiag.ThemeCount
 		diag.FinalPromptMaterialCount = ybDiag.FinalMaterialCount
 	} else {
-		material, src = BuildChapterMaterial(rangeActivity, provider)
+		mat, src = material.BuildChapterMaterial(rangeActivity, provider)
 		// Optional phrase hop for noisy fragment groups (skipped for YTD: Year Brief is already deterministic).
 		var phraseDiags []domain.GenerationStageDiagnostics
-		for i := range material.Fragments {
-			if FragmentGroupNeedsPhraseHop(material.Fragments[i]) {
-				raws := rawSummariesForRepo(rangeActivity, material.Fragments[i].Source)
-				phrases, d, err := g.refineFragmentPhrases(ctx, modelName, material.Fragments[i].Source, raws)
+		for i := range mat.Fragments {
+			if material.FragmentGroupNeedsPhraseHop(mat.Fragments[i]) {
+				raws := rawSummariesForRepo(rangeActivity, mat.Fragments[i].Source)
+				phrases, d, err := material.RefineFragmentPhrases(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, timeout time.Duration, stageName string, opts material.OllamaCallOpts) (material.StageResult, error) {
+					res, err := g.CallOllama(ctx, modelName, systemPrompt, userPrompt, nil, timeout, stageName, generation.OllamaCallOpts{
+						Format:                    opts.Format,
+						ThinkFalse:                opts.ThinkFalse,
+						Stage3Narrative:           opts.Stage3Narrative,
+						QwenAllowPrivateReasoning: opts.QwenAllowPrivateReasoning,
+					})
+					return material.StageResult{Text: res.Text, Status: res.Status}, err
+				}, modelName, mat.Fragments[i].Source, raws, func(s string) (string, domain.GenerationStageDiagnostics, error) {
+					jsonStr, diag, err := generation.ExtractJSONFromModelOutput(s)
+					d := domain.GenerationStageDiagnostics{}
+					generation.ApplyJSONExtractionToStageDiagnostics(&d, s, diag, jsonStr)
+					return jsonStr, d, err
+				}, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag any, extJSON string) {
+					ed, ok := extDiag.(domain.GenerationStageDiagnostics)
+					if ok {
+						diag.DetectedThinkingBlock = ed.DetectedThinkingBlock
+						diag.DetectedMarkdownFence = ed.DetectedMarkdownFence
+						diag.DetectedJSONCandidate = ed.DetectedJSONCandidate
+						diag.ExtractedJSONPreview = ed.ExtractedJSONPreview
+						diag.RawModelOutputPreview = ed.RawModelOutputPreview
+					}
+				})
 				phraseDiags = append(phraseDiags, d)
 				if err == nil && len(phrases) > 0 {
-					material.Fragments[i].Details = phrases
-					diag.PhraseHopsUsed++
+					mat.Fragments[i].Details = phrases
 				}
 			}
 		}
-		diag.Stages = append(diag.Stages, phraseDiags...)
-		diag.FinalPromptMaterialCount = countMaterialDetails(material)
+		diag.PhraseHopDiagnostics = phraseDiags
 	}
+	diag.SourceTouched = src
 
 	if emit != nil {
-		emit(domain.GenerationProgress{Stage: "final_story", Label: "Writing in your voice…", Progress: 62})
+		emit(domain.GenerationProgress{Stage: "prompt_build", Label: "Constructing chapter prompt..."})
 	}
+	var pb string
+	if brief != nil {
+		pb = brief.PromptBlock()
+	}
+	userPrompt := prompt.BuildChapterUserPromptWithBrief(rangeLabel, writingMode, req.ChapterOrdinal, mat, pb, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints)
 
-	matForPrompt := material
-	user := buildChapterUserPromptWithBrief(
-		rangeLabel,
-		writingMode,
-		req.ChapterOrdinal,
-		matForPrompt,
-		brief,
-		req.RecentTitles,
-		req.RecentClosingLines,
-		req.RecentNarrativeHints,
-	)
-	if ollamaThinkFalseForModel(modelName) && len(user) > stage3TotalPromptMax-2000 {
-		user = truncateRunes(user, stage3TotalPromptMax-2000)
+	stage1Diag := domain.GenerationStageDiagnostics{
+		Stage:     "generate:chapter",
+		StartedAt: time.Now().Format(time.RFC3339),
+		TimeoutMs: int64(generation.OllamaStage3Timeout / time.Millisecond),
 	}
+	stage1Diag.PromptChars = len(userPrompt)
 
-	chapterSchema := ollamaChapterJSONSchema
-	if writingMode == "year_to_date" {
-		chapterSchema = ollamaChapterYTDJSONSchema
+	if emit != nil {
+		emit(domain.GenerationProgress{Stage: "generation", Label: "Generating your journal chapter..."})
 	}
-
-	promptChars := len(kathaChapterSystemPrompt) + len(user)
-	stageDiag := domain.GenerationStageDiagnostics{
-		Stage:       "chapter",
-		StartedAt:   time.Now().Format(time.RFC3339),
-		FinalResult: "failed",
-		TimeoutMs:   int64(ollamaStage3Timeout / time.Millisecond),
-		RepoCount:   src.ScannedSources,
-	}
-	t0 := time.Now()
-	res, err := g.callOllama(ctx, modelName, kathaChapterSystemPrompt, user, nil, ollamaStage3Timeout, "chapter", ollamaCallOpts{
-		Format:                    chapterSchema,
-		ThinkFalse:                true,
-		Stage3Narrative:           true,
-		QwenAllowPrivateReasoning: true,
+	startGen := time.Now()
+	res, err := g.CallOllama(ctx, modelName, prompt.KathaChapterSystemPrompt(), userPrompt, nil, generation.OllamaStage3Timeout, stage1Diag.Stage, generation.OllamaCallOpts{
+		ThinkFalse:      true,
+		Stage3Narrative: true,
 	})
-	stageDiag.DurationMs = time.Since(t0).Milliseconds()
-	stageDiag.PromptChars = promptChars
-	stageDiag.ResponseStatus = res.status
-	diag.PromptChars = promptChars
-	diag.RepoCount = src.ScannedSources
-	diag.SelectedCommits = countCommits(rangeActivity)
-
+	diag.Stage1 = stage1Diag
+	diag.Stage1.DurationMs = time.Since(startGen).Milliseconds()
+	diag.Stage1.ResponseStatus = res.Status
 	if err != nil {
-		ge := classifyGenerationError(err)
-		stageDiag.ErrorType = ge.Code
-		stageDiag.RawError = sanitizeRawError(ge.Cause)
-		diag.Stages = append(diag.Stages, stageDiag)
-		diag.DurationMs = time.Since(startedAt).Milliseconds()
+		diag.Stage1.FinalResult = "failed"
+		diag.Stage1.ErrorType = "http_error"
+		diag.Stage1.RawError = generation.SanitizeRawError(err)
 		diag.FinalResult = "failed"
-		diag.FailedStage = "chapter"
-		diag.ErrorType = ge.Code
-		diag.RawError = sanitizeRawError(ge.Cause)
-		return domain.Katha{}, &GenerationError{
-			Code: ge.Code, Reason: (&GenerationError{Code: ge.Code, Cause: ge.Cause}).FriendlyMessage(),
-			Cause: ge.Cause, Diagnostics: diag,
-		}
+		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(err)
 	}
 
-	ch, perr := parseChapterLLMOutput(res.text, req.ChapterOrdinal, writingMode)
-	if perr != nil {
-		stageDiag.ErrorType = "json_parse_failed"
-		stageDiag.ParseError = perr.Error()
-		extJ, extDiag, _ := extractJSONFromModelOutput(res.text)
-		ApplyJSONExtractionToStageDiagnostics(&stageDiag, res.text, extDiag, extJ)
-		diag.Stages = append(diag.Stages, stageDiag)
+	rawModel := res.Text
+	extJ, extDiag, jerr := generation.ExtractJSONFromModelOutput(rawModel)
+	generation.ApplyJSONExtractionToStageDiagnostics(&diag.Stage1, rawModel, extDiag, extJ)
 
-		if IsStructuralJSONError(perr) {
-			diag.RepairAttempted = true
-			repaired, repairDiag, rerr := g.repairChapterJSON(ctx, modelName, res.text, chapterSchema)
-			diag.Stages = append(diag.Stages, repairDiag)
-			if rerr == nil {
-				if rch, perr2 := parseChapterLLMOutput(repaired, req.ChapterOrdinal, writingMode); perr2 == nil {
-					diag.RepairSucceeded = true
-					ch = rch
-					perr = nil
-				} else {
-					diag.ParseError = perr2.Error()
-				}
-			}
+	if jerr != nil {
+		diag.Stage1.FinalResult = "failed"
+		diag.Stage1.ParseError = jerr.Error()
+		if emit != nil {
+			emit(domain.GenerationProgress{Stage: "repair:json", Label: "Repairing JSON structure..."})
 		}
-
-		if perr != nil {
-			diag.DurationMs = time.Since(startedAt).Milliseconds()
+		repaired, rdiag, rerr := generation.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
+		}, modelName, rawModel, json.RawMessage(prompt.KathaChapterJSONSchema), generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
+		})
+		diag.JSONRepair = rdiag
+		if rerr != nil {
 			diag.FinalResult = "failed"
-			diag.FailedStage = "chapter"
-			diag.ErrorType = "json_parse_failed"
-			diag.ParseError = perr.Error()
-			return domain.Katha{}, &GenerationError{
-				Code:   "json_parse_failed",
-				Reason: (&GenerationError{Code: "json_parse_failed", Cause: perr}).FriendlyMessage(),
-				Cause:  perr, Diagnostics: diag,
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(rerr)
+		}
+		extJ = repaired
+	}
+	diag.Stage1.FinalResult = "success"
+
+	var chapter struct {
+		C domain.ChapterNarrative `json:"chapter"`
+	}
+	if err := json.Unmarshal([]byte(extJ), &chapter); err != nil {
+		diag.Stage1.FinalResult = "failed"
+		diag.Stage1.ParseError = "unmarshal_repaired_json: " + err.Error()
+		diag.FinalResult = "failed"
+		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(err)
+	}
+	ch := chapter.C
+	ch.RangeLabel = rangeLabel
+	quality.NormalizeChapterCarryForwardInPlace(&ch)
+
+	if emit != nil {
+		emit(domain.GenerationProgress{Stage: "validation", Label: "Validating grounded writing..."})
+	}
+	relax := quality.ComputeSimilarityRelaxContext(rangeActivity.Range, mat.Fragments, req.RecentDedup)
+	firstIssues := quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, writingMode, relax, nil)
+
+	if firstIssues.Any() {
+		if emit != nil {
+			emit(domain.GenerationProgress{Stage: "repair:content", Label: "Refining chapter quality..."})
+		}
+		matJSON, _ := json.Marshal(mat)
+		repairedCh, repairedFields, repairDiags, repairErr := quality.RepairChapter(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
+		}, modelName, ch, firstIssues, writingMode, string(matJSON), mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
+		})
+		diag.ContentRepairDiagnostics = repairDiags
+		if repairErr != nil {
+			log.Printf("katha pipeline: content repair failed: %v", repairErr)
+		} else {
+			ch = repairedCh
+			quality.NormalizeChapterCarryForwardInPlace(&ch)
+		}
+		afterIssues := quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, writingMode, relax, nil)
+		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
+
+		if writingMode == "year_to_date" && afterIssues.Any() {
+			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, req.RecentTitles, req.RecentClosingLines, afterIssues, &diag)
+			if opts != nil {
+				finalIssues := quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, writingMode, relax, opts)
+				setContentRepairSucceeded(&diag, finalIssues)
 			}
+		} else {
+			setContentRepairSucceeded(&diag, afterIssues)
 		}
 	} else {
-		stageDiag.FinalResult = "success"
-		diag.Stages = append(diag.Stages, stageDiag)
+		diag.ContentRepairSucceeded = "none_needed"
 	}
 
-	repairs := 0
-	matJSON, _ := json.Marshal(material)
-
-	ScrubCarryForwardInPlace(&ch)
-	normalizeChapterCarryForwardInPlace(&ch)
-	material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
-
-	relax := ComputeSimilarityRelaxContext(rangeActivity.Range, material.Fragments, req.RecentChapters)
-	issues := ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, req.RecentChapters, writingMode, relax, nil)
-	firstIssues := issues
-	var repairedFields []string
-	if issues.any() {
-		if len(issues.Title) > 0 {
-			if t, d, e := g.repairTitle(ctx, modelName, ch.Title, req.RecentTitles, req.RecentNarrativeHints, writingMode, string(matJSON)); e == nil && t != "" {
-				ch.Title = t
-				repairs++
-				repairedFields = append(repairedFields, "title")
-				diag.Stages = append(diag.Stages, d)
-			}
-		}
-		if len(issues.OpeningLine) > 0 {
-			if o, d, e := g.repairOpening(ctx, modelName, ch.OpeningLine, writingMode, string(matJSON)); e == nil && o != "" {
-				ch.OpeningLine = o
-				repairs++
-				repairedFields = append(repairedFields, "openingLine")
-				diag.Stages = append(diag.Stages, d)
-			}
-		}
-		if len(issues.Body) > 0 {
-			b, d, e := g.repairBody(ctx, modelName, ch.Body, strings.Join(issues.Body, "; "), writingMode, string(matJSON), material.Fragments)
-			if e == nil && len(b) > 0 {
-				ch.Body = b
-				repairs++
-				repairedFields = append(repairedFields, "body")
-				diag.Stages = append(diag.Stages, d)
-			}
-		}
-		if len(issues.ClosingLine) > 0 {
-			cur := ""
-			if ch.ClosingLine != nil {
-				cur = *ch.ClosingLine
-			}
-			c, d, e := g.repairClosing(ctx, modelName, cur, req.RecentClosingLines)
-			if e == nil {
-				ch.ClosingLine = applyClosingRepairResult(c, req.RecentClosingLines)
-				if ch.ClosingLine == nil {
-					d.FinalResult = "succeeded_with_null_fallback"
-				}
-				repairs++
-				repairedFields = append(repairedFields, "closingLine")
-				diag.Stages = append(diag.Stages, d)
-			} else {
-				ch.ClosingLine = nil
-				diag.Stages = append(diag.Stages, d)
-			}
-		}
-		if len(issues.Tags) > 0 {
-			if tg, d, e := g.repairTags(ctx, modelName, ch.Tags, string(matJSON)); e == nil && len(tg) > 0 {
-				ch.Tags = tg
-				repairs++
-				repairedFields = append(repairedFields, "tags")
-				diag.Stages = append(diag.Stages, d)
-			}
-		}
-		if len(issues.CarryForward) > 0 && ch.CarryForward != nil {
-			chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
-			cf, d, e := g.repairCarryForward(ctx, modelName, *ch.CarryForward, chapterText, strings.Join(issues.CarryForward, "; "), writingMode, string(matJSON), material.Fragments)
-			if e == nil && cf.IsCarryForwardV2() {
-				ch.CarryForward = &cf
-				ScrubCarryForwardInPlace(&ch)
-				normalizeChapterCarryForwardInPlace(&ch)
-				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
-				repairs++
-				repairedFields = append(repairedFields, "carryForward")
-				diag.Stages = append(diag.Stages, d)
-			}
-		}
-		if len(issues.ThreadLabel) > 0 || len(issues.ThreadSummary) > 0 {
-			if ch.CarryForward == nil {
-				chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
-				th, d, e := g.repairThread(ctx, modelName, material.Thread.Label, material.Thread.Summary, chapterText, req.RecentNarrativeHints, string(matJSON))
-				if e == nil {
-					material.Thread = th
-					repairs++
-					repairedFields = append(repairedFields, "thread")
-					diag.Stages = append(diag.Stages, d)
-				}
-			}
-		}
-		// Deterministic YTD prune: if a remaining whatMovedForwardLines item is still ungrounded after
-		// the carryForward repair, drop it provided the YTD minimum (2 or 3) grounded bullets remain.
-		// This is pruning weak evidence, not inventing content; the fixed CF is then re-normalized so
-		// the synthesized thread reflects the kept bullets.
-		if writingMode == "year_to_date" && ch.CarryForward != nil {
-			if PruneUngroundedYTDLinesIfMinKept(ch.CarryForward, material.Fragments) {
-				normalizeChapterCarryForwardInPlace(&ch)
-				material.Thread = SynthesizeThreadFromCarryForward(ch.CarryForward)
-			}
-		}
-		issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, req.RecentChapters, writingMode, relax, nil)
+	if writingMode == "monthly_arc" || writingMode == "year_to_date" {
+		ch.Thread = quality.SynthesizeThreadFromCarryForward(ch.CarryForward)
+	} else {
+		ch.Thread = mat.Thread
 	}
-	var polishOpts *ChapterValidateOpts
-	if writingMode == "year_to_date" && brief != nil {
-		polishOpts = polishYTDAfterContentRepair(&ch, &material, brief, req.RecentTitles, req.RecentClosingLines, issues, &diag)
-	}
-	wtcOpts := polishWhatToContinueIfUnsalvageable(&ch, &material, &diag)
-	polishOpts = mergeChapterValidateOpts(polishOpts, wtcOpts)
-	issues = ValidateGeneratedChapter(ch, material.Thread, material.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentNarrativeHints, req.RecentChapters, writingMode, relax, polishOpts)
-	diag.FieldRepairsApplied = repairs
-	applyContentRepairDiagnostics(&diag, firstIssues, issues, repairedFields)
-	applyOverlapDiagnostics(&diag, relax, issues)
-	setContentRepairSucceeded(&diag, issues)
+	quality.ScrubCarryForwardInPlace(&ch)
 
-	if issues.any() {
-		reasons := FlattenChapterValidationIssues(issues)
-		diag.ValidationResult = "failed"
-		diag.ValidationReasons = reasons
-		diag.DurationMs = time.Since(startedAt).Milliseconds()
-		diag.FinalResult = "failed"
-		diag.FailedStage = "chapter"
-		diag.ErrorType = "quality_check_failed"
-		return domain.Katha{}, &GenerationError{
-			Code:        "quality_check_failed",
-			Reason:      (&GenerationError{Code: "quality_check_failed"}).FriendlyMessage(),
-			Diagnostics: diag,
-		}
-	}
-	diag.ValidationResult = "passed"
-
-	diag.DurationMs = time.Since(startedAt).Milliseconds()
 	diag.FinalResult = "success"
-	diag.ResponseStatus = res.status
-
-	k := domain.Katha{
-		CreatedAt: time.Now().UTC(),
-		Range:     rangeActivity.Range,
-		Source:    src,
-		Chapter:   ch,
-		Material:  material,
-		Generation: domain.GenerationInfo{
-			Provider:    "ollama",
-			ModelName:   modelName,
-			Tone:        string(domain.ToneReflective),
-			Diagnostics: diag,
-		},
-	}
-	return k, nil
+	diag.DurationMs = time.Since(startedAt).Milliseconds()
+	return domain.Katha{
+		Chapter:    ch,
+		Material:   mat,
+		Generation: domain.GenerationInfo{Diagnostics: diag},
+	}, nil
 }
 
-// applyContentRepairDiagnostics records the per-field content repair pass on diag. It is a small
-// pure helper so the diagnostic-population logic is unit-testable without standing up a generator.
-//   - When the first validation surfaced no issues, nothing is written (no repair was attempted).
-//   - When the first validation surfaced issues, ContentRepairAttempted is set, the before-repair
-//     reasons are flattened, repairedFields is preserved (nil if no repair branch ran), and the
-//     after-repair reasons are flattened (empty when re-validation passes).
-func applyContentRepairDiagnostics(
-	diag *domain.GenerationDiagnostics,
-	before, after ChapterValidationIssues,
-	repairedFields []string,
-) {
-	if diag == nil {
-		return
-	}
-	if !before.any() {
+func applyContentRepairDiagnostics(diag *domain.GenerationDiagnostics, before quality.ChapterValidationIssues, after quality.ChapterValidationIssues, repairedFields []string) {
+	if diag == nil || !before.Any() {
 		return
 	}
 	diag.ContentRepairAttempted = true
-	diag.ValidationReasonsBeforeRepair = FlattenChapterValidationIssues(before)
-	diag.ContentRepairFields = append([]string(nil), repairedFields...)
-	diag.ValidationReasonsAfterRepair = FlattenChapterValidationIssues(after)
+	diag.ContentRepairFields = repairedFields
+	diag.ValidationReasonsBeforeRepair = quality.FlattenChapterValidationIssues(before)
+	if after.Any() {
+		diag.ValidationReasonsAfterRepair = quality.FlattenChapterValidationIssues(after)
+	}
 }
 
-func setContentRepairSucceeded(diag *domain.GenerationDiagnostics, finalIssues ChapterValidationIssues) {
+func setContentRepairSucceeded(diag *domain.GenerationDiagnostics, finalIssues quality.ChapterValidationIssues) {
 	if diag == nil || !diag.ContentRepairAttempted {
 		return
 	}
-	if finalIssues.any() {
-		diag.ContentRepairSucceeded = ""
-		return
-	}
-	if len(diag.OptionalFieldsDropped) > 0 || len(diag.DeterministicFieldsAdjusted) > 0 || len(diag.ValidationWarnings) > 0 || len(diag.SimilarityWarnings) > 0 {
-		diag.ContentRepairSucceeded = "partial"
-		return
-	}
-	diag.ContentRepairSucceeded = "full"
-}
-
-func countCommits(ra domain.RangeActivity) int {
-	n := 0
-	for _, a := range ra.Activities {
-		if a.Kind == domain.ActivityCommit {
-			n++
+	if !finalIssues.Any() {
+		if len(diag.OptionalFieldsDropped) > 0 {
+			diag.ContentRepairSucceeded = "partial"
+		} else {
+			diag.ContentRepairSucceeded = "full"
 		}
+	} else {
+		diag.ContentRepairSucceeded = "failed"
 	}
-	return n
-}
-
-func countMaterialDetails(m domain.ChapterMaterial) int {
-	n := 0
-	for _, f := range m.Fragments {
-		n += len(f.Details)
-	}
-	return n
 }
 
 func inferProviderFromRaw(raw []domain.RawActivity) string {
-	hasGH, hasGL := false, false
-	for _, r := range raw {
-		s := strings.ToLower(strings.TrimSpace(r.Source))
-		if strings.Contains(s, "gitlab") {
-			hasGL = true
-		} else {
-			hasGH = true
+	for _, a := range raw {
+		if strings.Contains(strings.ToLower(a.Repo), "github.com") {
+			return "github"
 		}
-	}
-	if hasGL && hasGH {
-		return "mixed"
-	}
-	if hasGL {
-		return "gitlab"
+		if strings.Contains(strings.ToLower(a.Repo), "gitlab.com") {
+			return "gitlab"
+		}
 	}
 	return "github"
 }
@@ -392,23 +267,9 @@ func inferProviderFromRaw(raw []domain.RawActivity) string {
 func rawSummariesForRepo(ra domain.RangeActivity, repo string) []string {
 	var out []string
 	for _, a := range ra.Activities {
-		if strings.TrimSpace(a.Repo) != strings.TrimSpace(repo) {
-			continue
+		if a.Repo == repo {
+			out = append(out, a.Summary)
 		}
-		s := strings.TrimSpace(a.Summary)
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	if len(out) > 12 {
-		out = out[:12]
 	}
 	return out
-}
-
-func truncateRunes(s string, max int) string {
-	if max <= 0 || len(s) <= max {
-		return s
-	}
-	return s[:max]
 }

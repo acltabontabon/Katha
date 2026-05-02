@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import (
 	"bytes"
@@ -15,20 +15,13 @@ import (
 	"github.com/acltabontabon/katha/internal/ollama"
 )
 
-type ollamaGenerateResponse struct {
+type OllamaGenerateResponse struct {
 	Response string `json:"response"`
 }
 
-type stageResult struct {
-	text     string
-	status   int
-	duration time.Duration
-	rawBody  []byte
-}
-
-func (g *OllamaJournalGenerator) callOllama(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, requestTimeout time.Duration, stageName string, opts ollamaCallOpts) (stageResult, error) {
-	systemPrompt = wrapQwen3SystemIfNeeded(modelName, systemPrompt)
-	userPrompt = wrapQwen3UserIfNeeded(modelName, userPrompt)
+func (g *OllamaJournalGenerator) CallOllama(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, requestTimeout time.Duration, stageName string, opts OllamaCallOpts) (StageResult, error) {
+	systemPrompt = WrapQwen3SystemIfNeeded(modelName, systemPrompt)
+	userPrompt = WrapQwen3UserIfNeeded(modelName, userPrompt)
 	callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 
@@ -36,8 +29,8 @@ func (g *OllamaJournalGenerator) callOllama(ctx context.Context, modelName strin
 	if format == nil {
 		format = "json"
 	}
-	apiThinkFalse := opts.ThinkFalse && ollamaThinkFalseForModel(modelName) && !opts.QwenAllowPrivateReasoning
-	useSchema := ollamaFormatIsJSONObject(format)
+	apiThinkFalse := opts.ThinkFalse && OllamaThinkFalseForModel(modelName) && !opts.QwenAllowPrivateReasoning
+	useSchema := OllamaFormatIsJSONObject(format)
 
 	type attempt struct {
 		thinkFalseAPI bool
@@ -55,10 +48,10 @@ func (g *OllamaJournalGenerator) callOllama(ctx context.Context, modelName strin
 		}
 	}
 
-	var last stageResult
+	var last StageResult
 	var lastCode int
 	var lastBody string
-	inf := ollamaInferenceOptions(modelName, opts)
+	inf := OllamaInferenceOptions(modelName, opts)
 	for i, a := range seq {
 		sr, code, body, err := g.doPostGenerate(callCtx, modelName, systemPrompt, userPrompt, keepAlive, a.thinkFalseAPI, a.fmt, inf, stageName)
 		if err != nil {
@@ -76,7 +69,7 @@ func (g *OllamaJournalGenerator) callOllama(ctx context.Context, modelName strin
 	return last, fmt.Errorf("ollama generate status %d: %s", lastCode, strings.TrimSpace(lastBody))
 }
 
-func ollamaNewGeneratePayload(modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any) map[string]any {
+func OllamaNewGeneratePayload(modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any) map[string]any {
 	payload := map[string]any{
 		"model":   modelName,
 		"stream":  false,
@@ -90,17 +83,17 @@ func ollamaNewGeneratePayload(modelName, systemPrompt, userPrompt string, keepAl
 	if format != nil {
 		payload["format"] = format
 	}
-	if thinkFalse && ollamaThinkFalseForModel(modelName) {
+	if thinkFalse && OllamaThinkFalseForModel(modelName) {
 		payload["think"] = false
 	}
 	return payload
 }
 
-func logOllamaEnvelopeFailure(stage string, httpStatus int, rawBody []byte, parsed *ollamaGenerateResponse, modelText string, parseErr error) {
-	bp := previewRunes(string(rawBody), ollamaLogPreviewRunes)
+func LogOllamaEnvelopeFailure(stage string, httpStatus int, rawBody []byte, parsed *OllamaGenerateResponse, modelText string, parseErr error) {
+	bp := PreviewRunes(string(rawBody), OllamaLogPreviewRunes)
 	ext := ""
 	if parsed != nil {
-		ext = fmt.Sprintf("response_field_len=%d response_preview=%q ", len(parsed.Response), previewRunes(parsed.Response, ollamaLogPreviewRunes))
+		ext = fmt.Sprintf("response_field_len=%d response_preview=%q ", len(parsed.Response), PreviewRunes(parsed.Response, OllamaLogPreviewRunes))
 	}
 	mt := modelText
 	if mt == "" && parsed != nil {
@@ -108,66 +101,66 @@ func logOllamaEnvelopeFailure(stage string, httpStatus int, rawBody []byte, pars
 	}
 	log.Printf("katha ollama: parse_failure stage=%s http_status=%d body_len=%d raw_http_preview=%q %sredacted_thinking=%v markdown_fence=%v starts_json_delim=%v err=%v",
 		stage, httpStatus, len(rawBody), bp, ext,
-		modelTextHasRedactedThinking(mt), modelTextHasMarkdownFence(mt), modelTextStartsWithJSONDelim(mt), parseErr)
+		ModelTextHasRedactedThinking(mt), ModelTextHasMarkdownFence(mt), ModelTextStartsWithJSONDelim(mt), parseErr)
 }
 
-func logOllamaModelJSONFailure(stage string, httpStatus int, modelText string, parseErr error) {
+func LogOllamaModelJSONFailure(stage string, httpStatus int, modelText string, parseErr error) {
 	log.Printf("katha ollama: model_json_parse_failure stage=%s http_status=%d model_text_len=%d preview=%q redacted_thinking=%v markdown_fence=%v starts_json_delim=%v err=%v",
-		stage, httpStatus, len(modelText), previewRunes(modelText, ollamaLogPreviewRunes),
-		modelTextHasRedactedThinking(modelText), modelTextHasMarkdownFence(modelText), modelTextStartsWithJSONDelim(modelText), parseErr)
+		stage, httpStatus, len(modelText), PreviewRunes(modelText, OllamaLogPreviewRunes),
+		ModelTextHasRedactedThinking(modelText), ModelTextHasMarkdownFence(modelText), ModelTextStartsWithJSONDelim(modelText), parseErr)
 }
 
-func doPostGenerate(ctx context.Context, client *http.Client, modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any, stage string) (stageResult, int, string, error) {
-	payload := ollamaNewGeneratePayload(modelName, systemPrompt, userPrompt, keepAlive, thinkFalse, format, inference)
+func doPostGenerate(ctx context.Context, client *http.Client, modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any, stage string) (StageResult, int, string, error) {
+	payload := OllamaNewGeneratePayload(modelName, systemPrompt, userPrompt, keepAlive, thinkFalse, format, inference)
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return stageResult{}, 0, "", err
+		return StageResult{}, 0, "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ollama.APIURL("/api/generate"), bytes.NewReader(body))
 	if err != nil {
-		return stageResult{}, 0, "", err
+		return StageResult{}, 0, "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	started := time.Now()
 	res, err := client.Do(req)
 	if err != nil {
-		return stageResult{}, 0, "", err
+		return StageResult{}, 0, "", err
 	}
 	defer res.Body.Close()
 	httpStatus := res.StatusCode
-	limited := http.MaxBytesReader(nil, res.Body, int64(ollamaMaxGenerateResponseBytes))
+	limited := http.MaxBytesReader(nil, res.Body, int64(OllamaMaxGenerateResponseBytes))
 	responseBody, errRead := io.ReadAll(limited)
 	bodyStr := string(responseBody)
 	if errRead != nil {
-		logOllamaEnvelopeFailure(stage, httpStatus, responseBody, nil, "", errRead)
-		return stageResult{status: httpStatus, duration: time.Since(started), rawBody: responseBody}, httpStatus, bodyStr, errRead
+		LogOllamaEnvelopeFailure(stage, httpStatus, responseBody, nil, "", errRead)
+		return StageResult{Status: httpStatus, Duration: time.Since(started), RawBody: responseBody}, httpStatus, bodyStr, errRead
 	}
 	if httpStatus < 200 || httpStatus > 299 {
-		logOllamaEnvelopeFailure(stage, httpStatus, responseBody, nil, "", fmt.Errorf("http status %d", httpStatus))
-		return stageResult{status: httpStatus, duration: time.Since(started), rawBody: responseBody}, httpStatus, bodyStr, nil
+		LogOllamaEnvelopeFailure(stage, httpStatus, responseBody, nil, "", fmt.Errorf("http status %d", httpStatus))
+		return StageResult{Status: httpStatus, Duration: time.Since(started), RawBody: responseBody}, httpStatus, bodyStr, nil
 	}
-	var parsed ollamaGenerateResponse
+	var parsed OllamaGenerateResponse
 	if err := json.Unmarshal(responseBody, &parsed); err != nil {
-		logOllamaEnvelopeFailure(stage, httpStatus, responseBody, nil, "", err)
-		return stageResult{status: httpStatus, duration: time.Since(started), rawBody: responseBody}, httpStatus, bodyStr, err
+		LogOllamaEnvelopeFailure(stage, httpStatus, responseBody, nil, "", err)
+		return StageResult{Status: httpStatus, Duration: time.Since(started), RawBody: responseBody}, httpStatus, bodyStr, err
 	}
 	outText := strings.TrimSpace(parsed.Response)
 	rawModel := outText
 	if outText == "" {
 		e := errors.New("ollama returned an empty response")
-		logOllamaEnvelopeFailure(stage, httpStatus, responseBody, &parsed, rawModel, e)
-		return stageResult{status: httpStatus, duration: time.Since(started), rawBody: responseBody}, httpStatus, bodyStr, e
+		LogOllamaEnvelopeFailure(stage, httpStatus, responseBody, &parsed, rawModel, e)
+		return StageResult{Status: httpStatus, Duration: time.Since(started), RawBody: responseBody}, httpStatus, bodyStr, e
 	}
-	outText = stripThinkingTraces(outText)
+	outText = StripThinkingTraces(outText)
 	if outText == "" {
 		e := errors.New("ollama returned an empty response")
-		logOllamaEnvelopeFailure(stage, httpStatus, responseBody, &parsed, rawModel, e)
-		return stageResult{status: httpStatus, duration: time.Since(started), rawBody: responseBody}, httpStatus, bodyStr, e
+		LogOllamaEnvelopeFailure(stage, httpStatus, responseBody, &parsed, rawModel, e)
+		return StageResult{Status: httpStatus, Duration: time.Since(started), RawBody: responseBody}, httpStatus, bodyStr, e
 	}
-	return stageResult{text: outText, status: httpStatus, duration: time.Since(started)}, httpStatus, "", nil
+	return StageResult{Text: outText, Status: httpStatus, Duration: time.Since(started)}, httpStatus, "", nil
 }
 
-func (g *OllamaJournalGenerator) doPostGenerate(ctx context.Context, modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any, stage string) (stageResult, int, string, error) {
+func (g *OllamaJournalGenerator) doPostGenerate(ctx context.Context, modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any, stage string) (StageResult, int, string, error) {
 	return doPostGenerate(ctx, g.httpClient, modelName, systemPrompt, userPrompt, keepAlive, thinkFalse, format, inference, stage)
 }
 

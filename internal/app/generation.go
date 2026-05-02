@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/generation"
 	"github.com/acltabontabon/katha/internal/pipeline"
 	"github.com/acltabontabon/katha/internal/source"
 	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
@@ -148,14 +149,14 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 	existingChapters, _ := a.chapterRepo.ListRecentChapters(a.ctx, 2000)
 	chapterOrdinal := len(existingChapters) + 1
 	req := domain.GenerationRequest{
-		PreferOllama:         true,
-		ModelName:            modelName,
-		Debug:                generationDebugEnabled(),
-		RecentTitles:         recentTitles,
-		RecentClosingLines:   recentClosing,
-		RecentNarrativeHints: recentHints,
-		RecentChapters:       recentDedup,
-		ChapterOrdinal:       chapterOrdinal,
+		PreferOllama:       true,
+		ModelName:          modelName,
+		Debug:              generationDebugEnabled(),
+		RecentTitles:       recentTitles,
+		RecentClosingLines: recentClosing,
+		RecentArchiveHints: recentHints,
+		RecentDedup:        recentDedup,
+		ChapterOrdinal:     chapterOrdinal,
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
 		},
@@ -287,7 +288,11 @@ func (a *App) emitGenerationFailed(lastProgress int, detail string) {
 }
 
 func (a *App) unloadOllamaJournalModel(modelName string) (attempted bool, result string, unloadErr string) {
-	og, ok := a.generator.(*pipeline.OllamaJournalGenerator)
+	pipe, ok := a.generator.(*pipeline.Pipeline)
+	if !ok {
+		return false, "skipped", ""
+	}
+	og, ok := pipe.Generator.(*generation.OllamaJournalGenerator)
 	if !ok {
 		return false, "skipped", ""
 	}

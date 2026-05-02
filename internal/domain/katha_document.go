@@ -106,6 +106,8 @@ type ChapterNarrative struct {
 	ClosingLine  *string              `json:"closingLine"`
 	Tags         []string             `json:"tags"`
 	CarryForward *ChapterCarryForward `json:"carryForward,omitempty"`
+	Thread       MaterialThread       `json:"thread,omitempty"`
+	RangeLabel   string               `json:"rangeLabel,omitempty"`
 }
 
 // MaterialFragment groups evidence slips by source/theme.

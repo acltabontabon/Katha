@@ -1,4 +1,4 @@
-package pipeline
+package generation
 
 import "regexp"
 
@@ -23,7 +23,7 @@ var carryForwardIdentifierFixes = []struct {
 	{regexp.MustCompile(`(?i)\bkatha\b`), "Katha"},
 }
 
-func normalizeCarryForwardIdentifiers(s string) string {
+func NormalizeCarryForwardIdentifiers(s string) string {
 	out := s
 	for _, fix := range carryForwardIdentifierFixes {
 		out = fix.re.ReplaceAllString(out, fix.rep)

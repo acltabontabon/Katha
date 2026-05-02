@@ -1,4 +1,4 @@
-package pipeline
+package material
 
 import (
 	"context"
@@ -10,19 +10,22 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
-const phraseHopTimeout = 45 * time.Second
+const PhraseHopTimeout = 45 * time.Second
 
-func (g *OllamaJournalGenerator) refineFragmentPhrases(
+func RefineFragmentPhrases(
 	ctx context.Context,
+	caller ModelCaller,
 	modelName string,
 	repo string,
 	rawSummaries []string,
+	extractJSON func(string) (string, domain.GenerationStageDiagnostics, error),
+	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, any, string),
 ) ([]string, domain.GenerationStageDiagnostics, error) {
 	diag := domain.GenerationStageDiagnostics{
 		Stage:       "phrase_hop:" + repo,
 		StartedAt:   time.Now().Format(time.RFC3339),
 		FinalResult: "failed",
-		TimeoutMs:   int64(phraseHopTimeout / time.Millisecond),
+		TimeoutMs:   int64(PhraseHopTimeout / time.Millisecond),
 	}
 	lines := rawSummaries
 	if len(lines) > 12 {
@@ -34,22 +37,22 @@ You receive commit/PR summary lines as JSON "lines". Return JSON {"phrases":["..
 
 	system := `You compress noisy development lines into short neutral phrases for a personal journal "before it became a chapter" section. JSON only.`
 	start := time.Now()
-	res, err := g.callOllama(ctx, modelName, system, user, nil, phraseHopTimeout, diag.Stage, ollamaCallOpts{
-		Format:     ollamaPhraseHopJSONSchema,
+	res, err := caller(ctx, modelName, system, user, PhraseHopTimeout, diag.Stage, OllamaCallOpts{
+		Format:     json.RawMessage(`{"type":"object","properties":{"phrases":{"type":"array","items":{"type":"string"}}},"required":["phrases"]}`), // Simplified for now, or use a constant
 		ThinkFalse: true,
 	})
 	diag.DurationMs = time.Since(start).Milliseconds()
 	diag.PromptChars = len(user) + len(system)
-	diag.ResponseStatus = res.status
+	diag.ResponseStatus = res.Status
 	if err != nil {
 		diag.ErrorType = "http_error"
 		diag.RawError = err.Error()
 		return nil, diag, err
 	}
-	text := strings.TrimSpace(res.text)
-	extJ, extDiag, extErr := extractJSONFromModelOutput(text)
+	text := strings.TrimSpace(res.Text)
+	extJ, extDiag, extErr := extractJSON(text)
 	if extErr != nil {
-		ApplyJSONExtractionToStageDiagnostics(&diag, text, extDiag, extJ)
+		applyJSONDiag(&diag, text, extDiag, extJ)
 		diag.ParseError = extErr.Error()
 		return nil, diag, extErr
 	}
