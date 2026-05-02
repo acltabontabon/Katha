@@ -40,7 +40,7 @@ func buildChapterUserPrompt(
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Chapter number: %d\nWriting mode: %s\nRange label: %s\n\n", chapterNum, writingMode, rangeLabel))
-	b.WriteString("Story material (fragments are factual slips; chapter.carryForward is a short grounded note after the chapter—plain language, evidence, optional next thread and takeaway—see rules):\n")
+	b.WriteString("Story material (fragments are factual slips for grounding the chapter and carryForward—do not paste fragment lists or commits into carryForward):\n")
 	b.WriteString(string(matJSON))
 	b.WriteString("\n\nrecentTitles (avoid repeating or closely mimicking; avoid same meaning as recent prep/foundation-style titles):\n")
 	b.WriteString(string(rt))
@@ -63,25 +63,36 @@ Rules:
 - chapter.body: 2–4 paragraphs (each array entry is one paragraph), each paragraph 2–4 sentences. Each paragraph must name at least one concrete project, tool, or detail drawn from the fragments (repo name, path segment, or slip text). Paragraph roles: (1) what I worked on, (2) pattern or tension I noticed, (3) what it means next only if grounded. Do not list commits. Do not invent outcomes.
 - chapter.closingLine: optional string or null; if set, at most 8 words, memorable, not generic; otherwise null.
 - chapter.tags: 2–5 lowercase specific phrases; never: github, gitlab, test, fix, update, commit, refactor, work, repo as standalone tags.
-- chapter.carryForward.summary (required): exactly 1–2 sentences; prefer 1; start with a capital letter; end with . ? or ! ; plain reusable description of what happened in this period; name concrete work from fragments; do not repeat phrasing from chapter.title, openingLine, or body; avoid generic lines like "I worked on improvements."; do NOT put reflection or caveats here (move those to takeaway)—avoid hedging like "some pieces still felt preparatory", "but the structure was solid enough", "it kept moving forward", "no single clean headline yet"; avoid corporate filler (improved user experience, streamlined workflows, robust and scalable, stakeholder impact, enhanced productivity, significant improvements, overall usability, reusable summary, continuous improvement, vague "enhanced usability" phrasing). Good: "I extended the Litmus graph view modes and aligned the dependencies needed for the service-based approach."
-- chapter.carryForward.talkingPoints (optional): `)
-	b.WriteString(carryForwardTalkingPointsRule(writingMode))
-	b.WriteString(`; omit the array or use [] unless each line adds something clearly beyond carryForward.summary. Prefer []. If present: one short sentence each; concrete; no padding; no fake production or business impact unless the chapter body clearly supports it; prefer grounded verbs (reviewed, tightened, added, started, cleaned up, made clearer) over vague uplift.
-- chapter.carryForward.evidence (optional): omit or [] if none. When present, each label and item must come from material.fragments only—group, merge, or lightly rephrase slip text; do not invent work or repos; items are not raw commit messages; preserve identifiers and proper names (WritingToneType, TimeRangeTabs, GitHub, GitLab, Ollama, SFTP, S3, JSON, LocalStack, Katha). Labels: exactly 2–4 words; clean noun phrase; natural casing (not title-case soup); reject malformed labels like "Team service-based", "Functionality implementation", "Components update", "Work changes"; prefer "Graph view modes", "Service-based structure", "Local/service boundary", "Dependency alignment", "Setup flow", "Source connection". Items: exactly 2–5 words each; prefer nouns over verbs; do not begin items with Added, Ensured, Checked, Aligned, Updated, Made, Implemented, Refactored, Introduced, Created; never sentence fragments or commit prose; prefer "new graph modes", "dependency alignment", "local/service interaction", "component boundaries", "setup cleanup".
-- chapter.carryForward.takeaway (optional): omit or "" if none. When set: one sentence; what became clearer; grounded, not motivational; avoid empty abstractions like "shared signal", "careful separation", or "pattern of setup-heavy tasks" unless tied to a concrete outcome from the chapter.
-- chapter.carryForward.nextThread (optional): omit or "" if none. When set: one sentence; specific and concrete; name the actual next focus (boundary, alignment, mode, gap); not Jira-speak ("Continue improving the system"); ban vague phrases like "local enhancements", "improve the system", "continue refinement". Good: "Tighten the local/service boundary and finish the dependency alignment."
+`)
+	b.WriteString(carryForwardWorkMemoryRules(writingMode))
+	b.WriteString(`
 - Avoid overused stock phrases across the whole JSON: "no single headline", "not flashy but necessary", "quiet work", "laying the groundwork", "setting up for something else", "piece by piece", "future features", "solid base" — at most one light use in the entire chapter if any.
 `)
 	return b.String()
 }
 
-func carryForwardTalkingPointsRule(writingMode string) string {
+// carryForwardWorkMemoryRules describes chapter.carryForward version 2 (post-chapter work memory) for the active writing mode.
+func carryForwardWorkMemoryRules(writingMode string) string {
+	const ban = `Banned everywhere in carryForward: corporate/HR filler (improved user experience, streamlined workflows, robust and scalable, significant impact, stakeholder value, productivity improvements, manager summary, performance review, status-ready, achievement summary, proof points); raw commit lines; invented impact not supported by the chapter; labels like "feat:" or "fix:". Prefer grounded verbs: tightened, added, cleaned up, started, connected, clarified, shaped, reduced guessing, made easier to continue. Preserve proper names: GitHub, GitLab, Ollama, SFTP, S3, JSON, LocalStack, Katha; preserve code identifiers when clearly code (WritingToneType, TimeRangeTabs).`
+
 	switch writingMode {
 	case "field_note":
-		return "at most 2 strings"
+		return `- chapter.carryForward: set "version": 2 only (work memory). In field_note mode fill ONLY takeaway and keepGoingWith; set whatMovedForward, whyItMattered, whatToContinue, oneSentence, whatThisSays to "" and whatMovedForwardLines to [].
+- takeaway: 1–2 sentences; start with a capital letter; end with . ? or ! ; answers "what can I carry from this short stretch?"—practical, not decorative; do not repeat phrasing from chapter.title, openingLine, or body.
+- keepGoingWith: 2–4 short strings; each a compact phrase (often 2–5 words); concrete threads or areas to continue; not full sentences; not a proof list.
+` + ban
 	case "monthly_arc", "year_to_date":
-		return "at most 4 strings"
-	default:
-		return "at most 3 strings (chapter mode)"
+		return `- chapter.carryForward: set "version": 2 only. In monthly_arc or year_to_date mode fill ONLY oneSentence, whatMovedForwardLines, whatThisSays, whatToContinue; set takeaway, whatMovedForward, whyItMattered to ""; keepGoingWith to [].
+- oneSentence: one sentence; panoramic recall for the span; start uppercase; end . ? or !
+- whatMovedForwardLines: 3–5 strings; each names a workstream or repo and what moved (e.g. "Katha: local writer setup and chapter flow"); curated not exhaustive; no commit hashes; optional "Project: detail" form.
+- whatThisSays: 1–3 sentences; reflective synthesis—patterns, not a dashboard; no stakeholder language.
+- whatToContinue: 1–2 sentences; what to pick up next; specific enough to be useful later.
+` + ban
+	default: // chapter
+		return `- chapter.carryForward: set "version": 2 only. In chapter mode fill ONLY whatMovedForward, whyItMattered, whatToContinue; set takeaway, oneSentence, whatThisSays to ""; keepGoingWith and whatMovedForwardLines to [].
+- whatMovedForward: 1–3 sentences; concrete what progressed this period; first person where natural; do not repeat chapter.title/openingLine/body phrasing.
+- whyItMattered: 1–2 sentences; why that movement was worth the time—practical stakes, not hype.
+- whatToContinue: 1–2 sentences; the next useful thread to carry—not vague "keep improving" phrasing.
+` + ban
 	}
 }

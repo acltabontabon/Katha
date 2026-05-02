@@ -5,8 +5,11 @@ import (
 	"time"
 )
 
-// FieldNoteMaxSpan is the maximum inclusive duration for a custom range to use the FIELD NOTE label.
+// FieldNoteMaxSpan is the maximum inclusive duration for a custom range to use field_note writing mode.
 const FieldNoteMaxSpan = 72 * time.Hour
+
+// CarryForwardVersionV2 is the JSON version for range-aware post-chapter work memory.
+const CarryForwardVersionV2 = 2
 
 // ChapterSourceTouched is persisted provenance for how many sources shaped the chapter.
 type ChapterSourceTouched struct {
@@ -16,19 +19,82 @@ type ChapterSourceTouched struct {
 	ScannedSources int    `json:"scannedSources"`
 }
 
-// ChapterEvidenceGroup is one labeled cluster under carryForward.evidence.
+// ChapterEvidenceGroup is legacy v1 carry-forward evidence (SQLite may still contain it).
 type ChapterEvidenceGroup struct {
 	Label string   `json:"label"`
 	Items []string `json:"items"`
 }
 
-// ChapterCarryForward is reusable post-story value (1:1, reviews, retros).
+// ChapterCarryForward is post-chapter work memory (v2) or legacy v1 shape when Version != CarryForwardVersionV2.
 type ChapterCarryForward struct {
-	Summary       string                 `json:"summary"`
-	TalkingPoints []string               `json:"talkingPoints"`
-	Evidence      []ChapterEvidenceGroup `json:"evidence"`
-	Takeaway      string                 `json:"takeaway"`
-	NextThread    string                 `json:"nextThread"`
+	Version int `json:"version,omitempty"`
+
+	// Legacy v1 (omitted in new generation)
+	Summary       string                 `json:"summary,omitempty"`
+	TalkingPoints []string               `json:"talkingPoints,omitempty"`
+	Evidence      []ChapterEvidenceGroup `json:"evidence,omitempty"`
+	Takeaway      string                 `json:"takeaway,omitempty"`
+	NextThread    string                 `json:"nextThread,omitempty"`
+
+	// v2 field_note: Takeaway (1–2 sentences) + KeepGoingWith (2–4 short items)
+	KeepGoingWith []string `json:"keepGoingWith,omitempty"`
+
+	// v2 chapter (4–14d / weekly)
+	WhatMovedForward string `json:"whatMovedForward,omitempty"`
+	WhyItMattered    string `json:"whyItMattered,omitempty"`
+	WhatToContinue   string `json:"whatToContinue,omitempty"`
+
+	// v2 monthly_arc / year_to_date (WhatToContinue shared with chapter shape)
+	OneSentence           string   `json:"oneSentence,omitempty"`
+	WhatMovedForwardLines []string `json:"whatMovedForwardLines,omitempty"`
+	WhatThisSays          string   `json:"whatThisSays,omitempty"`
+}
+
+// IsCarryForwardV2 reports whether this block uses the v2 work-memory schema.
+func (cf *ChapterCarryForward) IsCarryForwardV2() bool {
+	return cf != nil && cf.Version == CarryForwardVersionV2
+}
+
+// WorkMemoryPlainText concatenates all v2 strings and bullets for overlap / stock-phrase checks.
+func (cf *ChapterCarryForward) WorkMemoryPlainText() string {
+	if cf == nil {
+		return ""
+	}
+	var b strings.Builder
+	if cf.Version == CarryForwardVersionV2 {
+		b.WriteString(cf.Takeaway)
+		b.WriteByte(' ')
+		b.WriteString(strings.Join(cf.KeepGoingWith, " "))
+		b.WriteByte(' ')
+		b.WriteString(cf.WhatMovedForward)
+		b.WriteByte(' ')
+		b.WriteString(cf.WhyItMattered)
+		b.WriteByte(' ')
+		b.WriteString(cf.WhatToContinue)
+		b.WriteByte(' ')
+		b.WriteString(cf.OneSentence)
+		b.WriteByte(' ')
+		b.WriteString(strings.Join(cf.WhatMovedForwardLines, " "))
+		b.WriteByte(' ')
+		b.WriteString(cf.WhatThisSays)
+		return b.String()
+	}
+	b.WriteString(cf.Summary)
+	b.WriteByte(' ')
+	b.WriteString(strings.Join(cf.TalkingPoints, " "))
+	b.WriteByte(' ')
+	b.WriteString(cf.Takeaway)
+	b.WriteByte(' ')
+	b.WriteString(cf.NextThread)
+	for _, g := range cf.Evidence {
+		b.WriteByte(' ')
+		b.WriteString(g.Label)
+		for _, it := range g.Items {
+			b.WriteByte(' ')
+			b.WriteString(it)
+		}
+	}
+	return b.String()
 }
 
 // ChapterNarrative is the validated main story block (first-person journal voice).
@@ -79,31 +145,12 @@ func (k Katha) ChapterTitle() string {
 	return strings.TrimSpace(k.Chapter.Title)
 }
 
-// ChapterRangePresentation builds API-facing range strings plus a human label.
+// ChapterRangePresentation builds API-facing range strings plus a human label (date span only, no preset prefix).
 func ChapterRangePresentation(tr TimeRange) (start, end, label string) {
 	start = tr.From.UTC().Format(time.RFC3339)
 	end = tr.To.UTC().Format(time.RFC3339)
 	label = formatChapterRangeLabel(tr)
 	return start, end, label
-}
-
-func chapterStoryModeUpper(tr TimeRange) string {
-	from, to := tr.From.UTC(), tr.To.UTC()
-	switch tr.Preset {
-	case RangeMonthly:
-		return "MONTHLY ARC"
-	case RangeYTD:
-		return "YEAR TO DATE"
-	case RangeCustom:
-		if !from.IsZero() && !to.IsZero() && to.Sub(from) <= FieldNoteMaxSpan {
-			return "FIELD NOTE"
-		}
-		return "CHAPTER"
-	case RangeWeekly:
-		return "CHAPTER"
-	default:
-		return "CHAPTER"
-	}
 }
 
 // formatChapterRangeDates returns e.g. "APR 29 - APR 30, 2026" or "JAN 1 - MAY 2, 2026" (months uppercased).
@@ -133,12 +180,7 @@ func formatChapterRangeLabel(tr TimeRange) string {
 	if from.IsZero() || to.IsZero() {
 		return ""
 	}
-	mode := chapterStoryModeUpper(tr)
-	dates := formatChapterRangeDates(from, to)
-	if dates == "" {
-		return mode
-	}
-	return mode + " · " + dates
+	return formatChapterRangeDates(from, to)
 }
 
 // WritingModeForChapterPrompt selects tone guidance for the chapter writer (field_note | chapter | monthly_arc | year_to_date).

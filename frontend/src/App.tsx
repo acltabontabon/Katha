@@ -61,7 +61,6 @@ import {
 import { sceneTransition } from "./lib/motionPresets";
 import type {
   ChapterCarryForward,
-  ChapterEvidenceGroup,
   LocalAIDiagnostics,
   ChapterSummary,
   GenerationDiagnostics,
@@ -98,27 +97,31 @@ function asStringArray(v: unknown): string[] {
 function parseCarryForward(v: unknown): ChapterCarryForward | undefined {
   if (!v || typeof v !== "object") return undefined;
   const o = v as Record<string, unknown>;
-  const evRaw = Array.isArray(o.evidence) ? o.evidence : [];
-  const evidence: ChapterEvidenceGroup[] = evRaw
-    .map((row) => {
-      const r = (row ?? {}) as Record<string, unknown>;
-      return { label: asStr(r.label), items: asStringArray(r.items) };
-    })
-    .filter((g) => g.label.trim() !== "" || g.items.length > 0);
-  const out: ChapterCarryForward = {
-    summary: asStr(o.summary),
-    talkingPoints: asStringArray(o.talkingPoints),
-    evidence,
-    takeaway: asStr(o.takeaway),
-    nextThread: asStr(o.nextThread),
-  };
-  const hasAny =
-    out.summary.trim() !== "" ||
-    out.talkingPoints.length > 0 ||
-    out.evidence.length > 0 ||
-    out.takeaway.trim() !== "" ||
-    out.nextThread.trim() !== "";
-  return hasAny ? out : undefined;
+  const version = asNum(o.version, 0);
+  if (version === 2) {
+    const out: ChapterCarryForward = {
+      version: 2,
+      takeaway: asStr(o.takeaway),
+      keepGoingWith: asStringArray(o.keepGoingWith),
+      whatMovedForward: asStr(o.whatMovedForward),
+      whyItMattered: asStr(o.whyItMattered),
+      whatToContinue: asStr(o.whatToContinue),
+      oneSentence: asStr(o.oneSentence),
+      whatMovedForwardLines: asStringArray(o.whatMovedForwardLines),
+      whatThisSays: asStr(o.whatThisSays),
+    };
+    const has =
+      (out.takeaway ?? "").trim() !== "" ||
+      (out.keepGoingWith?.length ?? 0) > 0 ||
+      (out.whatMovedForward ?? "").trim() !== "" ||
+      (out.whyItMattered ?? "").trim() !== "" ||
+      (out.whatToContinue ?? "").trim() !== "" ||
+      (out.oneSentence ?? "").trim() !== "" ||
+      (out.whatMovedForwardLines?.length ?? 0) > 0 ||
+      (out.whatThisSays ?? "").trim() !== "";
+    return has ? out : undefined;
+  }
+  return undefined;
 }
 
 function isRangePreset(v: unknown): v is RangePreset {

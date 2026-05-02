@@ -133,13 +133,14 @@ func (g *OllamaJournalGenerator) repairCarryForward(
 	chapterText, issues, writingMode, materialJSON string,
 ) (domain.ChapterCarryForward, domain.GenerationStageDiagnostics, error) {
 	cur, _ := json.Marshal(cf)
-	prompt := fmt.Sprintf(`Rewrite chapter.carryForward only. Current JSON: %s
+	prompt := fmt.Sprintf(`Rewrite chapter.carryForward only (version 2 work memory). Current JSON: %s
 Writing mode: %s
 Validation issues: %s
-Main chapter text (do not repeat phrasing in summary, talking points, or evidence): %s
-Material fragments: %s
-Rules: summary required (1–2 sentences, prefer 1; anchored in fragments; plain reusable "what happened"—no reflection or caveats in summary, move those to takeaway). talkingPoints, evidence, takeaway, and nextThread are optional—omit or use empty arrays/strings rather than filler. Evidence: labels exactly 2–4 words, clean noun phrase, natural casing; reject malformed labels like "Team service-based" or "Functionality implementation"; items exactly 2–5 words, prefer nouns, do not start items with Added/Ensured/Checked/Aligned/Updated/Made/Implemented/Refactored/Introduced/Created; only from material.fragments (group or lightly rephrase); preserve identifiers (WritingToneType, TimeRangeTabs, GitHub, Ollama, LocalStack, etc.). nextThread: one concrete sentence naming the next focus; ban "local enhancements", "improve the system", "continue refinement". Good summary: "I extended the Litmus graph view modes and aligned the dependencies needed for the service-based approach." Good nextThread: "Tighten the local/service boundary and finish the dependency alignment." talkingPoints at most per mode (%s); prefer [] unless each line is short and clearly distinct from summary. Return JSON only: {"carryForward":{"summary":"...","talkingPoints":[],"evidence":[],"takeaway":"","nextThread":""}}`,
-		string(cur), writingMode, issues, chapterText, materialJSON, carryForwardTalkingPointsRule(writingMode))
+Main chapter text (do not repeat phrasing in carryForward fields): %s
+Material fragments (ground truth only; do not paste raw slips or commits): %s
+%s
+Return JSON only: {"carryForward":{"version":2,...}}`,
+		string(cur), writingMode, issues, chapterText, materialJSON, carryForwardRepairRules(writingMode))
 	raw, diag, err := g.callRepairJSON(ctx, model, "repair:carryForward", prompt, ollamaRepairCarryForwardJSONSchema)
 	if err != nil {
 		return domain.ChapterCarryForward{}, diag, err
@@ -150,7 +151,19 @@ Rules: summary required (1–2 sentences, prefer 1; anchored in fragments; plain
 	if err := json.Unmarshal(raw, &wrap); err != nil {
 		return domain.ChapterCarryForward{}, diag, err
 	}
+	wrap.CarryForward.Version = domain.CarryForwardVersionV2
 	return wrap.CarryForward, diag, nil
+}
+
+func carryForwardRepairRules(writingMode string) string {
+	switch writingMode {
+	case "field_note":
+		return `Rules: version must be 2. Fill only takeaway (1–2 sentences) and keepGoingWith (2–4 short phrases). Other carryForward strings empty; whatMovedForwardLines []. No corporate or HR filler; no commit lines.`
+	case "monthly_arc", "year_to_date":
+		return `Rules: version must be 2. Fill only oneSentence, whatMovedForwardLines (3–5 strings), whatThisSays, whatToContinue. takeaway/whatMovedForward/whyItMattered empty; keepGoingWith []. Curated bullets; no exhaustive lists.`
+	default:
+		return `Rules: version must be 2. Fill only whatMovedForward, whyItMattered, whatToContinue (prose). takeaway/oneSentence/whatThisSays empty; keepGoingWith [] and whatMovedForwardLines [].`
+	}
 }
 
 func (g *OllamaJournalGenerator) callRepairJSON(

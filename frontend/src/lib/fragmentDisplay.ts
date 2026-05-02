@@ -54,14 +54,28 @@ export function threadOverlapsMainChapter(entry: KathaEntry): boolean {
     .trim();
   const cf = entry.chapter.carryForward;
   if (cf) {
-    const parts: string[] = [
-      cf.summary,
-      cf.takeaway,
-      cf.nextThread,
-      ...(cf.talkingPoints ?? []),
-    ];
-    for (const g of cf.evidence ?? []) {
-      parts.push(g.label, ...(g.items ?? []));
+    const parts: string[] = [];
+    if (cf.version === 2) {
+      parts.push(
+        cf.takeaway ?? "",
+        cf.whatMovedForward ?? "",
+        cf.whyItMattered ?? "",
+        cf.whatToContinue ?? "",
+        cf.oneSentence ?? "",
+        cf.whatThisSays ?? "",
+        ...(cf.keepGoingWith ?? []),
+        ...(cf.whatMovedForwardLines ?? []),
+      );
+    } else {
+      parts.push(
+        cf.summary ?? "",
+        cf.takeaway ?? "",
+        cf.nextThread ?? "",
+        ...(cf.talkingPoints ?? []),
+      );
+      for (const g of cf.evidence ?? []) {
+        parts.push(g.label, ...(g.items ?? []));
+      }
     }
     const extra = parts.map((s) => s.trim()).filter(Boolean).join(" ");
     if (!extra) return true;

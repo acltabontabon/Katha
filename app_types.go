@@ -128,19 +128,31 @@ type ChapterSourceDTO struct {
 	ScannedSources int    `json:"scannedSources"`
 }
 
-// ChapterEvidenceGroupDTO mirrors domain.ChapterEvidenceGroup.
+// ChapterEvidenceGroupDTO mirrors legacy domain.ChapterEvidenceGroup.
 type ChapterEvidenceGroupDTO struct {
 	Label string   `json:"label"`
 	Items []string `json:"items"`
 }
 
-// ChapterCarryForwardDTO mirrors domain.ChapterCarryForward.
+// ChapterCarryForwardDTO mirrors domain.ChapterCarryForward (v2 work memory or legacy v1).
 type ChapterCarryForwardDTO struct {
-	Summary       string                    `json:"summary"`
-	TalkingPoints []string                  `json:"talkingPoints"`
-	Evidence      []ChapterEvidenceGroupDTO `json:"evidence"`
-	Takeaway      string                    `json:"takeaway"`
-	NextThread    string                    `json:"nextThread"`
+	Version int `json:"version,omitempty"`
+
+	Summary       string                    `json:"summary,omitempty"`
+	TalkingPoints []string                  `json:"talkingPoints,omitempty"`
+	Evidence      []ChapterEvidenceGroupDTO `json:"evidence,omitempty"`
+	Takeaway      string                    `json:"takeaway,omitempty"`
+	NextThread    string                    `json:"nextThread,omitempty"`
+
+	KeepGoingWith []string `json:"keepGoingWith,omitempty"`
+
+	WhatMovedForward string `json:"whatMovedForward,omitempty"`
+	WhyItMattered    string `json:"whyItMattered,omitempty"`
+	WhatToContinue   string `json:"whatToContinue,omitempty"`
+
+	OneSentence           string   `json:"oneSentence,omitempty"`
+	WhatMovedForwardLines []string `json:"whatMovedForwardLines,omitempty"`
+	WhatThisSays          string `json:"whatThisSays,omitempty"`
 }
 
 // ChapterNarrativeDTO mirrors domain.ChapterNarrative.

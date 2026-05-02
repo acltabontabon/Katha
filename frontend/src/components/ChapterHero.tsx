@@ -47,17 +47,26 @@ export function ChapterHero({
   const themeHints = useMemo(() => {
     const hints: string[] = [...entry.chapter.tags];
     const cf = entry.chapter.carryForward;
-    if (cf) {
-      for (const g of cf.evidence ?? []) {
-        const lab = g.label?.trim();
-        if (lab) hints.push(lab);
-        for (const it of g.items ?? []) {
-          const t = it.trim();
-          if (t && t.split(/\s+/).filter(Boolean).length <= 5) {
-            hints.push(t);
-          }
-        }
+    if (cf?.version === 2) {
+      const pushShort = (s: string | undefined, maxWords: number) => {
+        const t = (s ?? "").trim();
+        if (!t) return;
+        const words = t.split(/\s+/).filter(Boolean);
+        hints.push(words.length <= maxWords ? t : words.slice(0, maxWords).join(" "));
+      };
+      for (const x of cf.keepGoingWith ?? []) {
+        pushShort(x, 8);
       }
+      for (const x of cf.whatMovedForwardLines ?? []) {
+        pushShort(x, 12);
+      }
+      pushShort(cf.whatMovedForward, 8);
+      pushShort(cf.whyItMattered, 8);
+      pushShort(cf.takeaway, 10);
+      pushShort(cf.oneSentence, 10);
+    } else if (cf) {
+      const s = cf.summary?.trim();
+      if (s) hints.push(s.split(/\s+/).slice(0, 8).join(" "));
     } else if (entry.material.thread.label?.trim()) {
       hints.push(entry.material.thread.label.trim());
     }
@@ -85,7 +94,7 @@ export function ChapterHero({
       initial="hidden"
       animate="visible"
       variants={chapterRevealVariants}
-      className={`mb-0 w-full max-w-3xl pb-8 ${focusMode ? "sm:pb-10" : ""}`}
+      className={`mb-0 w-full max-w-3xl pb-5 sm:pb-6 ${focusMode ? "lg:pb-8" : ""}`}
     >
       <motion.div
         initial={{ opacity: 0, y: 8 }}

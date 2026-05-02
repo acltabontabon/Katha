@@ -105,12 +105,21 @@ export interface ChapterEvidenceGroup {
   items: string[];
 }
 
+/** Post-chapter work memory (v2) or legacy v1 fields when `version` is not 2. */
 export interface ChapterCarryForward {
-  summary: string;
-  talkingPoints: string[];
-  evidence: ChapterEvidenceGroup[];
-  takeaway: string;
-  nextThread: string;
+  version?: number;
+  summary?: string;
+  talkingPoints?: string[];
+  evidence?: ChapterEvidenceGroup[];
+  takeaway?: string;
+  nextThread?: string;
+  keepGoingWith?: string[];
+  whatMovedForward?: string;
+  whyItMattered?: string;
+  whatToContinue?: string;
+  oneSentence?: string;
+  whatMovedForwardLines?: string[];
+  whatThisSays?: string;
 }
 
 export interface ChapterNarrative {

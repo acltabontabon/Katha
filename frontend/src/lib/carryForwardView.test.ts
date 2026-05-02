@@ -1,140 +1,110 @@
 import { describe, expect, it } from "vitest";
 import type { KathaEntry } from "../types";
-import { fixCarryForwardIdentifiers, resolveCarryForwardView, trimSummaryCaveats } from "./carryForwardView";
+import { fixCarryForwardIdentifiers, resolvePostMemoryView, trimSummaryCaveats } from "./carryForwardView";
 
 function baseEntry(cf: NonNullable<KathaEntry["chapter"]["carryForward"]>): KathaEntry {
   return {
     id: "1",
-    createdAt: "2026-01-01T00:00:00Z",
-    range: { preset: "weekly", from: "2026-01-01T00:00:00Z", to: "2026-01-07T00:00:00Z" },
+    createdAt: "",
+    range: { preset: "weekly", from: "2026-01-01", to: "2026-01-08", label: "" },
     source: { provider: "github", mainSources: 1, smallerTouches: 0, scannedSources: 1 },
     chapter: {
       number: 1,
-      title: "Week of wiring",
-      openingLine: "I kept at the bootstrap path.",
+      title: "Shipping careful rate limits",
+      openingLine: "I spent this stretch tightening edges on our public API.",
       body: [
-        "Paragraph one with enough words about the api service here.",
-        "Second paragraph about the same api service continues here.",
+        "First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.",
+        "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish.",
       ],
       closingLine: null,
-      tags: ["api", "bootstrap"],
+      tags: ["rate limits", "public api"],
       carryForward: cf,
     },
-    material: { fragments: [], thread: { label: "x", summary: "y" } },
-    generation: { provider: "ollama", modelName: "m" },
+    material: { fragments: [], thread: { label: "", summary: "" } },
+    generation: { provider: "ollama", modelName: "m", tone: "reflective" },
   };
 }
 
-describe("trimSummaryCaveats", () => {
-  it("removes a trailing caveat sentence", () => {
-    expect(trimSummaryCaveats("I tightened the API. Some pieces still felt preparatory.")).toBe(
-      "I tightened the API.",
-    );
-  });
-});
+function fieldNoteEntry(cf: NonNullable<KathaEntry["chapter"]["carryForward"]>): KathaEntry {
+  const e = baseEntry(cf);
+  e.range = { preset: "custom", from: "2026-01-01T00:00:00Z", to: "2026-01-02T00:00:00Z", label: "" };
+  return e;
+}
 
 describe("fixCarryForwardIdentifiers", () => {
-  it("fixes spaced mangled type names without rewriting prose", () => {
+  it("fixes common mangled identifiers", () => {
     expect(fixCarryForwardIdentifiers("Writingtone Type in the tree")).toBe("WritingToneType in the tree");
     expect(fixCarryForwardIdentifiers("timerangetabs cleanup")).toBe("TimeRangeTabs cleanup");
   });
 });
 
-describe("resolveCarryForwardView", () => {
-  it("hides field_note takeaway when it overlaps next thread", () => {
+describe("trimSummaryCaveats", () => {
+  it("drops caveat sentence", () => {
+    expect(trimSummaryCaveats("Good work. Some pieces still felt preparatory.")).toBe("Good work.");
+  });
+});
+
+describe("resolvePostMemoryView", () => {
+  it("resolves field_note takeaway and keepGoingWith", () => {
     const cf = {
-      summary: "I focused on the API bootstrap and kept changes reviewable.",
-      talkingPoints: [],
-      evidence: [{ label: "api bootstrap", items: ["bootstrap path"] }],
-      takeaway: "Next I want to tighten error surfaces on the same routes before expanding scope.",
-      nextThread: "Next I want to tighten error surfaces on the same routes before expanding scope.",
+      version: 2 as const,
+      takeaway: "The public API edge stayed calmer under bursts this week.",
+      keepGoingWith: ["rate limiting polish", "public api review thread"],
     };
-    const from = "2026-01-01T00:00:00Z";
-    const to = new Date(Date.parse(from) + 72 * 60 * 60 * 1000).toISOString();
-    const e = baseEntry(cf);
-    e.range = { preset: "custom", from, to };
-    const v = resolveCarryForwardView(e, "field_note");
-    expect(v?.takeaway).toBeNull();
-    expect(v?.nextThread).toBeTruthy();
+    const v = resolvePostMemoryView(fieldNoteEntry(cf), "field_note");
+    expect(v?.kind).toBe("field_note");
+    if (v?.kind === "field_note") {
+      expect(v.takeaway).toContain("public API");
+      expect(v.keepGoingWith.length).toBe(2);
+    }
   });
 
-  it("hides takeaway when it largely repeats summary", () => {
-    const s = "I focused on the API bootstrap and kept changes reviewable.";
+  it("returns null for legacy v1 carryForward", () => {
+    const cf = { summary: "Legacy summary only." } as NonNullable<KathaEntry["chapter"]["carryForward"]>;
+    const v = resolvePostMemoryView(baseEntry(cf), "chapter");
+    expect(v).toBeNull();
+  });
+
+  it("resolves chapter mode three prose fields", () => {
     const cf = {
-      summary: s,
-      talkingPoints: [
-        "I tightened the api bootstrap so first runs felt calmer and easier to review with clearer breadcrumbs in the repo.",
+      version: 2 as const,
+      whatMovedForward:
+        "I tightened rate limits on the public API and kept the changes reviewable for bursts on the api.",
+      whyItMattered: "The public api mattered because callers feel surprise before they feel malice on rate limits.",
+      whatToContinue: "I want to line up the same discipline on the internal admin routes after the api rate work.",
+    };
+    const v = resolvePostMemoryView(baseEntry(cf), "chapter");
+    expect(v?.kind).toBe("chapter");
+  });
+
+  it("returns null when corporate filler appears", () => {
+    const cf = {
+      version: 2 as const,
+      whatMovedForward: "We streamlined workflows for robust scalable impact.",
+      whyItMattered: "The public api mattered because callers feel surprise before they feel malice on rate limits.",
+      whatToContinue: "I want to line up the same discipline on the internal admin routes after the api rate work.",
+    };
+    const v = resolvePostMemoryView(baseEntry(cf), "chapter");
+    expect(v).toBeNull();
+  });
+
+  it("resolves arc with lines", () => {
+    const e = baseEntry({
+      version: 2,
+      oneSentence: "This month I circled setup and api edges across a few repos.",
+      whatMovedForwardLines: [
+        "api: rate limiting polish",
+        "public api: burst handling",
+        "acme service: endpoint rate limits",
       ],
-      evidence: [{ label: "api bootstrap", items: ["bootstrap path"] }],
-      takeaway: s.replace(/\.$/, "") + ".",
-      nextThread: "Next I want to tighten error surfaces on the same routes before expanding scope.",
-    };
-    const v = resolveCarryForwardView(baseEntry(cf), "chapter");
-    expect(v?.takeaway).toBeNull();
-  });
-
-  it("still resolves talkingPoints for hidden storage (not asserted in UI)", () => {
-    const cf = {
-      summary: "I focused on the API bootstrap and kept changes reviewable.",
-      talkingPoints: ["I reworked the Ollama bootstrap path so the setup wizard stayed calmer through edge cases."],
-      evidence: [{ label: "api bootstrap", items: ["bootstrap path"] }],
-      takeaway: "",
-      nextThread: "",
-    };
-    const v = resolveCarryForwardView(baseEntry(cf), "chapter");
-    expect(v?.talkingPoints.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("trims caveat sentences from summary", () => {
-    const cf = {
-      summary: "I focused on the API bootstrap. Some pieces still felt preparatory.",
-      talkingPoints: [],
-      evidence: [],
-      takeaway: "",
-      nextThread: "",
-    };
-    const v = resolveCarryForwardView(baseEntry(cf), "chapter");
-    expect(v?.summary).toBe("I focused on the API bootstrap.");
-  });
-
-  it("drops malformed evidence label groups", () => {
-    const cf = {
-      summary: "I focused on the API bootstrap and kept changes reviewable.",
-      talkingPoints: [],
-      evidence: [{ label: "Team service-based", items: ["rate limiting"] }],
-      takeaway: "",
-      nextThread: "",
-    };
-    const v = resolveCarryForwardView(baseEntry(cf), "chapter");
-    expect(v?.evidence).toEqual([]);
-  });
-
-  it("drops verb-led or overlong evidence items", () => {
-    const cf = {
-      summary: "I focused on the API bootstrap and kept changes reviewable.",
-      talkingPoints: [],
-      evidence: [
-        {
-          label: "graph view modes",
-          items: ["Added new modes to the graph view", "dependency alignment"],
-        },
-      ],
-      takeaway: "",
-      nextThread: "",
-    };
-    const v = resolveCarryForwardView(baseEntry(cf), "chapter");
-    expect(v?.evidence).toEqual([{ label: "graph view modes", items: ["dependency alignment"] }]);
-  });
-
-  it("hides vague nextThread", () => {
-    const cf = {
-      summary: "I focused on the API bootstrap and kept changes reviewable.",
-      talkingPoints: [],
-      evidence: [{ label: "rate limits", items: ["public api routes"] }],
-      takeaway: "",
-      nextThread: "Plan local enhancements next week across the whole stack here.",
-    };
-    const v = resolveCarryForwardView(baseEntry(cf), "chapter");
-    expect(v?.nextThread).toBeNull();
+      whatThisSays: "The strongest thread was careful boundary work on the public api I actually touched.",
+      whatToContinue: "I want to finish the internal admin route guardrails next on the api.",
+    });
+    e.range = { preset: "monthly", from: "2026-01-01", to: "2026-01-31", label: "" };
+    const v = resolvePostMemoryView(e, "monthly_arc");
+    expect(v?.kind).toBe("arc");
+    if (v?.kind === "arc") {
+      expect(v.lines.length).toBeGreaterThanOrEqual(3);
+    }
   });
 });

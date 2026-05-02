@@ -8,6 +8,27 @@ import (
 
 func strPtr(s string) *string { return &s }
 
+const goodChapterBodyP1 = "First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints."
+const goodChapterBodyP2 = "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."
+
+func goodChapterNarrative(cf *domain.ChapterCarryForward) domain.ChapterNarrative {
+	return domain.ChapterNarrative{
+		Number:       1,
+		Title:        "Shipping careful rate limits",
+		OpeningLine:  "I spent this stretch tightening edges on our public API.",
+		Body:         []string{goodChapterBodyP1, goodChapterBodyP2},
+		ClosingLine:  strPtr("Edges before headlines"),
+		Tags:         []string{"rate limits", "public api"},
+		CarryForward: cf,
+	}
+}
+
+func goodFrags() []domain.MaterialFragment {
+	return []domain.MaterialFragment{
+		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
+	}
+}
+
 func TestValidateGeneratedChapter_AcceptsGroundedChapter(t *testing.T) {
 	ch := domain.ChapterNarrative{
 		Number:      1,
@@ -58,132 +79,68 @@ func TestValidateGeneratedChapter_FlagsBannedTitlePrefix(t *testing.T) {
 	}
 }
 
-func TestValidateGeneratedChapter_AcceptsCarryForward(t *testing.T) {
-	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API and kept the changes reviewable.",
-		TalkingPoints: []string{
-			"I reworked rate limiting on the public API so bursts fail closed without surprising callers.",
-			"I left breadcrumbs in the review thread so the next change could pick up the same constraints.",
-		},
-		Evidence: []domain.ChapterEvidenceGroup{
-			{Label: "rate limiting polish", Items: []string{"rate limiting polish"}},
-		},
-		Takeaway:   "Most of the stretch was guardrail work, but it made the edge feel safer to ship.",
-		NextThread: "I want to line up the same discipline on the internal admin routes before expanding surface area.",
+func v2ChapterCF() *domain.ChapterCarryForward {
+	return &domain.ChapterCarryForward{
+		Version:          domain.CarryForwardVersionV2,
+		WhatMovedForward: "I tightened rate limits on the public API and kept the changes reviewable for bursts.",
+		WhyItMattered:    "The public api mattered because callers feel surprise before they feel malice on rate limits.",
+		WhatToContinue:   "I want to line up the same discipline on the internal admin routes after the api rate work.",
 	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "api", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+}
+
+func TestValidateGeneratedChapter_AcceptsWorkMemoryV2Chapter(t *testing.T) {
+	cf := v2ChapterCF()
+	ch := goodChapterNarrative(cf)
+	thread := domain.MaterialThread{Label: "api", Summary: "I tightened rate limits on the public API and kept the changes reviewable for bursts."}
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter")
 	if iss.any() {
 		t.Fatalf("unexpected issues: %+v", iss)
 	}
 }
 
-func TestValidateGeneratedChapter_AcceptsCarryForwardSummaryOnly(t *testing.T) {
+func TestValidateGeneratedChapter_WorkMemoryCorporateFiller(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API and kept the changes reviewable.",
+		Version:          domain.CarryForwardVersionV2,
+		WhatMovedForward: "We streamlined the robust API to deliver impact for stakeholders.",
+		WhyItMattered:    "The public api mattered because callers feel surprise before they feel malice on rate limits.",
+		WhatToContinue:   "I want to line up the same discipline on the internal admin routes after the api rate work.",
 	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "x", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
-	if iss.any() {
-		t.Fatalf("unexpected issues: %+v", iss)
-	}
-}
-
-func TestValidateGeneratedChapter_CarryForwardSummaryCorporateFiller(t *testing.T) {
-	cf := &domain.ChapterCarryForward{
-		Summary: "We streamlined the robust API to deliver impact for stakeholders.",
-	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "x", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+	ch := goodChapterNarrative(cf)
+	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter")
 	if len(iss.CarryForward) == 0 {
-		t.Fatal("expected carryForward summary corporate filler issue")
+		t.Fatal("expected carryForward corporate filler issue")
 	}
 }
 
-func TestValidateGeneratedChapter_CarryForwardEvidenceNotGrounded(t *testing.T) {
+func TestValidateGeneratedChapter_WorkMemoryArcLineNotGrounded(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
-		Summary:       "I tightened rate limits on the public API and kept the changes reviewable.",
-		TalkingPoints: nil,
-		Evidence: []domain.ChapterEvidenceGroup{
-			{Label: "rate limiting polish", Items: []string{"invented quantum dashboard"}},
-		},
+		Version:               domain.CarryForwardVersionV2,
+		OneSentence:           "This month I moved across several repos with steady setup work.",
+		WhatMovedForwardLines: []string{"api: rate limiting polish", "public api: burst handling", "quantum dashboard invented elsewhere"},
+		WhatThisSays:          "The strongest thread was careful boundary work on APIs I actually touched.",
+		WhatToContinue:        "I want to finish the internal admin route guardrails next.",
 	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "api", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+	ch := goodChapterNarrative(cf)
+	thread := domain.MaterialThread{Label: "x", Summary: cf.OneSentence}
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "monthly_arc")
 	if len(iss.CarryForward) == 0 {
-		t.Fatal("expected carryForward evidence issues")
+		t.Fatal("expected carryForward arc grounding issue")
 	}
 }
 
-func TestValidateGeneratedChapter_CarryForwardSummaryCaveat(t *testing.T) {
+func TestValidateGeneratedChapter_FieldNoteTakeawayCaveat(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API. Some pieces still felt preparatory.",
+		Version:       domain.CarryForwardVersionV2,
+		Takeaway:      "I tightened rate limits on the public API. Some pieces still felt preparatory.",
+		KeepGoingWith: []string{"rate limiting polish", "public api review thread"},
 	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "x", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+	ch := goodChapterNarrative(cf)
+	thread := domain.MaterialThread{Label: "x", Summary: cf.Takeaway}
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "field_note")
 	found := false
 	for _, s := range iss.CarryForward {
-		if s == "carryForward.summary contains caveat phrasing" {
+		if s == "carryForward.takeaway contains caveat phrasing" {
 			found = true
 			break
 		}
@@ -193,7 +150,21 @@ func TestValidateGeneratedChapter_CarryForwardSummaryCaveat(t *testing.T) {
 	}
 }
 
-func TestScrubCarryForwardInPlace_RemovesCaveatSentenceFromSummary(t *testing.T) {
+func TestScrubCarryForwardInPlace_RemovesCaveatFromTakeawayV2(t *testing.T) {
+	cf := &domain.ChapterCarryForward{
+		Version:       domain.CarryForwardVersionV2,
+		Takeaway:      "I tightened rate limits on the public API. Some pieces still felt preparatory.",
+		KeepGoingWith: []string{"a", "b"},
+	}
+	ch := domain.ChapterNarrative{CarryForward: cf}
+	ScrubCarryForwardInPlace(&ch)
+	want := "I tightened rate limits on the public API."
+	if ch.CarryForward.Takeaway != want {
+		t.Fatalf("takeaway got %q want %q", ch.CarryForward.Takeaway, want)
+	}
+}
+
+func TestScrubCarryForwardInPlace_RemovesCaveatSentenceFromLegacySummary(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
 		Summary: "I tightened rate limits on the public API. Some pieces still felt preparatory.",
 	}
@@ -205,125 +176,43 @@ func TestScrubCarryForwardInPlace_RemovesCaveatSentenceFromSummary(t *testing.T)
 	}
 }
 
-func TestValidateGeneratedChapter_CarryForwardEvidenceLabelMalformed(t *testing.T) {
+func TestValidateGeneratedChapter_WorkMemoryWhatToContinueVague(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API and kept the changes reviewable.",
-		Evidence: []domain.ChapterEvidenceGroup{
-			{Label: "Team service-based", Items: []string{"rate limiting polish"}},
-		},
+		Version:          domain.CarryForwardVersionV2,
+		WhatMovedForward: "I tightened rate limits on the public API and kept the changes reviewable for bursts.",
+		WhyItMattered:    "The public api mattered because callers feel surprise before they feel malice on rate limits.",
+		WhatToContinue:   "Next I want to focus on local enhancements across the stack and tighten tests.",
 	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "x", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
+	ch := goodChapterNarrative(cf)
+	thread := domain.MaterialThread{Label: "x", Summary: cf.WhatMovedForward}
+	iss := ValidateGeneratedChapter(ch, thread, goodFrags(), nil, nil, nil, "chapter")
 	found := false
 	for _, s := range iss.CarryForward {
-		if s == "carryForward.evidence label malformed" {
+		if s == "carryForward.whatToContinue too vague" {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("expected label malformed issue, got %+v", iss.CarryForward)
+		t.Fatalf("expected vague whatToContinue issue, got %+v", iss.CarryForward)
 	}
 }
 
-func TestScrubCarryForwardInPlace_DropsMalformedEvidenceGroup(t *testing.T) {
+func TestScrubCarryForwardInPlace_ClearsVagueWhatToContinueV2(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API and kept the changes reviewable.",
-		Evidence: []domain.ChapterEvidenceGroup{
-			{Label: "Team service-based", Items: []string{"rate limiting polish"}},
-		},
+		Version:          domain.CarryForwardVersionV2,
+		WhatMovedForward: "I tightened rate limits on the public API and kept the changes reviewable for bursts.",
+		WhyItMattered:    "The edge mattered because callers feel surprise before they feel malice.",
+		WhatToContinue:   "Next I want to focus on local enhancements across the stack and tighten tests.",
 	}
 	ch := domain.ChapterNarrative{CarryForward: cf}
 	ScrubCarryForwardInPlace(&ch)
-	if len(ch.CarryForward.Evidence) != 0 {
-		t.Fatalf("expected evidence cleared, got %#v", ch.CarryForward.Evidence)
+	if ch.CarryForward.WhatToContinue != "" {
+		t.Fatalf("expected whatToContinue cleared, got %q", ch.CarryForward.WhatToContinue)
 	}
 }
 
-func TestValidateGeneratedChapter_CarryForwardEvidenceItemVerbAndLength(t *testing.T) {
-	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API and kept the changes reviewable.",
-		Evidence: []domain.ChapterEvidenceGroup{
-			{Label: "rate limiting polish", Items: []string{"Added new modes to the graph view"}},
-		},
-	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "x", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
-	if len(iss.CarryForward) == 0 {
-		t.Fatal("expected carryForward evidence item issues")
-	}
-}
-
-func TestScrubCarryForwardInPlace_DropsVerbLedAndLongEvidenceItems(t *testing.T) {
-	cf := &domain.ChapterCarryForward{
-		Summary: "I tightened rate limits on the public API and kept the changes reviewable.",
-		Evidence: []domain.ChapterEvidenceGroup{
-			{Label: "rate limiting polish", Items: []string{"Added new modes to the graph view", "burst handling"}},
-		},
-	}
-	ch := domain.ChapterNarrative{CarryForward: cf}
-	ScrubCarryForwardInPlace(&ch)
-	if len(ch.CarryForward.Evidence) != 1 || len(ch.CarryForward.Evidence[0].Items) != 1 || ch.CarryForward.Evidence[0].Items[0] != "burst handling" {
-		t.Fatalf("unexpected evidence after scrub: %#v", ch.CarryForward.Evidence)
-	}
-}
-
-func TestValidateGeneratedChapter_CarryForwardNextThreadVague(t *testing.T) {
-	cf := &domain.ChapterCarryForward{
-		Summary:    "I tightened rate limits on the public API and kept the changes reviewable.",
-		NextThread: "Next I want to focus on local enhancements across the stack and tighten tests.",
-	}
-	ch := domain.ChapterNarrative{
-		Number:       1,
-		Title:        "Shipping careful rate limits",
-		OpeningLine:  "I spent this stretch tightening edges on our public API.",
-		Body:         []string{"First paragraph about public api and rate limits with enough sentences here. Second sentence stays concrete about endpoints.", "Third paragraph about patterns on the public api here. Fourth sentence ties back to rate limiting polish."},
-		ClosingLine:  strPtr("Edges before headlines"),
-		Tags:         []string{"rate limits", "public api"},
-		CarryForward: cf,
-	}
-	thread := domain.MaterialThread{Label: "x", Summary: cf.Summary}
-	frags := []domain.MaterialFragment{
-		{Source: "acme/api", Label: "api", Details: []string{"rate limiting polish"}},
-	}
-	iss := ValidateGeneratedChapter(ch, thread, frags, nil, nil, nil, "chapter")
-	found := false
-	for _, s := range iss.CarryForward {
-		if s == "carryForward.nextThread too vague" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("expected vague nextThread issue, got %+v", iss.CarryForward)
-	}
-}
-
-func TestScrubCarryForwardInPlace_ClearsVagueNextThread(t *testing.T) {
+func TestScrubCarryForwardInPlace_ClearsVagueLegacyNextThread(t *testing.T) {
 	cf := &domain.ChapterCarryForward{
 		Summary:    "I tightened rate limits on the public API and kept the changes reviewable.",
 		NextThread: "Next I want to focus on local enhancements across the stack and tighten tests.",
@@ -332,5 +221,18 @@ func TestScrubCarryForwardInPlace_ClearsVagueNextThread(t *testing.T) {
 	ScrubCarryForwardInPlace(&ch)
 	if ch.CarryForward.NextThread != "" {
 		t.Fatalf("expected nextThread cleared, got %q", ch.CarryForward.NextThread)
+	}
+}
+
+func TestScrubCarryForwardInPlace_DropsCommitLikeKeepGoingWith(t *testing.T) {
+	cf := &domain.ChapterCarryForward{
+		Version:       domain.CarryForwardVersionV2,
+		Takeaway:      "I kept the API edge calmer under bursts.",
+		KeepGoingWith: []string{"feat: rate limits", "public api review"},
+	}
+	ch := domain.ChapterNarrative{CarryForward: cf}
+	ScrubCarryForwardInPlace(&ch)
+	if len(ch.CarryForward.KeepGoingWith) != 1 || ch.CarryForward.KeepGoingWith[0] != "public api review" {
+		t.Fatalf("unexpected keepGoingWith after scrub: %#v", ch.CarryForward.KeepGoingWith)
 	}
 }

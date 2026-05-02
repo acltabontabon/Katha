@@ -115,11 +115,19 @@ func toDTO(story domain.Katha) KathaDTO {
 			})
 		}
 		carryDTO = &ChapterCarryForwardDTO{
-			Summary:       cf.Summary,
-			TalkingPoints: append([]string(nil), cf.TalkingPoints...),
-			Evidence:      ev,
-			Takeaway:      cf.Takeaway,
-			NextThread:    cf.NextThread,
+			Version:               cf.Version,
+			Summary:                 cf.Summary,
+			TalkingPoints:           append([]string(nil), cf.TalkingPoints...),
+			Evidence:                ev,
+			Takeaway:                cf.Takeaway,
+			NextThread:              cf.NextThread,
+			KeepGoingWith:           append([]string(nil), cf.KeepGoingWith...),
+			WhatMovedForward:        cf.WhatMovedForward,
+			WhyItMattered:           cf.WhyItMattered,
+			WhatToContinue:          cf.WhatToContinue,
+			OneSentence:             cf.OneSentence,
+			WhatMovedForwardLines:   append([]string(nil), cf.WhatMovedForwardLines...),
+			WhatThisSays:            cf.WhatThisSays,
 		}
 	}
 	return KathaDTO{

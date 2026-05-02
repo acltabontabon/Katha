@@ -105,7 +105,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 		}
 	}
 
-	ch, perr := parseChapterLLMOutput(res.text, req.ChapterOrdinal)
+	ch, perr := parseChapterLLMOutput(res.text, req.ChapterOrdinal, writingMode)
 	if perr != nil {
 		stageDiag.ErrorType = "json_parse_failed"
 		stageDiag.ParseError = perr.Error()
@@ -178,7 +178,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 		if len(issues.CarryForward) > 0 && ch.CarryForward != nil {
 			chapterText := domain.TruncateRunes(narrativeChapterText(ch), 2500)
 			cf, d, e := g.repairCarryForward(ctx, modelName, *ch.CarryForward, chapterText, strings.Join(issues.CarryForward, "; "), writingMode, string(matJSON))
-			if e == nil && strings.TrimSpace(cf.Summary) != "" {
+			if e == nil && cf.IsCarryForwardV2() && quickValidateCarryForwardShape(&cf, writingMode) == nil {
 				ch.CarryForward = &cf
 				ScrubCarryForwardInPlace(&ch)
 				normalizeChapterCarryForwardInPlace(&ch)
@@ -202,7 +202,7 @@ func (g *OllamaJournalGenerator) Generate(ctx context.Context, rangeActivity dom
 	}
 	diag.FieldRepairsApplied = repairs
 
-	ApplyDeterministicChapterFallbacks(&ch, &material.Thread, issues)
+	ApplyDeterministicChapterFallbacks(&ch, &material.Thread, issues, writingMode)
 
 	diag.DurationMs = time.Since(startedAt).Milliseconds()
 	diag.FinalResult = "success"

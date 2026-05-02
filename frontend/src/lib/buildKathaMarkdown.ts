@@ -1,50 +1,28 @@
 import type { KathaEntry } from "../types";
-import { resolveCarryForwardView } from "./carryForwardView";
-import {
-  buildFragmentsGatheredLine,
-  deriveWritingMode,
-  humanizeFragmentSourceName,
-} from "./postStory";
-import { fragmentProjectDisplayName, joinFragmentDetails } from "./fragmentDisplay";
+import { resolvePostMemoryView } from "./carryForwardView";
+import { deriveWritingMode } from "./postStory";
 
-function pushFragmentSections(lines: string[], entry: KathaEntry): void {
-  for (const f of entry.material.fragments) {
-    const has = f.details.some((d) => d.trim() !== "") || f.source.trim() !== "";
-    if (!has) continue;
-    const name = humanizeFragmentSourceName(f) ?? fragmentProjectDisplayName(f);
-    const line = joinFragmentDetails(f.details);
-    lines.push(`### ${name}`, "");
-    if (f.source.trim() && f.source.trim().toLowerCase() !== name.toLowerCase()) {
-      lines.push(`_${f.source.trim()}_`, "");
-    }
-    if (line) {
-      lines.push(line, "");
-    }
-  }
-}
-
-function pushCarryForwardMarkdown(lines: string[], entry: KathaEntry): void {
+function pushPostMemoryMarkdown(lines: string[], entry: KathaEntry): void {
   const mode = deriveWritingMode(entry);
-  const v = resolveCarryForwardView(entry, mode);
-  if (!v?.summary) return;
-  lines.push("## Worth carrying forward", "");
-  lines.push("### In plain words", "", v.summary, "");
-
-  if (v.evidence.length > 0) {
-    lines.push("### What backed it up", "");
-    for (const g of v.evidence) {
-      lines.push(g.label, "");
-      if (g.items.length > 0) {
-        lines.push(g.items.join(" · "), "");
-      }
-    }
+  const v = resolvePostMemoryView(entry, mode);
+  if (!v) return;
+  if (v.kind === "field_note") {
+    lines.push("## Takeaway", "", v.takeaway, "", "### Keep going with", "", v.keepGoingWith.join(" · "), "");
+    return;
   }
-  if (v.nextThread) {
-    lines.push("### Next thread", "", v.nextThread, "");
+  if (v.kind === "chapter") {
+    lines.push("## Memory made useful", "", "### What moved forward", "", v.whatMovedForward, "");
+    lines.push("### Why it mattered", "", v.whyItMattered, "");
+    lines.push("### What to continue", "", v.whatToContinue, "");
+    return;
   }
-  if (v.takeaway) {
-    lines.push("### What became clearer", "", v.takeaway, "");
+  lines.push("## Use this later", "", "### In one sentence", "", v.oneSentence, "");
+  lines.push("### What moved forward", "");
+  for (const ln of v.lines) {
+    lines.push(`- ${ln}`);
   }
+  lines.push("", "### What this says", "", v.whatThisSays, "");
+  lines.push("### What to continue", "", v.whatToContinue, "");
 }
 
 export function buildKathaMarkdown(entry: KathaEntry): string {
@@ -69,18 +47,8 @@ export function buildKathaMarkdown(entry: KathaEntry): string {
   }
 
   const mode = deriveWritingMode(entry);
-  const gathered = buildFragmentsGatheredLine(entry);
-
-  if (resolveCarryForwardView(entry, mode)) {
-    pushCarryForwardMarkdown(lines, entry);
-  } else if (mode === "field_note") {
-    if (gathered) {
-      lines.push("## Fragments gathered", "", gathered, "");
-    }
-    if (entry.material.fragments.some((f) => f.details.some((d) => d.trim() !== "") || f.source.trim() !== "")) {
-      lines.push("## Source fragments", "");
-      pushFragmentSections(lines, entry);
-    }
+  if (resolvePostMemoryView(entry, mode)) {
+    pushPostMemoryMarkdown(lines, entry);
   }
 
   if (entry.chapter.closingLine?.trim()) {
