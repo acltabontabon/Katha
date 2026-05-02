@@ -16,8 +16,23 @@ func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
 		From:   time.Now().Add(-time.Hour),
 		To:     time.Now(),
 	}
+	cl := "Memory line to keep."
 	k := domain.Katha{
-		Title: "A", Range: tr, StoryType: "short_note", Summary: "s", Opening: "o",
+		Range: tr,
+		Source: domain.ChapterSourceTouched{
+			Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1,
+		},
+		Chapter: domain.ChapterNarrative{
+			Title:        "A",
+			OpeningLine:  "Open.",
+			Body:         []string{"Body one. Two.", "Body two. Two."},
+			ClosingLine:  &cl,
+			Tags:         []string{"alpha", "beta"},
+		},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "org/r", Label: "r", Details: []string{"d1"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
 		Generation: domain.GenerationInfo{
 			Provider: "ollama", ModelName: "m",
 			Diagnostics: domain.GenerationDiagnostics{},
@@ -31,11 +46,15 @@ func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
 		t.Fatalf("list %v err=%v", sum, err)
 	}
 	got, err := r.GetChapter(ctx, sum[0].ID)
-	if err != nil || got.Title != "A" {
-		t.Fatalf("get err=%v title=%q", err, got.Title)
+	if err != nil || got.ChapterTitle() != "A" {
+		t.Fatalf("get err=%v title=%q", err, got.ChapterTitle())
 	}
 	titles, err := r.RecentChapterTitles(ctx, 5)
 	if err != nil || len(titles) != 1 || titles[0] != "A" {
 		t.Fatalf("titles %v err=%v", titles, err)
+	}
+	lines, err := r.RecentChapterClosingLines(ctx, 5)
+	if err != nil || len(lines) != 1 || lines[0] != "Memory line to keep." {
+		t.Fatalf("RecentChapterClosingLines %v err=%v", lines, err)
 	}
 }

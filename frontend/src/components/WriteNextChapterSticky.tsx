@@ -45,7 +45,7 @@ export function WriteNextChapterSticky({ show, sectionRef, observeKey }: Props) 
           }
           className="fixed bottom-6 right-6 z-[85] rounded-full border border-parchment-200/70 bg-parchment-50/98 px-4 py-2.5 font-sans text-xs font-medium text-ink-700 shadow-paper ring-1 ring-parchment-200/30 transition-colors hover:bg-parchment-100/95 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40"
         >
-          Write next chapter
+          Open another chapter
         </motion.button>
       ) : null}
     </AnimatePresence>

@@ -93,7 +93,7 @@ export function ChapterJournalActions({
                 close();
               }}
             >
-              {rawOpen ? "Hide evidence" : "View evidence"}
+              {rawOpen ? "Hide source material" : "View source material"}
             </button>
             <button
               type="button"

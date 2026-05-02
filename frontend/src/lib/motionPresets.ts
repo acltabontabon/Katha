@@ -53,3 +53,13 @@ export const cardVariants: Variants = {
     },
   },
 };
+
+/** Journal blocks: fade/slide only, no scale spring. */
+export const cardVariantsQuiet: Variants = {
+  hidden: { opacity: 0, y: 10 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.26, ease: "easeOut" },
+  },
+};

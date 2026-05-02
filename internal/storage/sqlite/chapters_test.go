@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -44,8 +43,8 @@ func TestRunMigrationsAppliesOnce(t *testing.T) {
 	if err := db.Conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 2 {
-		t.Fatalf("expected 2 migrations, got %d", v)
+	if v != 3 {
+		t.Fatalf("expected 3 migrations, got %d", v)
 	}
 	if err := RunMigrations(ctx, db.Conn()); err != nil {
 		t.Fatal(err)
@@ -53,7 +52,7 @@ func TestRunMigrationsAppliesOnce(t *testing.T) {
 	if err := db.Conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	if v != 2 {
+	if v != 3 {
 		t.Fatalf("re-run should not duplicate, got %d", v)
 	}
 }
@@ -76,11 +75,16 @@ func TestSaveChapterMutatesKathaIDToMatchDatabase(t *testing.T) {
 		To:     time.Date(2026, 4, 25, 0, 0, 0, 0, time.UTC),
 	}
 	k := domain.Katha{
-		ID:        "katha-from-generator",
-		Title:     "Refactoring and Benchmarking Effort",
-		Range:     tr,
-		StoryType: "focused_chapter",
-		Summary:   "s", Opening: "o",
+		ID:     "katha-from-generator",
+		Range:  tr,
+		Source: domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+		Chapter: domain.ChapterNarrative{
+			Title: "Refactoring and Benchmarking Effort", OpeningLine: "o", Body: []string{"p1. Two.", "p2. Two."}, Tags: []string{"tag", "beta"},
+		},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/a", Label: "a", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
 		Generation: domain.GenerationInfo{
 			Provider: "ollama", ModelName: "m",
 			Diagnostics: domain.GenerationDiagnostics{},
@@ -93,8 +97,8 @@ func TestSaveChapterMutatesKathaIDToMatchDatabase(t *testing.T) {
 		t.Fatal("SaveChapter should replace generator id with persisted UUID")
 	}
 	got, err := repo.GetChapter(ctx, k.ID)
-	if err != nil || got.Title != k.Title {
-		t.Fatalf("get by k.ID: err=%v title=%q", err, got.Title)
+	if err != nil || got.ChapterTitle() != k.ChapterTitle() {
+		t.Fatalf("get by k.ID: err=%v title=%q", err, got.ChapterTitle())
 	}
 }
 
@@ -117,13 +121,15 @@ func TestSaveGetListRecentTitles(t *testing.T) {
 		To:     time.Date(2025, 4, 8, 0, 0, 0, 0, time.UTC),
 	}
 	k := domain.Katha{
-		Title:           "Hello",
-		Range:           tr,
-		StoryType:       "focused_chapter",
-		StoryParagraphs: []string{"p1"},
-		Tags:            []string{"a"},
-		Summary:         "s",
-		Opening:         "o",
+		Range:  tr,
+		Source: domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+		Chapter: domain.ChapterNarrative{
+			Title: "Hello", OpeningLine: "o", Body: []string{"p1. Two.", "p2. Two."}, Tags: []string{"a", "b"},
+		},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
 		Generation: domain.GenerationInfo{
 			Provider:  "ollama",
 			ModelName: "m",
@@ -145,12 +151,56 @@ func TestSaveGetListRecentTitles(t *testing.T) {
 		t.Fatalf("list: %v %#v", err, list)
 	}
 	got, err := repo.GetChapter(ctx, list[0].ID)
-	if err != nil || got.Title != "Hello" || len(got.StoryParagraphs) != 1 {
+	if err != nil || got.ChapterTitle() != "Hello" || len(got.Chapter.Body) != 2 {
 		t.Fatalf("get: %v %+v", err, got)
 	}
 	titles, err := repo.RecentChapterTitles(ctx, 5)
 	if err != nil || len(titles) != 1 || titles[0] != "Hello" {
 		t.Fatalf("titles: %v %v", err, titles)
+	}
+}
+
+func TestRecentChapterClosingLines(t *testing.T) {
+	dir := t.TempDir()
+	db, err := OpenKathaDB(filepath.Join(dir, "lines.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := RunMigrations(ctx, db.Conn()); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(db)
+	tr := domain.TimeRange{
+		Preset: domain.RangeWeekly,
+		From:   time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC),
+		To:     time.Date(2025, 4, 8, 0, 0, 0, 0, time.UTC),
+	}
+	cl := "Keep this line in mind."
+	k := domain.Katha{
+		Range:  tr,
+		Source: domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+		Chapter: domain.ChapterNarrative{
+			Title: "Chap", OpeningLine: "o", Body: []string{"p1. Two.", "p2. Two."}, ClosingLine: &cl, Tags: []string{"a", "b"},
+		},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
+		Generation: domain.GenerationInfo{
+			Provider: "ollama", ModelName: "m",
+			Diagnostics: domain.GenerationDiagnostics{
+				Endpoint: "http://127.0.0.1:11434", DurationMs: 1,
+			},
+		},
+	}
+	if err := repo.SaveChapter(ctx, &k, domain.SourceActivityCounts{}); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := repo.RecentChapterClosingLines(ctx, 5)
+	if err != nil || len(lines) != 1 || lines[0] != "Keep this line in mind." {
+		t.Fatalf("RecentChapterClosingLines: err=%v lines=%v", err, lines)
 	}
 }
 
@@ -172,7 +222,13 @@ func TestMultipleSameRangeKeepsBoth(t *testing.T) {
 		To:     time.Date(2025, 4, 8, 0, 0, 0, 0, time.UTC),
 	}
 	base := domain.Katha{
-		Title: "T", Range: tr, StoryType: "short_note", Summary: "s", Opening: "o",
+		Range:   tr,
+		Source:  domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+		Chapter: domain.ChapterNarrative{Title: "T", OpeningLine: "o", Body: []string{"b1. Two.", "b2. Two."}, Tags: []string{"t", "u"}},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
 		Generation: domain.GenerationInfo{
 			Provider: "ollama", ModelName: "m",
 			Diagnostics: domain.GenerationDiagnostics{},
@@ -209,11 +265,13 @@ func TestEmptyOptionalSectionsRoundTrip(t *testing.T) {
 		To:     time.Now().UTC(),
 	}
 	k := domain.Katha{
-		Title: "Empty opts", Range: tr, StoryType: "short_note",
-		Summary: "s", Opening: "o",
-		Tags: nil, RepoMentions: nil, Highlights: nil,
-		ProblemsSolved: nil, Learnings: nil, FrictionPoints: nil,
-		NextChapter: nil, NotesForLater: nil, PerformanceReviewNotes: nil,
+		Range:   tr,
+		Source:  domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+		Chapter: domain.ChapterNarrative{Title: "Empty opts", OpeningLine: "o", Body: []string{"b1. Two.", "b2. Two."}, Tags: nil},
+		Material: domain.ChapterMaterial{
+			Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+			Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+		},
 		Generation: domain.GenerationInfo{
 			Provider: "ollama", ModelName: "m",
 			Diagnostics: domain.GenerationDiagnostics{},
@@ -227,14 +285,14 @@ func TestEmptyOptionalSectionsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Tags != nil && len(got.Tags) > 0 {
+	if got.Chapter.Tags != nil && len(got.Chapter.Tags) > 0 {
 		t.Fatal("expected empty tags")
 	}
 }
 
-func TestEvidenceSnapshotNoSecrets(t *testing.T) {
+func TestMigrationV3DroppedLegacyColumns(t *testing.T) {
 	dir := t.TempDir()
-	db, err := OpenKathaDB(filepath.Join(dir, "sec.db"))
+	db, err := OpenKathaDB(filepath.Join(dir, "v3cols.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,31 +301,25 @@ func TestEvidenceSnapshotNoSecrets(t *testing.T) {
 	if err := RunMigrations(ctx, db.Conn()); err != nil {
 		t.Fatal(err)
 	}
-	repo := NewRepository(db)
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Now(), To: time.Now()}
-	k := domain.Katha{
-		Title: "x", Range: tr, StoryType: "short_note", Summary: "s", Opening: "o",
-		Evidence: []domain.EvidenceItem{
-			{Label: "c1", Repo: "r/a", Type: "commit", URL: "https://github.com/r/a/commit/abc"},
-		},
-		TopProjects: []domain.TopProject{{Repo: "r/a"}},
-		Generation: domain.GenerationInfo{
-			Provider: "ollama", ModelName: "m",
-			Diagnostics: domain.GenerationDiagnostics{},
-		},
-	}
-	if err := repo.SaveChapter(ctx, &k, domain.SourceActivityCounts{}); err != nil {
+	rows, err := db.Conn().QueryContext(ctx, `PRAGMA table_info(chapters)`)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var ej sql.NullString
-	row := db.Conn().QueryRowContext(ctx, `SELECT evidence_snapshot_json FROM chapters LIMIT 1`)
-	if err := row.Scan(&ej); err != nil {
-		t.Fatal(err)
+	defer rows.Close()
+	names := map[string]bool{}
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		names[name] = true
 	}
-	s := ej.String
-	for _, bad := range []string{"github_pat", "ghp_", "token", "Bearer "} {
-		if strings.Contains(strings.ToLower(s), strings.ToLower(bad)) {
-			t.Fatalf("unexpected secret marker %q in %s", bad, s)
+	for _, gone := range []string{"evidence_snapshot_json", "supporting_sections_json", "tags_json", "repo_mentions_json", "story_type"} {
+		if names[gone] {
+			t.Fatalf("expected column %s to be dropped", gone)
 		}
 	}
 }

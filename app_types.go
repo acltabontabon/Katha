@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 
 	"Katha/internal/bootstrap"
 	"Katha/internal/credentials"
@@ -57,49 +56,6 @@ type TimeRangeDTO struct {
 	To     string `json:"to"`
 }
 
-type TimelineDTO struct {
-	Label string `json:"label"`
-	At    string `json:"at"`
-	Kind  string `json:"kind"`
-}
-
-type TopProjectDTO struct {
-	Repo            string   `json:"repo"`
-	Summary         string   `json:"summary"`
-	WhatHappened    string   `json:"whatHappened,omitempty"`
-	WhyItMattered   string   `json:"whyItMattered,omitempty"`
-	EvidenceCommits []string `json:"evidenceCommits,omitempty"`
-	ActivityCount   int      `json:"activityCount"`
-	Themes          []string `json:"themes"`
-}
-
-// OtherRepositoriesSummaryDTO mirrors domain.OtherRepositoriesSummary for Wails JSON.
-type OtherRepositoriesSummaryDTO struct {
-	Count        int      `json:"count"`
-	Repositories []string `json:"repositories,omitempty"`
-	Summary      string   `json:"summary,omitempty"`
-}
-
-// Stage3ValidationDebugDTO mirrors domain.Stage3ValidationDebug.
-type Stage3ValidationDebugDTO struct {
-	AllowedRepositories            []string `json:"allowedRepositories,omitempty"`
-	TopProjectsReturned            []string `json:"topProjectsReturned,omitempty"`
-	InvalidTopProjects             []string `json:"invalidTopProjects,omitempty"`
-	SyntheticRollupsDetected       []string `json:"syntheticRollupsDetected,omitempty"`
-	MovedSyntheticRollupsToSummary bool     `json:"movedSyntheticRollupsToSummary,omitempty"`
-	TopProjectsCount               int      `json:"topProjectsCount,omitempty"`
-	OtherRepositoriesSummaryCount  int      `json:"otherRepositoriesSummaryCount,omitempty"`
-	OptionalWarnings               []string `json:"optionalWarnings,omitempty"`
-	FatalErrors                    []string `json:"fatalErrors,omitempty"`
-}
-
-type EvidenceDTO struct {
-	Label string `json:"label"`
-	Repo  string `json:"repo"`
-	Type  string `json:"type"`
-	URL   string `json:"url"`
-}
-
 type GenerationDTO struct {
 	Provider    string                   `json:"provider"`
 	ModelName   string                   `json:"modelName"`
@@ -108,131 +64,108 @@ type GenerationDTO struct {
 }
 
 type GenerationDiagnosticsDTO struct {
-	Provider                        string                            `json:"provider"`
-	ModelName                       string                            `json:"modelName"`
-	Endpoint                        string                            `json:"endpoint"`
-	StartedAt                       string                            `json:"startedAt"`
-	DurationMs                      int64                             `json:"durationMs"`
-	ActivityCount                   int                               `json:"activityCount"`
-	RepoCount                       int                               `json:"repoCount"`
-	SelectedCommits                 int                               `json:"selectedCommits"`
-	PromptChars                     int                               `json:"promptChars"`
-	ResponseStatus                  int                               `json:"responseStatus"`
-	ErrorType                       string                            `json:"errorType"`
-	RawError                        string                            `json:"rawError"`
-	ParseError                      string                            `json:"parseError"`
-	Retried                         bool                              `json:"retried"`
-	RetryCount                      int                               `json:"retryCount"`
-	FinalResult                     string                            `json:"finalResult"`
-	FailedStage                     string                            `json:"failedStage"`
-	Stages                          []GenerationStageDiagnosticsDTO   `json:"stages"`
-	DebugSummary                    string                            `json:"debugSummary,omitempty"`
-	ValidationResult                string                            `json:"validationResult"`
-	ValidationReasons               []string                          `json:"validationReasons,omitempty"`
-	UnloadAttempted                 bool                              `json:"unloadAttempted"`
-	UnloadResult                    string                            `json:"unloadResult"`
-	UnloadError                     string                            `json:"unloadError,omitempty"`
-	NarrativeTrace                  json.RawMessage                   `json:"narrativeTrace,omitempty"`
-	StoryCanonical                  *domain.StoryCanonicalDiagnostics `json:"storyCanonical,omitempty"`
-	FatalErrors                     []string                          `json:"fatalErrors,omitempty"`
-	RepairableIssues                []string                          `json:"repairableIssues,omitempty"`
-	Warnings                        []string                          `json:"warnings,omitempty"`
-	OptionalBackfillApplied         bool                              `json:"optionalBackfillApplied,omitempty"`
-	HiddenOptionalSections          []string                          `json:"hiddenOptionalSections,omitempty"`
-	FinalRenderedSections           []string                          `json:"finalRenderedSections,omitempty"`
-	MissingOptionalSections         []string                          `json:"missingOptionalSections,omitempty"`
-	CoreStoryValid                  bool                              `json:"coreStoryValid,omitempty"`
-	GenerationSucceededWithWarnings bool                              `json:"generationSucceededWithWarnings,omitempty"`
+	Provider            string                          `json:"provider"`
+	ModelName           string                          `json:"modelName"`
+	Endpoint            string                          `json:"endpoint"`
+	StartedAt           string                          `json:"startedAt"`
+	DurationMs          int64                           `json:"durationMs"`
+	ActivityCount       int                             `json:"activityCount"`
+	RepoCount           int                             `json:"repoCount"`
+	SelectedCommits     int                             `json:"selectedCommits"`
+	PromptChars         int                             `json:"promptChars"`
+	ResponseStatus      int                             `json:"responseStatus"`
+	ErrorType           string                          `json:"errorType"`
+	RawError            string                          `json:"rawError"`
+	ParseError          string                          `json:"parseError"`
+	Retried             bool                            `json:"retried"`
+	RetryCount          int                             `json:"retryCount"`
+	FinalResult         string                          `json:"finalResult"`
+	FailedStage         string                          `json:"failedStage"`
+	Stages              []GenerationStageDiagnosticsDTO `json:"stages"`
+	ValidationResult    string                          `json:"validationResult"`
+	ValidationReasons   []string                        `json:"validationReasons,omitempty"`
+	UnloadAttempted     bool                            `json:"unloadAttempted"`
+	UnloadResult        string                          `json:"unloadResult"`
+	UnloadError         string                          `json:"unloadError,omitempty"`
+	PhraseHopsUsed      int                             `json:"phraseHopsUsed,omitempty"`
+	FieldRepairsApplied int                             `json:"fieldRepairsApplied,omitempty"`
 }
 
 type GenerationStageDiagnosticsDTO struct {
-	Stage                           string                                   `json:"stage"`
-	StartedAt                       string                                   `json:"startedAt"`
-	DurationMs                      int64                                    `json:"durationMs"`
-	PromptChars                     int                                      `json:"promptChars"`
-	ResponseStatus                  int                                      `json:"responseStatus"`
-	ErrorType                       string                                   `json:"errorType"`
-	RawError                        string                                   `json:"rawError"`
-	ParseError                      string                                   `json:"parseError"`
-	Retried                         bool                                     `json:"retried"`
-	RetryCount                      int                                      `json:"retryCount"`
-	FinalResult                     string                                   `json:"finalResult"`
-	TimeoutMs                       int64                                    `json:"timeoutMs,omitempty"`
-	RepoCount                       int                                      `json:"repoCount,omitempty"`
-	EvidenceCount                   int                                      `json:"evidenceCount,omitempty"`
-	PromptCharsBeforeCompact        int                                      `json:"promptCharsBeforeCompact,omitempty"`
-	PromptCharsAfterCompact         int                                      `json:"promptCharsAfterCompact,omitempty"`
-	SchemaRecovery                  string                                   `json:"schemaRecovery,omitempty"`
-	RawModelOutputPreview           string                                   `json:"rawModelOutputPreview,omitempty"`
-	ExtractedJSONPreview            string                                   `json:"extractedJsonPreview,omitempty"`
-	DetectedThinkingBlock           string                                   `json:"detectedThinkingBlock,omitempty"`
-	DetectedMarkdownFence           string                                   `json:"detectedMarkdownFence,omitempty"`
-	DetectedJSONCandidate           string                                   `json:"detectedJsonCandidate,omitempty"`
-	Normalization                   *domain.NormalizationDiagnostics         `json:"normalization,omitempty"`
-	Stage2InputChars                int                                      `json:"stage2InputChars,omitempty"`
-	Stage2OutputChars               int                                      `json:"stage2OutputChars,omitempty"`
-	Stage2TimedOut                  bool                                     `json:"stage2TimedOut,omitempty"`
-	Stage2RetryUsed                 bool                                     `json:"stage2RetryUsed,omitempty"`
-	Stage2CompactedRetryUsed        bool                                     `json:"stage2CompactedRetryUsed,omitempty"`
-	Stage2PlanFallbackUsed          bool                                     `json:"stage2PlanFallbackUsed,omitempty"`
-	RawGeneratedTitle               string                                   `json:"rawGeneratedTitle,omitempty"`
-	FinalTitle                      string                                   `json:"finalTitle,omitempty"`
-	TitleRepairApplied              bool                                     `json:"titleRepairApplied,omitempty"`
-	TitleRepairReason               string                                   `json:"titleRepairReason,omitempty"`
-	RecentTitlesCompared            int                                      `json:"recentTitlesCompared,omitempty"`
-	TitleLength                     int                                      `json:"titleLength,omitempty"`
-	TitleWordCount                  int                                      `json:"titleWordCount,omitempty"`
-	TitleRejectedPatterns           []string                                 `json:"titleRejectedPatterns,omitempty"`
-	StoryIncompleteContract         *domain.Stage3StoryIncompleteDiagnostics `json:"storyIncompleteContract,omitempty"`
-	FatalErrors                     []string                                 `json:"fatalErrors,omitempty"`
-	RepairableIssues                []string                                 `json:"repairableIssues,omitempty"`
-	Warnings                        []string                                 `json:"warnings,omitempty"`
-	OptionalBackfillApplied         bool                                     `json:"optionalBackfillApplied,omitempty"`
-	HiddenOptionalSections          []string                                 `json:"hiddenOptionalSections,omitempty"`
-	FinalRenderedSections           []string                                 `json:"finalRenderedSections,omitempty"`
-	MissingOptionalSections         []string                                 `json:"missingOptionalSections,omitempty"`
-	CoreStoryValid                  bool                                     `json:"coreStoryValid,omitempty"`
-	GenerationSucceededWithWarnings bool                                     `json:"generationSucceededWithWarnings,omitempty"`
-	Stage3ValidationDebug           *Stage3ValidationDebugDTO                `json:"stage3ValidationDebug,omitempty"`
+	Stage                   string `json:"stage"`
+	StartedAt               string `json:"startedAt"`
+	DurationMs              int64  `json:"durationMs"`
+	PromptChars             int    `json:"promptChars"`
+	ResponseStatus          int    `json:"responseStatus"`
+	ErrorType               string `json:"errorType"`
+	RawError                string `json:"rawError"`
+	ParseError              string `json:"parseError"`
+	Retried                 bool   `json:"retried"`
+	RetryCount              int    `json:"retryCount"`
+	FinalResult             string `json:"finalResult"`
+	TimeoutMs               int64  `json:"timeoutMs,omitempty"`
+	RepoCount               int    `json:"repoCount,omitempty"`
+	RawModelOutputPreview   string `json:"rawModelOutputPreview,omitempty"`
+	ExtractedJSONPreview    string `json:"extractedJsonPreview,omitempty"`
+	DetectedThinkingBlock   string `json:"detectedThinkingBlock,omitempty"`
+	DetectedMarkdownFence   string `json:"detectedMarkdownFence,omitempty"`
+	DetectedJSONCandidate   string `json:"detectedJsonCandidate,omitempty"`
 }
 
+// ChapterRangePayloadDTO matches the public chapter JSON range block.
+type ChapterRangePayloadDTO struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+	Label string `json:"label"`
+}
+
+// ChapterSourceDTO mirrors domain.ChapterSourceTouched for Wails JSON.
+type ChapterSourceDTO struct {
+	Provider       string `json:"provider"`
+	MainSources    int    `json:"mainSources"`
+	SmallerTouches int    `json:"smallerTouches"`
+	ScannedSources int    `json:"scannedSources"`
+}
+
+// ChapterNarrativeDTO mirrors domain.ChapterNarrative.
+type ChapterNarrativeDTO struct {
+	Number       int      `json:"number"`
+	Title        string   `json:"title"`
+	OpeningLine  string   `json:"openingLine"`
+	Body         []string `json:"body"`
+	ClosingLine  *string  `json:"closingLine"`
+	Tags         []string `json:"tags"`
+}
+
+// MaterialFragmentDTO mirrors domain.MaterialFragment.
+type MaterialFragmentDTO struct {
+	Source  string   `json:"source"`
+	Label   string   `json:"label"`
+	Details []string `json:"details"`
+}
+
+// MaterialThreadDTO mirrors domain.MaterialThread.
+type MaterialThreadDTO struct {
+	Label   string `json:"label"`
+	Summary string `json:"summary"`
+}
+
+// ChapterMaterialDTO mirrors domain.ChapterMaterial.
+type ChapterMaterialDTO struct {
+	Fragments []MaterialFragmentDTO `json:"fragments"`
+	Thread    MaterialThreadDTO     `json:"thread"`
+}
+
+// KathaDTO is one chapter document for the UI (journal v2 schema).
 type KathaDTO struct {
-	ID                       string                       `json:"id"`
-	CreatedAt                string                       `json:"createdAt"`
-	Range                    TimeRangeDTO                 `json:"range"`
-	Title                    string                       `json:"title"`
-	StoryParagraphs          []string                     `json:"storyParagraphs,omitempty"`
-	StoryType                string                       `json:"storyType,omitempty"`
-	Summary                  string                       `json:"summary"`
-	NarrativeSummary         string                       `json:"narrativeSummary,omitempty"`
-	StoryHook                string                       `json:"storyHook,omitempty"`
-	StoryExecution           string                       `json:"storyExecution,omitempty"`
-	StoryReflection          string                       `json:"storyReflection,omitempty"`
-	StoryMeaning             string                       `json:"storyMeaning,omitempty"`
-	Opening                  string                       `json:"opening"`
-	OpeningEvidence          []string                     `json:"openingEvidence,omitempty"`
-	Workstreams              []string                     `json:"workstreams"`
-	TopProjects              []TopProjectDTO              `json:"topProjects"`
-	OtherRepositoriesSummary *OtherRepositoriesSummaryDTO `json:"otherRepositoriesSummary,omitempty"`
-	KeyMoments               []string                     `json:"keyMoments"`
-	KeyMomentsEvidence       [][]string                   `json:"keyMomentsEvidence,omitempty"`
-	ProblemsSolved           []string                     `json:"problemsSolved"`
-	ProblemsSolvedEvidence   [][]string                   `json:"problemsSolvedEvidence,omitempty"`
-	FrictionPoints           []string                     `json:"frictionPoints"`
-	FrictionEvidence         [][]string                   `json:"frictionEvidence,omitempty"`
-	Learnings                []string                     `json:"learnings"`
-	LearningsEvidence        [][]string                   `json:"learningsEvidence,omitempty"`
-	Evidence                 []EvidenceDTO                `json:"evidence"`
-	PerformanceReviewNotes   []string                     `json:"performanceReviewNotes"`
-	PerformanceEvidence      [][]string                   `json:"performanceEvidence,omitempty"`
-	NextChapter              []string                     `json:"nextChapter"`
-	Themes                   []string                     `json:"themes"`
-	Narrative                string                       `json:"narrative"`
-	Raw                      []string                     `json:"raw"`
-	Timeline                 []TimelineDTO                `json:"timeline"`
-	Generation               GenerationDTO                `json:"generation"`
-	ActivitySummary          ActivitySummaryDTO           `json:"activitySummary"`
-	SourceMetadata           SourceMetadataDTO            `json:"sourceMetadata,omitempty"`
+	ID              string                 `json:"id"`
+	CreatedAt       string                 `json:"createdAt"`
+	Range           ChapterRangePayloadDTO `json:"range"`
+	Source          ChapterSourceDTO       `json:"source"`
+	Chapter         ChapterNarrativeDTO    `json:"chapter"`
+	Material        ChapterMaterialDTO   `json:"material"`
+	Generation     GenerationDTO     `json:"generation"`
+	SourceMetadata SourceMetadataDTO `json:"sourceMetadata,omitempty"`
 }
 
 // SourceMetadataDTO is persisted chapter provenance (non-secret).

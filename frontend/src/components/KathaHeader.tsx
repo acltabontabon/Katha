@@ -11,29 +11,29 @@ type Props = {
 
 export function KathaHeader({ trailing, version }: Props) {
   return (
-    <header className="mb-6 w-full border-b border-parchment-200/60 pb-6">
+    <header className="mb-6 w-full border-b border-parchment-200/50 pb-6">
       <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4 pr-2">
           <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 400, damping: 24 }}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-parchment-100/85 ring-1 ring-parchment-200/60"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: "easeOut" }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-parchment-200/40 bg-parchment-100/40 shadow-[inset_0_1px_0_rgba(255,255,255,.5)]"
             aria-hidden
           >
-            <BookOpen className="h-6 w-6 text-accent-600" strokeWidth={1.5} />
+            <BookOpen className="h-5 w-5 text-ink-500/85" strokeWidth={1.35} />
           </motion.div>
-          <div className="flex min-w-0 flex-col gap-px">
+          <div className="flex min-w-0 flex-col gap-1">
             <motion.h1
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.05 }}
+              transition={{ delay: 0.04, duration: 0.28 }}
               className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0 leading-none font-serif text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl"
             >
               <span className="shrink-0">Katha</span>
               {version ? (
                 <span
-                  className="shrink-0 font-sans text-[10px] font-normal tabular-nums tracking-wide text-ink-400/45 sm:text-[11px]"
+                  className="shrink-0 font-sans text-[10px] font-normal tabular-nums tracking-wide text-ink-400/55 sm:text-[11px]"
                   aria-label={`Application version ${version}`}
                 >
                   v{version}
@@ -43,15 +43,16 @@ export function KathaHeader({ trailing, version }: Props) {
             <motion.p
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="max-w-md font-sans text-sm leading-snug text-ink-500 sm:text-base"
+              transition={{ delay: 0.08, duration: 0.28 }}
+              className="max-w-lg font-sans text-sm leading-relaxed text-ink-500 sm:text-[0.95rem]"
             >
-              Your work, told as a story.
+              Your work already has a story—hidden in commits, notes, and fixes. Katha gathers those
+              fragments and shapes them into a chapter you can revisit when it matters.
             </motion.p>
           </div>
         </div>
         {trailing ? (
-          <div className="ml-auto flex h-12 shrink-0 items-center justify-end">{trailing}</div>
+          <div className="ml-auto flex h-11 shrink-0 items-center justify-end">{trailing}</div>
         ) : null}
       </div>
     </header>

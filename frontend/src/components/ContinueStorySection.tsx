@@ -41,38 +41,45 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
     ref,
   ) {
     return (
-      <section
+      <footer
         ref={ref as Ref<HTMLElement>}
         id="continue-story-section"
-        className="mt-14 scroll-mt-8 rounded-3xl border border-parchment-200/55 bg-gradient-to-b from-parchment-50/90 to-parchment-100/55 px-6 py-10 shadow-[inset_0_1px_0_rgba(255,255,255,.55),0_12px_40px_-28px_rgba(31,26,20,.08)] sm:px-8 sm:py-11"
+        className="mt-5 max-w-3xl scroll-mt-8 border-t border-parchment-200/30 pt-5 text-left sm:mt-6 sm:pt-6"
       >
-        <h3 className="text-center font-serif text-xl font-semibold tracking-tight text-ink-900 sm:text-[1.35rem]">
-          Continue your story
-        </h3>
-        <p className="mx-auto mt-2 max-w-md text-center font-sans text-sm leading-relaxed text-ink-500">
-          Choose another window of work and write the next chapter.
-        </p>
+        <div className="sm:pl-10">
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-400/90">
+            When you are ready
+          </p>
+          <h3 className="font-serif text-[1.05rem] font-medium tracking-tight text-ink-900 sm:text-[1.15rem]">
+            Open another chapter
+          </h3>
+          <p className="mt-1.5 max-w-prose font-sans text-[11px] leading-relaxed text-ink-500 sm:text-xs">
+            Choose another span of work and let Katha shape it into the next chapter.
+          </p>
 
-        <div className="mt-8">
-          <ChapterScopeComposer
-            mode="continuation"
-            preset={preset}
-            onPresetChange={onPresetChange}
-            customFrom={customFrom}
-            customTo={customTo}
-            onCustomFromChange={onCustomFromChange}
-            onCustomToChange={onCustomToChange}
-            loading={loading}
-            onPrimaryAction={onPrimaryAction}
-            progress={progress}
-            onOpenSetup={onOpenSetup}
-            onOpenPastChapters={onOpenPastChapters}
-            showPastChaptersLink={showPastChaptersLink}
-            localWriterStatus={localWriterStatus}
-            onRetryLocalWriter={onRetryLocalWriter}
-          />
+          <div className="mt-4 sm:mt-5">
+            <ChapterScopeComposer
+              mode="continuation"
+              preset={preset}
+              onPresetChange={onPresetChange}
+              customFrom={customFrom}
+              customTo={customTo}
+              onCustomFromChange={onCustomFromChange}
+              onCustomToChange={onCustomToChange}
+              loading={loading}
+              onPrimaryAction={onPrimaryAction}
+              progress={progress}
+              onOpenSetup={onOpenSetup}
+              onOpenPastChapters={onOpenPastChapters}
+              showPastChaptersLink={showPastChaptersLink}
+              localWriterStatus={localWriterStatus}
+              onRetryLocalWriter={onRetryLocalWriter}
+              compactVisualTone="journal"
+              compactAlign="start"
+            />
+          </div>
         </div>
-      </section>
+      </footer>
     );
   },
 );

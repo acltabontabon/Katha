@@ -50,22 +50,6 @@ func parseProjectPathsMultiline(block string) []string {
 	return source.CommaSeparatedTokensAcrossLines(block)
 }
 
-func hintsFromNormalized(n *source.NormalizedActivityResult) []domain.RepoInventoryHint {
-	if n == nil || len(n.Repositories) == 0 {
-		return nil
-	}
-	out := make([]domain.RepoInventoryHint, 0, len(n.Repositories))
-	for _, r := range n.Repositories {
-		out = append(out, domain.RepoInventoryHint{
-			RepoFullName:     r.FullName,
-			DetectedThemes:   append([]string(nil), r.DetectedThemes...),
-			StrongestSignals: append([]string(nil), r.StrongestSignals...),
-			ActivityScore:    r.ActivityScore,
-		})
-	}
-	return out
-}
-
 func activitySummaryFromNormalized(n *source.NormalizedActivityResult) ActivitySummaryDTO {
 	if n == nil {
 		return ActivitySummaryDTO{}

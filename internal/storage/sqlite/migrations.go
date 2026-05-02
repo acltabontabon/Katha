@@ -47,12 +47,23 @@ UPDATE chapters SET source_provider = 'github', source_host = 'github.com'
   WHERE source_provider IS NULL;
 `
 
+// migrationV3 drops legacy columns and wipes rows (early-stage breaking change).
+const migrationV3 = `
+DELETE FROM chapters;
+ALTER TABLE chapters DROP COLUMN story_type;
+ALTER TABLE chapters DROP COLUMN tags_json;
+ALTER TABLE chapters DROP COLUMN repo_mentions_json;
+ALTER TABLE chapters DROP COLUMN supporting_sections_json;
+ALTER TABLE chapters DROP COLUMN evidence_snapshot_json;
+`
+
 var orderedMigrations = []struct {
 	version int
 	sql     string
 }{
 	{1, migrationV1},
 	{2, migrationV2},
+	{3, migrationV3},
 }
 
 // RunMigrations applies pending migrations in order.

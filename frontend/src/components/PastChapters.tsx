@@ -2,6 +2,7 @@ import { LayoutGroup, motion, useAnimate, useReducedMotion } from "framer-motion
 import { format, isValid, parseISO } from "date-fns";
 import { useEffect, useMemo, useRef } from "react";
 import type { ChapterSummary, KathaEntry } from "../types";
+import { sourcesTouchedMetadata } from "../lib/sourcesTouched";
 
 const MAX_VISIBLE = 5;
 
@@ -23,6 +24,26 @@ function rangeLabelFromSummary(s: ChapterSummary): string {
   return `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`;
 }
 
+function rangeLabelFromEntry(entry: KathaEntry): string {
+  const from = parseISO(entry.range.from);
+  const to = parseISO(entry.range.to);
+  if (!isValid(from) || !isValid(to)) return "";
+  return `${format(from, "MMM d")} – ${format(to, "MMM d, yyyy")}`;
+}
+
+function entrySourceLabel(entry: KathaEntry): string {
+  if (entry.sourceMetadata?.provider === "gitlab") return "GitLab";
+  if (entry.sourceMetadata?.provider === "github") return "GitHub";
+  return "GitHub";
+}
+
+function entryWriterLabel(entry: KathaEntry): string {
+  const p = entry.generation.provider;
+  if (p === "ollama") return "Local";
+  if (p === "template") return "Template";
+  return "Cloud";
+}
+
 /** Newest-first slice; if active is outside the top slice, keep it plus the newest others (still max MAX_VISIBLE). */
 function visibleChapterSummaries(
   summaries: ChapterSummary[],
@@ -35,8 +56,8 @@ function visibleChapterSummaries(
   const others = summaries.filter((e) => e.id !== active.id).slice(0, MAX_VISIBLE - 1);
   const activeSummary: ChapterSummary = {
     id: active.id,
-    title: active.title,
-    rangeType: active.range.preset,
+    title: active.chapter.title,
+    rangeType: active.range.preset ?? "",
     rangeStart: active.range.from,
     rangeEnd: active.range.to,
     createdAt: active.createdAt,
@@ -148,13 +169,13 @@ export function PastChapters({
   }, [active?.id, animateList, listRef, reduceMotion, summaries, visibleEntries]);
 
   return (
-    <nav aria-label="Your recent chapters" className={compact ? "space-y-3" : "space-y-4"}>
+    <nav aria-label="Chapters saved in this archive" className={compact ? "space-y-3" : "space-y-4"}>
       {!embedded && (
         <header className="space-y-1">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">
-            Earlier in your story
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-400/90">
+            Archive
           </p>
-          <h2 className="font-serif text-base font-medium text-ink-800">Your recent chapters</h2>
+          <h2 className="font-serif text-base font-medium text-ink-800">Chapters you have saved</h2>
         </header>
       )}
       <LayoutGroup id="past-chapters-list">
@@ -177,7 +198,11 @@ export function PastChapters({
               <motion.li
                 key={entry.id}
                 variants={reduceMotion ? undefined : itemVariants}
-                className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 py-3"
+                className={`grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 py-2.5 ${
+                  selected
+                    ? "rounded-md border border-parchment-200/45 bg-parchment-50/70 pr-2 shadow-[inset_3px_0_0_rgba(180,87,31,.42)]"
+                    : ""
+                }`}
               >
                 <div
                   className="relative min-h-[2.5rem] w-full max-w-[32px] justify-self-center self-stretch"
@@ -207,11 +232,12 @@ export function PastChapters({
                 </div>
                 <button
                   type="button"
+                  title={entry.title}
                   onClick={() => onSelectChapter(entry.id)}
                   className="group min-w-0 cursor-pointer rounded-md py-0 text-left focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600/35"
                 >
                   <p
-                    className={`font-serif text-sm font-medium leading-snug transition-colors duration-300 ease-out line-clamp-2 ${
+                    className={`min-w-0 max-w-full truncate font-serif text-sm font-medium leading-snug transition-colors duration-300 ease-out ${
                       selected
                         ? "text-accent-600"
                         : `${titleMuted} group-hover:text-ink-700 group-hover:underline group-hover:decoration-parchment-300 group-hover:underline-offset-2`
@@ -233,6 +259,42 @@ export function PastChapters({
           </motion.ul>
         </div>
       </LayoutGroup>
+
+      {!embedded && active ? (
+        <div className="mt-6 border-t border-parchment-200/30 pt-4">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400/90">
+            On this spread
+          </p>
+          <dl className="mt-2 space-y-2 rounded-md border border-parchment-200/40 bg-parchment-50/50 p-3 font-sans text-[10px] leading-snug text-ink-500 shadow-[inset_0_1px_0_rgba(255,255,255,.4)]">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              <dt className="shrink-0 font-medium uppercase tracking-[0.06em] text-ink-400/95">
+                Source
+              </dt>
+              <dd className="min-w-0 text-right text-ink-600">{entrySourceLabel(active)}</dd>
+            </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              <dt className="shrink-0 font-medium uppercase tracking-[0.06em] text-ink-400/95">
+                Writer
+              </dt>
+              <dd className="min-w-0 text-right text-ink-600">{entryWriterLabel(active)}</dd>
+            </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              <dt className="shrink-0 font-medium uppercase tracking-[0.06em] text-ink-400/95">
+                {sourcesTouchedMetadata(active).label}
+              </dt>
+              <dd className="min-w-0 max-w-[11rem] text-right text-ink-600">
+                {sourcesTouchedMetadata(active).value}
+              </dd>
+            </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              <dt className="shrink-0 font-medium uppercase tracking-[0.06em] text-ink-400/95">
+                Range
+              </dt>
+              <dd className="min-w-0 max-w-[11rem] text-right text-ink-600">{rangeLabelFromEntry(active)}</dd>
+            </div>
+          </dl>
+        </div>
+      ) : null}
     </nav>
   );
 }

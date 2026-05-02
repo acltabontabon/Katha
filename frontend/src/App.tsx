@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,6 +27,7 @@ import {
   WriteKatha,
 } from "../wailsjs/go/main/App";
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
+import { archiveChapterPlacing } from "./lib/chapterUtils";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
 import { ChapterPageTransition } from "./components/ChapterPageTransition";
@@ -78,99 +80,104 @@ const DEFAULT_EMPTY_ACTIVITY_HINT =
 const DEFAULT_SETUP_MODEL = "qwen3:8b";
 const GENERATION_ERROR_PREFIX = "OLLAMA_GENERATION_FAILED:";
 
-function normalizeNextChapter(raw: unknown): string[] {
-  if (Array.isArray(raw)) {
-    return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
-  }
-  if (typeof raw === "string" && raw.trim()) {
-    return [raw.trim()];
-  }
-  return [];
+function asStr(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : fallback;
 }
 
-function normalizeStringArray(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+function asNum(v: unknown, fallback = 0): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
-function parseOtherRepositoriesSummary(
-  raw: unknown,
-): KathaEntry["otherRepositoriesSummary"] {
-  if (!raw || typeof raw !== "object") return undefined;
-  const o = raw as Record<string, unknown>;
-  const count = typeof o.count === "number" && o.count > 0 ? o.count : 0;
-  if (count <= 0) return undefined;
-  const repos = Array.isArray(o.repositories)
-    ? o.repositories.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-    : [];
-  const summary = typeof o.summary === "string" ? o.summary.trim() : "";
-  return {
-    count,
-    repositories: repos.length ? repos : undefined,
-    summary: summary || undefined,
-  };
+function asStringArray(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is string => typeof x === "string");
 }
 
+function isRangePreset(v: unknown): v is RangePreset {
+  return v === "weekly" || v === "monthly" || v === "ytd" || v === "custom";
+}
+
+/** Map Wails / SQLite chapter JSON (journal v3) into `KathaEntry`. */
 function toEntry(input: unknown): KathaEntry {
-  const source = (input ?? {}) as Record<string, unknown>;
-  const generationSource = (source.generation ?? {}) as Record<string, unknown>;
-  const topProjects = Array.isArray(source.topProjects) ? source.topProjects : [];
-  const evidence = Array.isArray(source.evidence) ? source.evidence : [];
-  const timeline = Array.isArray(source.timeline) ? source.timeline : [];
+  const s = (input ?? {}) as Record<string, unknown>;
+  const rangeRaw = (s.range ?? {}) as Record<string, unknown>;
+  const from = asStr(rangeRaw.from || rangeRaw.start);
+  const to = asStr(rangeRaw.to || rangeRaw.end);
+  const preset: RangePreset = isRangePreset(rangeRaw.preset) ? rangeRaw.preset : "weekly";
+  const labelRaw = rangeRaw.label;
+  const label =
+    typeof labelRaw === "string" && labelRaw.trim().length > 0 ? labelRaw.trim() : undefined;
+
+  const sourceRaw = (s.source ?? {}) as Record<string, unknown>;
+  const chapterRaw = (s.chapter ?? {}) as Record<string, unknown>;
+  const materialRaw = (s.material ?? {}) as Record<string, unknown>;
+  const genRaw = (s.generation ?? {}) as Record<string, unknown>;
+  const threadRaw = (materialRaw.thread ?? {}) as Record<string, unknown>;
+  const fragmentsRaw = Array.isArray(materialRaw.fragments) ? materialRaw.fragments : [];
+
+  const fragments = fragmentsRaw.map((f) => {
+    const fr = (f ?? {}) as Record<string, unknown>;
+    return {
+      source: asStr(fr.source),
+      label: asStr(fr.label),
+      details: asStringArray(fr.details),
+    };
+  });
+
+  const closingRaw = chapterRaw.closingLine;
+  const closingLine =
+    closingRaw === null || closingRaw === undefined
+      ? null
+      : typeof closingRaw === "string"
+        ? closingRaw
+        : null;
+
+  const srcMeta = s.sourceMetadata;
+  let sourceMetadata: KathaEntry["sourceMetadata"] = undefined;
+  if (srcMeta && typeof srcMeta === "object") {
+    const m = srcMeta as Record<string, unknown>;
+    sourceMetadata = {
+      provider: asStr(m.provider),
+      host: asStr(m.host),
+      scope: typeof m.scope === "string" ? m.scope : undefined,
+    };
+  }
+
   return {
-    ...(source as unknown as KathaEntry),
-    storyParagraphs: normalizeStringArray(source.storyParagraphs),
-    storyType: typeof source.storyType === "string" ? source.storyType : undefined,
-    workstreams: normalizeStringArray(source.workstreams),
-    topProjects: (topProjects as KathaEntry["topProjects"]).map((project) => ({
-      ...project,
-      activityCount:
-        Number.isFinite(project.activityCount) && project.activityCount > 0
-          ? project.activityCount
-          : 0,
-    })),
-    otherRepositoriesSummary: parseOtherRepositoriesSummary(source.otherRepositoriesSummary),
-    themes: normalizeStringArray(source.themes),
-    keyMoments: normalizeStringArray(source.keyMoments),
-    problemsSolved: normalizeStringArray(source.problemsSolved),
-    frictionPoints: normalizeStringArray(source.frictionPoints),
-    learnings: (() => {
-      const base = normalizeStringArray(source.learnings);
-      const wch = normalizeStringArray(
-        (source as Record<string, unknown>).whatChangedHowYouThink,
-      );
-      if (wch.length === 0) return base;
-      if (base.length === 0) return wch;
-      return [...base, ...wch];
-    })(),
-    performanceReviewNotes: normalizeStringArray(source.performanceReviewNotes),
-    evidence: evidence as KathaEntry["evidence"],
-    timeline: timeline as KathaEntry["timeline"],
-    opening: typeof source.opening === "string" ? source.opening : undefined,
-    narrativeSummary:
-      typeof source.narrativeSummary === "string" ? source.narrativeSummary : undefined,
-    storyHook: typeof source.storyHook === "string" ? source.storyHook : undefined,
-    storyExecution:
-      typeof source.storyExecution === "string" ? source.storyExecution : undefined,
-    storyReflection:
-      typeof source.storyReflection === "string" ? source.storyReflection : undefined,
-    storyMeaning: typeof source.storyMeaning === "string" ? source.storyMeaning : undefined,
-    nextChapter: normalizeNextChapter(source.nextChapter),
+    id: asStr(s.id),
+    createdAt: asStr(s.createdAt),
+    range: { preset, from, to, label },
+    source: {
+      provider: asStr(sourceRaw.provider, "github"),
+      mainSources: asNum(sourceRaw.mainSources),
+      smallerTouches: asNum(sourceRaw.smallerTouches),
+      scannedSources: asNum(sourceRaw.scannedSources),
+    },
+    chapter: {
+      number: asNum(chapterRaw.number),
+      title: asStr(chapterRaw.title),
+      openingLine: asStr(chapterRaw.openingLine),
+      body: asStringArray(chapterRaw.body),
+      closingLine,
+      tags: asStringArray(chapterRaw.tags),
+    },
+    material: {
+      fragments,
+      thread: {
+        label: asStr(threadRaw.label),
+        summary: asStr(threadRaw.summary),
+      },
+    },
     generation: {
-      provider:
-        typeof generationSource.provider === "string"
-          ? generationSource.provider
-          : "ollama",
-      modelName:
-        typeof generationSource.modelName === "string"
-          ? generationSource.modelName
-          : "",
-      tone: typeof generationSource.tone === "string" ? generationSource.tone : undefined,
+      provider: typeof genRaw.provider === "string" ? genRaw.provider : "ollama",
+      modelName: asStr(genRaw.modelName),
+      tone: typeof genRaw.tone === "string" ? genRaw.tone : undefined,
       diagnostics:
-        generationSource.diagnostics && typeof generationSource.diagnostics === "object"
-          ? (generationSource.diagnostics as KathaEntry["generation"]["diagnostics"])
+        genRaw.diagnostics && typeof genRaw.diagnostics === "object"
+          ? (genRaw.diagnostics as GenerationDiagnostics)
           : undefined,
     },
+    sourceMetadata,
   };
 }
 
@@ -231,11 +238,11 @@ function friendlyFailureAction(code: string): string {
     case "json_parse_failed":
       return "Try again.";
     case "story_incomplete":
-      return "Try again — Katha received valid JSON but could not find a usable story paragraph.";
+      return "Try again — the model returned JSON Katha could not turn into a full chapter.";
     case "empty_response":
       return "Try again.";
     case "quality_check_failed":
-      return "Try again (Katha compacts the Stage 3 prompt) or use a smaller range.";
+      return "Try again or use a smaller date range so the chapter stays grounded.";
     default:
       return "Try again.";
   }
@@ -245,13 +252,9 @@ function isGenerationReadyStatus(status: LocalWriterStatus): boolean {
   return status === "ready" || status === "server_running_cli_missing";
 }
 
-function stage3PromptCharsFromDetails(
-  d: GenerationDiagnostics | undefined,
-): number | null {
+function chapterPromptCharsFromDetails(d: GenerationDiagnostics | undefined): number | null {
   if (!d?.stages?.length) return null;
-  const s = d.stages.find(
-    (x) => x.stage === "stage3:story" || x.stage.startsWith("stage3:"),
-  );
+  const s = d.stages.find((x) => x.stage === "chapter");
   return typeof s?.promptChars === "number" ? s.promptChars : null;
 }
 
@@ -1199,14 +1202,14 @@ function App() {
               <dl className="grid grid-cols-1 divide-y divide-rose-100 text-[11px] leading-snug text-rose-950 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {(() => {
                   const det = generationFailure.details;
-                  const s3 = stage3PromptCharsFromDetails(det ?? undefined);
+                  const chPrompt = chapterPromptCharsFromDetails(det ?? undefined);
                   const promptRows: [string, string][] =
-                    s3 != null
+                    chPrompt != null
                       ? [
-                          ["Stage 3 prompt (system+user)", `${s3} chars`],
-                          ["Pipeline total (all stages)", `${det!.promptChars} chars`],
+                          ["Chapter prompt (system+user)", `${chPrompt} chars`],
+                          ["Pipeline total (logged chars)", `${det!.promptChars} chars`],
                         ]
-                      : [["Pipeline prompt (all stages)", `${det!.promptChars} chars`]];
+                      : [["Pipeline prompt (logged chars)", `${det!.promptChars} chars`]];
                   const parseDiag =
                     generationFailure.code === "json_parse_failed"
                       ? findJsonParseStageDiagnostics(det!)
@@ -1220,7 +1223,7 @@ function App() {
                     ["Provider", det!.provider || "Ollama"],
                     ["Model", det!.modelName || "unknown"],
                     ["Activities", `${det!.activityCount}`],
-                    ["Repos", `${det!.repoCount ?? "n/a"}`],
+                    ["Sources (inventory)", `${det!.repoCount ?? "n/a"}`],
                     ["Selected commits", `${det!.selectedCommits ?? "n/a"}`],
                     ...promptRows,
                     ["Duration", `${det!.durationMs} ms`],
@@ -1241,22 +1244,6 @@ function App() {
                       ["Detected markdown fence", parseDiag.detectedMarkdownFence || "n/a"],
                       ["Detected JSON candidate", parseDiag.detectedJsonCandidate || "n/a"],
                     );
-                    const norm = parseDiag.normalization;
-                    if (norm) {
-                      rows.push([
-                        "Normalization (removed dup paras / near / list)",
-                        `${norm.removedDuplicateParagraphs} / ${norm.removedNearDuplicateParagraphs} / ${norm.removedDuplicateListItems}`,
-                      ]);
-                      if (norm.fieldsChanged?.length) {
-                        rows.push(["Normalization fields changed", norm.fieldsChanged.join(", ")]);
-                      }
-                      if (norm.removedContentPreviews?.length) {
-                        rows.push([
-                          "Normalization removed previews",
-                          norm.removedContentPreviews.slice(0, 4).join(" | "),
-                        ]);
-                      }
-                    }
                   }
                   return rows.map(([label, value]) => (
                     <div key={label} className="px-3 py-2">
@@ -1276,6 +1263,11 @@ function App() {
   /** Identity + post-generation reveal only — never draft scope (preset / custom dates). */
   const activeChapterPresentationKey =
     active && !loading ? `${active.id}-${revealToken}` : "";
+
+  const archivePlacing = useMemo(
+    () => (active ? archiveChapterPlacing(chapterSummaries, active.id) : null),
+    [active?.id, chapterSummaries],
+  );
 
   return (
     <AppShell>
@@ -1387,6 +1379,7 @@ function App() {
                               entry={active}
                               revealStage={revealStage}
                               focusMode={focusMode}
+                              archivePlacing={archivePlacing}
                             />
                             <StorySections
                               entry={active}

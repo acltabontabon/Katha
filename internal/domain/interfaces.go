@@ -21,14 +21,6 @@ type SourceMetadata struct {
 	Scope    string `json:"scope,omitempty"`
 }
 
-// RepoInventoryHint carries provider-derived signals for repo_inventory merge (hybrid mode).
-type RepoInventoryHint struct {
-	RepoFullName     string
-	DetectedThemes   []string
-	StrongestSignals []string
-	ActivityScore    int
-}
-
 // ChapterSummary is a lightweight row for chapter lists (SQLite source of truth).
 type ChapterSummary struct {
 	ID         string
@@ -48,6 +40,8 @@ type ChapterRepository interface {
 	GetChapter(ctx context.Context, id string) (Katha, error)
 	DeleteChapter(ctx context.Context, id string) error
 	RecentChapterTitles(ctx context.Context, limit int) ([]string, error)
+	// RecentChapterClosingLines returns non-null chapter.closingLine values from recent saved chapters (newest first).
+	RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error)
 }
 
 type ActivityProvider interface {

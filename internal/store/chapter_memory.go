@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"Katha/internal/domain"
@@ -45,7 +46,7 @@ func (m *MemoryChapterRepository) ListRecentChapters(ctx context.Context, limit 
 		}
 		out = append(out, domain.ChapterSummary{
 			ID:         s.ID,
-			Title:      s.Title,
+			Title:      s.ChapterTitle(),
 			RangeType:  string(s.Range.Preset),
 			RangeStart: s.Range.From.UTC().Format(time.RFC3339),
 			RangeEnd:   s.Range.To.UTC().Format(time.RFC3339),
@@ -76,12 +77,37 @@ func (m *MemoryChapterRepository) RecentChapterTitles(ctx context.Context, limit
 		if i >= limit {
 			break
 		}
-		if t := s.Title; t != "" {
+		if t := s.ChapterTitle(); t != "" {
 			titles = append(titles, t)
 		}
 	}
 	return titles, nil
 }
 
+func (m *MemoryChapterRepository) RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	stories, err := m.store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, s := range stories {
+		if i >= limit {
+			break
+		}
+		if s.Chapter.ClosingLine == nil {
+			continue
+		}
+		line := strings.TrimSpace(*s.Chapter.ClosingLine)
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out, nil
+}
+
 // Ensure MemoryChapterRepository satisfies domain.ChapterRepository.
 var _ domain.ChapterRepository = (*MemoryChapterRepository)(nil)
+

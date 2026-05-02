@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -33,7 +32,6 @@ func (r *Repository) Close() error {
 }
 
 // SaveChapter persists a canonical Katha chapter (assigns a new UUID id).
-// k is updated in place so the caller sees the same id as stored in SQLite.
 func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts domain.SourceActivityCounts) error {
 	if k == nil {
 		return fmt.Errorf("sqlite: nil katha")
@@ -44,35 +42,18 @@ func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts do
 	if err != nil {
 		return err
 	}
-	supporting, err := buildSupportingJSON(*k)
-	if err != nil {
-		return err
-	}
-	evidence, err := buildEvidenceSnapshot(*k, counts)
-	if err != nil {
-		return err
-	}
-
-	tags, err := json.Marshal(k.Tags)
-	if err != nil {
-		return err
-	}
-	repoM, err := json.Marshal(k.RepoMentions)
-	if err != nil {
-		return err
-	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	created := k.CreatedAt.UTC().Format(time.RFC3339Nano)
 
 	q := `INSERT INTO chapters (
- id, range_type, range_start, range_end, title, story_type,
- story_json, tags_json, repo_mentions_json, supporting_sections_json, evidence_snapshot_json,
+ id, range_type, range_start, range_end, title,
+ story_json,
  model_provider, model_name, model_endpoint, generation_duration_ms,
  source_activity_count, source_commit_count, source_pr_count, source_issue_count, source_repo_count,
  source_provider, source_host, source_scope,
  created_at, updated_at
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 
 	db := r.Conn()
 	_, execErr := db.ExecContext(ctx, q,
@@ -80,13 +61,8 @@ func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts do
 		string(k.Range.Preset),
 		k.Range.From.UTC().Format(time.RFC3339),
 		k.Range.To.UTC().Format(time.RFC3339),
-		k.Title,
-		k.StoryType,
+		k.Chapter.Title,
 		string(story),
-		nullOrString(tags),
-		nullOrString(repoM),
-		string(supporting),
-		string(evidence),
 		k.Generation.Provider,
 		k.Generation.ModelName,
 		k.Generation.Diagnostics.Endpoint,
@@ -103,13 +79,6 @@ func (r *Repository) SaveChapter(ctx context.Context, k *domain.Katha, counts do
 		now,
 	)
 	return execErr
-}
-
-func nullOrString(b []byte) interface{} {
-	if len(b) == 0 || string(b) == "null" {
-		return nil
-	}
-	return string(b)
 }
 
 func nullOrStr(s string) interface{} {
@@ -166,22 +135,21 @@ func parseSQLiteTime(s string) (time.Time, error) {
 func (r *Repository) GetChapter(ctx context.Context, id string) (domain.Katha, error) {
 	db := r.Conn()
 	row := db.QueryRowContext(ctx,
-		`SELECT id, range_type, range_start, range_end, title, story_type,
- story_json, tags_json, repo_mentions_json, supporting_sections_json,
+		`SELECT id, range_type, range_start, range_end, title,
+ story_json,
  source_provider, source_host, source_scope,
  created_at, updated_at
  FROM chapters WHERE id = ?`, id)
 
 	var (
-		rid, rangeType, rangeStart, rangeEnd, title, storyType string
-		storyJSON, supportingJSON                              string
-		tagsJSON, repoMentionsJSON                             sql.NullString
-		srcProv, srcHost, srcScope                             sql.NullString
-		createdAt, updatedAt                                   string
+		rid, rangeType, rangeStart, rangeEnd, title string
+		storyJSON                                    string
+		srcProv, srcHost, srcScope                   sql.NullString
+		createdAt, updatedAt                         string
 	)
 	err := row.Scan(
-		&rid, &rangeType, &rangeStart, &rangeEnd, &title, &storyType,
-		&storyJSON, &tagsJSON, &repoMentionsJSON, &supportingJSON,
+		&rid, &rangeType, &rangeStart, &rangeEnd, &title,
+		&storyJSON,
 		&srcProv, &srcHost, &srcScope,
 		&createdAt, &updatedAt,
 	)
@@ -193,9 +161,6 @@ func (r *Repository) GetChapter(ctx context.Context, id string) (domain.Katha, e
 	}
 	return kathaFromRow(
 		storyJSON,
-		nullStringToEmpty(tagsJSON),
-		nullStringToEmpty(repoMentionsJSON),
-		supportingJSON,
 		rangeType, rangeStart, rangeEnd,
 		rid,
 		createdAt, updatedAt,
@@ -235,6 +200,32 @@ func (r *Repository) RecentChapterTitles(ctx context.Context, limit int) ([]stri
 		}
 	}
 	return titles, rows.Err()
+}
+
+// RecentChapterClosingLines returns closingLine from recent chapters (newest first).
+func (r *Repository) RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	db := r.Conn()
+	rows, err := db.QueryContext(ctx,
+		`SELECT nullif(trim(json_extract(story_json, '$.chapter.closingLine')), '') AS lk FROM chapters ORDER BY created_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var ns sql.NullString
+		if err := rows.Scan(&ns); err != nil {
+			return nil, err
+		}
+		s := strings.TrimSpace(nullStringToEmpty(ns))
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out, rows.Err()
 }
 
 func nullStringToEmpty(ns sql.NullString) string {

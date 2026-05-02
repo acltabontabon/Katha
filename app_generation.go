@@ -41,7 +41,7 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			Progress: 15,
 			Detail:   fmt.Sprintf("Loaded %d activities (dev mock)", len(raw)),
 		})
-		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."}, nil, domain.SourceMetadata{})
+		return a.generateFromRaw(tr, raw, ActivitySummaryDTO{UserMessage: "Development mode mock activity generated."}, domain.SourceMetadata{})
 	}
 
 	providerID := a.resolveActiveSourceProvider()
@@ -96,7 +96,6 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 
 	raw := norm.ToRawActivities()
 	summary := activitySummaryFromNormalized(norm)
-	hints := hintsFromNormalized(norm)
 	meta := a.chapterSourceMetadata(providerID, norm)
 
 	a.emitGenerationProgress(domain.GenerationProgress{
@@ -106,10 +105,10 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 		Detail:   fmt.Sprintf("Loaded %d activities", len(raw)),
 	})
 
-	return a.generateFromRaw(tr, raw, summary, hints, meta)
+	return a.generateFromRaw(tr, raw, summary, meta)
 }
 
-func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO, repoHints []domain.RepoInventoryHint, sourceMeta domain.SourceMetadata) (KathaDTO, error) {
+func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, activitySummary ActivitySummaryDTO, sourceMeta domain.SourceMetadata) (KathaDTO, error) {
 	// raw is already source-filtered (GitLab ownership is applied in FetchActivity before ToRawActivities).
 	modelName := resolveModelName("", a.defaultModelName)
 
@@ -142,13 +141,17 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Detail:   "Ready for the writer",
 	})
 
-	recentTitles, _ := a.chapterRepo.RecentChapterTitles(a.ctx, 5)
+	recentTitles, _ := a.chapterRepo.RecentChapterTitles(a.ctx, 10)
+	recentClosing, _ := a.chapterRepo.RecentChapterClosingLines(a.ctx, 10)
+	existingChapters, _ := a.chapterRepo.ListRecentChapters(a.ctx, 2000)
+	chapterOrdinal := len(existingChapters) + 1
 	req := domain.GenerationRequest{
-		PreferOllama:       true,
-		ModelName:          modelName,
-		Debug:              generationDebugEnabled(),
-		RecentTitles:       recentTitles,
-		RepoInventoryHints: repoHints,
+		PreferOllama:         true,
+		ModelName:            modelName,
+		Debug:                generationDebugEnabled(),
+		RecentTitles:         recentTitles,
+		RecentClosingLines:   recentClosing,
+		ChapterOrdinal:       chapterOrdinal,
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
 		},
@@ -159,12 +162,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		detail := err.Error()
 		var genErr *pipeline.GenerationError
 		if errors.As(err, &genErr) {
-			switch genErr.Diagnostics.FailedStage {
-			case "stage1":
-				lastProgress = 40
-			case "stage2":
-				lastProgress = 62
-			case "stage3":
+			if genErr.Diagnostics.FailedStage == "chapter" {
 				lastProgress = 82
 			}
 			detail = fmt.Sprintf("Failed stage: %s (%s). %s", genErr.Diagnostics.FailedStage, genErr.Code, genErr.FriendlyMessage())
@@ -236,9 +234,7 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Detail:   "",
 	})
 
-	result := toDTO(katha)
-	result.ActivitySummary = activitySummary
-	return result, nil
+	return toDTO(katha), nil
 }
 
 const generationProgressEvent = "katha:generation-progress"
@@ -324,7 +320,7 @@ func (a *App) logGeneration(story domain.Katha, tr domain.TimeRange, activityCou
 	}
 	wailsruntime.LogInfo(a.ctx, logFields)
 	if generationDebugEnabled() {
-		wailsruntime.LogInfof(a.ctx, "generationRawCount=%d timelineCount=%d stageCount=%d", len(story.Raw), len(story.Timeline), len(story.Generation.Diagnostics.Stages))
+		wailsruntime.LogInfof(a.ctx, "generationBodyParagraphs=%d stageCount=%d", len(story.Chapter.Body), len(story.Generation.Diagnostics.Stages))
 		for _, stage := range story.Generation.Diagnostics.Stages {
 			wailsruntime.LogInfof(
 				a.ctx,

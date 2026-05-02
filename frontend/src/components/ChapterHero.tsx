@@ -2,15 +2,16 @@ import { motion } from "framer-motion";
 import { format, isSameYear } from "date-fns";
 import { useMemo } from "react";
 import type { KathaEntry } from "../types";
-import { presetEyebrow, themeFromTitle } from "../lib/chapterUtils";
+import { presetEyebrow, toRomanNumeral } from "../lib/chapterUtils";
 import { chapterRevealVariants } from "../lib/motionPresets";
 import { highlightNarrative } from "../lib/narrativeHighlights";
-import { getKathaHeroParagraphs } from "../lib/kathaHeroBody";
+import { sourcesTouchedMetadata } from "../lib/sourcesTouched";
 
 type Props = {
   entry: KathaEntry;
   revealStage?: number;
   focusMode?: boolean;
+  archivePlacing?: { index: number; total: number } | null;
 };
 
 function formatRange(fromIso: string, toIso: string): string {
@@ -28,68 +29,82 @@ function formatRange(fromIso: string, toIso: string): string {
   return `${format(from, "MMM d, yyyy")} – ${format(to, "MMM d, yyyy")}`;
 }
 
-export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props) {
+export function ChapterHero({
+  entry,
+  revealStage = 4,
+  focusMode = false,
+  archivePlacing = null,
+}: Props) {
   const snapshotSource =
     entry.sourceMetadata?.provider === "gitlab"
       ? "GitLab"
       : entry.sourceMetadata?.provider === "github"
         ? "GitHub"
         : "GitHub";
-  const workstreams = Array.isArray(entry.workstreams) ? entry.workstreams : [];
-  const rangeLabel = formatRange(entry.range.from, entry.range.to);
-  const eyebrow = presetEyebrow(entry.range.preset);
-  const parsedTheme = themeFromTitle(entry.title);
-  const summary = entry.activitySummary;
-  const repoCount =
-    typeof entry.generation.diagnostics?.repoCount === "number" &&
-    entry.generation.diagnostics.repoCount > 0
-      ? entry.generation.diagnostics.repoCount
-      : workstreams.length;
-  const themeChips = [
-    parsedTheme,
-    ...workstreams.slice(0, 2),
-    ...entry.themes.slice(0, 2),
-  ].filter(Boolean) as string[];
-  const uniqueThemes = [...new Set(themeChips)].slice(0, 4);
-  const activityCount = entry.timeline.length;
+  const preset = entry.range.preset ?? "weekly";
+  const rangeLabel =
+    entry.range.label?.trim() ||
+    (entry.range.from && entry.range.to ? formatRange(entry.range.from, entry.range.to) : "");
+  const eyebrow = presetEyebrow(preset);
   const themeHints = useMemo(
-    () => [...workstreams, ...entry.themes, parsedTheme].filter(Boolean) as string[],
-    [workstreams, entry.themes, parsedTheme],
+    () => [...entry.chapter.tags, entry.material.thread.label].filter(Boolean),
+    [entry.chapter.tags, entry.material.thread.label],
   );
-  const heroParagraphs = useMemo(
-    () => getKathaHeroParagraphs(entry),
-    [entry.id, entry.opening, entry.narrative, entry.storyParagraphs],
-  );
-  const openingSource = heroParagraphs.join("\n\n") || entry.opening?.trim() || entry.narrative;
+  const openingBlock = useMemo(() => {
+    const parts = [entry.chapter.openingLine.trim(), ...entry.chapter.body.map((p) => p.trim())].filter(
+      Boolean,
+    );
+    return parts.join("\n\n");
+  }, [entry.chapter.openingLine, entry.chapter.body]);
   const highlightedOpening = useMemo(
-    () => highlightNarrative(openingSource, themeHints),
-    [openingSource, themeHints],
+    () => highlightNarrative(openingBlock, themeHints),
+    [openingBlock, themeHints],
   );
+  const sourcesLine = sourcesTouchedMetadata(entry);
+
+  const chapterMark =
+    archivePlacing && archivePlacing.total > 0
+      ? `Chapter ${toRomanNumeral(archivePlacing.index)}`
+      : "Chapter";
 
   return (
     <motion.header
       initial="hidden"
       animate="visible"
       variants={chapterRevealVariants}
-      className={`mb-8 border-b border-parchment-200/50 pb-8 ${focusMode ? "sm:pb-10" : ""}`}
+      className={`mb-8 border-b border-parchment-200/45 pb-8 ${focusMode ? "sm:pb-10" : ""}`}
     >
-      <motion.p
+      <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: revealStage >= 1 ? 1 : 0, y: revealStage >= 1 ? 0 : 8 }}
-        transition={{ duration: 0.24 }}
-        className="font-sans text-[11px] font-medium uppercase tracking-[0.14em] text-ink-400"
+        transition={{ duration: 0.26 }}
+        className="space-y-1"
       >
-        {eyebrow}
-        {rangeLabel ? ` · ${rangeLabel}` : ""}
-      </motion.p>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-400">
+          {chapterMark}
+          {archivePlacing && archivePlacing.total > 1 ? (
+            <span className="font-normal text-ink-400/70"> · {archivePlacing.total} in your archive</span>
+          ) : null}
+        </p>
+        <p className="font-serif text-sm leading-snug text-ink-500 sm:text-[0.95rem]">
+          {rangeLabel ? (
+            <>
+              <span className="text-ink-600">{rangeLabel}</span>
+              <span className="text-ink-400"> · {eyebrow}</span>
+            </>
+          ) : (
+            <span className="text-ink-400">{eyebrow}</span>
+          )}
+        </p>
+      </motion.div>
 
       <motion.h2
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: revealStage >= 1 ? 1 : 0, y: revealStage >= 1 ? 0 : 12 }}
-        transition={{ duration: 0.3 }}
-        className={`mt-4 font-serif font-semibold leading-[1.12] tracking-tight text-ink-900 ${focusMode ? "text-4xl sm:text-5xl lg:text-6xl" : "text-4xl sm:text-5xl lg:text-[2.75rem]"}`}
+        transition={{ duration: 0.32 }}
+        className={`mt-5 font-serif font-semibold leading-[1.12] tracking-tight text-ink-900 ${focusMode ? "text-4xl sm:text-5xl lg:text-6xl" : "text-4xl sm:text-5xl lg:text-[2.75rem]"}`}
       >
-        {entry.title}
+        {entry.chapter.title}
       </motion.h2>
 
       <motion.div
@@ -101,17 +116,17 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         {highlightedOpening}
       </motion.div>
 
-      {uniqueThemes.length > 0 ? (
+      {entry.chapter.tags.length > 0 ? (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: revealStage >= 2 ? 1 : 0 }}
           transition={{ duration: 0.24 }}
           className="mt-6 flex flex-wrap gap-2"
         >
-          {uniqueThemes.map((t) => (
+          {entry.chapter.tags.map((t) => (
             <span
               key={t}
-              className="inline-flex items-center rounded-full bg-parchment-200/45 px-3 py-1 text-xs font-medium text-ink-600"
+              className="inline-flex max-w-full items-center border border-parchment-200/55 bg-parchment-50/40 px-2.5 py-1 font-serif text-[11px] font-medium leading-snug text-ink-600"
             >
               {t}
             </span>
@@ -119,72 +134,28 @@ export function ChapterHero({ entry, revealStage = 4, focusMode = false }: Props
         </motion.div>
       ) : null}
 
-      {summary ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: revealStage >= 3 ? 1 : 0 }}
-          transition={{ duration: 0.24 }}
-          className="mt-8 font-sans text-ink-500"
-        >
-          <details className="group">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: revealStage >= 3 ? 1 : 0 }}
+        transition={{ duration: 0.24 }}
+        className="mt-8 font-sans text-ink-500"
+      >
+        <details className="group">
           <summary className="cursor-pointer text-xs font-medium text-ink-400 hover:text-ink-500">
-            Snapshot from {snapshotSource}
-          </summary>
-          <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-500">
-            <p>
-              {summary.commitCount} commit{summary.commitCount === 1 ? "" : "s"} ·{" "}
-              {summary.pullRequestCount} pull request{summary.pullRequestCount === 1 ? "" : "s"} ·{" "}
-              {summary.issueCount} issue{summary.issueCount === 1 ? "" : "s"} ·{" "}
-              {summary.repositoryCount} repositor{summary.repositoryCount === 1 ? "y" : "ies"}
-            </p>
-            {summary.pullRequestCount === 0 && summary.issueCount === 0 ? (
-              <p className="text-ink-400">This chapter draws mainly from commit activity.</p>
-            ) : null}
-            {summary.skippedRepoCount > 0 ? (
-              <pre className="max-h-32 overflow-auto rounded-xl border border-parchment-200/60 bg-parchment-50/80 p-3 text-[11px] leading-relaxed text-ink-600">
-                {summary.details?.trim()
-                  ? summary.details
-                  : summary.skippedRepoDetails?.length
-                    ? summary.skippedRepoDetails.join("\n")
-                    : "No additional detail was recorded for skipped repositories."}
-              </pre>
-            ) : null}
-          </div>
-          </details>
-        </motion.div>
-      ) : (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: revealStage >= 3 ? 1 : 0 }}
-          transition={{ duration: 0.24 }}
-          className="mt-8 font-sans text-ink-500"
-        >
-          <details className="group">
-          <summary className="cursor-pointer text-xs font-medium text-ink-400 hover:text-ink-500">
-            How this chapter was written
+            {sourcesLine.label} · Lineage from {snapshotSource}
           </summary>
           <div className="mt-3 space-y-1 text-xs leading-relaxed text-ink-500">
-            {activityCount > 0 ? (
-              <p>
-                {activityCount} activit{activityCount === 1 ? "y" : "ies"} traced · {repoCount}{" "}
-                repositor{repoCount === 1 ? "y" : "ies"}
-              </p>
-            ) : (
-              <p>
-                {repoCount} repositor{repoCount === 1 ? "y" : "ies"}
-              </p>
-            )}
+            <p>{sourcesLine.value}</p>
             {entry.generation.provider === "ollama" ? (
               <p className="text-ink-400">
-                Drafted with local AI ({entry.generation.modelName || "qwen3:8b"}), then released.
+                Shaped with local AI ({entry.generation.modelName || "qwen3:8b"}).
               </p>
             ) : (
               <p className="text-ink-400">Development mode generation.</p>
             )}
           </div>
-          </details>
-        </motion.div>
-      )}
+        </details>
+      </motion.div>
     </motion.header>
   );
 }

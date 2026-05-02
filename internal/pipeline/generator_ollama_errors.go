@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"strings"
-	"time"
 
 	"Katha/internal/domain"
 )
@@ -51,38 +50,6 @@ func (e *GenerationError) FriendlyMessage() string {
 	}
 }
 
-func (g *OllamaJournalGenerator) wrapStageFailure(base domain.GenerationDiagnostics, startedAt time.Time, stage string, err error) error {
-	genErr := classifyGenerationError(err)
-	base.DurationMs = time.Since(startedAt).Milliseconds()
-	base.ErrorType = genErr.Code
-	base.RawError = sanitizeRawError(genErr.Cause)
-	base.FinalResult = "failed"
-	base.FailedStage = stage
-	base.PromptChars = 0
-	for _, s := range base.Stages {
-		base.PromptChars += s.PromptChars
-		base.RetryCount += s.RetryCount
-		if s.Retried {
-			base.Retried = true
-		}
-		if s.ResponseStatus > 0 {
-			base.ResponseStatus = s.ResponseStatus
-		}
-		if strings.TrimSpace(s.ParseError) != "" {
-			base.ParseError = s.ParseError
-		}
-	}
-	if strings.TrimSpace(base.ParseError) == "" && (genErr.Code == "json_parse_failed" || genErr.Code == "story_incomplete") {
-		base.ParseError = sanitizeRawError(genErr.Cause)
-	}
-	return &GenerationError{
-		Code:        genErr.Code,
-		Reason:      genErr.FriendlyMessage(),
-		Cause:       genErr.Cause,
-		Diagnostics: base,
-	}
-}
-
 func classifyGenerationError(err error) *GenerationError {
 	var genErr *GenerationError
 	if errors.As(err, &genErr) {
@@ -90,13 +57,6 @@ func classifyGenerationError(err error) *GenerationError {
 			Code:   genErr.Code,
 			Reason: genErr.Reason,
 			Cause:  genErr.Cause,
-		}
-	}
-	if isStoryIncompleteError(err) {
-		return &GenerationError{
-			Code:   "story_incomplete",
-			Reason: "Story JSON was valid but incomplete after normalization.",
-			Cause:  err,
 		}
 	}
 	msg := strings.ToLower(err.Error())

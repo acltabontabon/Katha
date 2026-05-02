@@ -123,6 +123,11 @@ func ParseModelJSONObjectFromModelText(modelText string) (map[string]interface{}
 	return m, diag, nil
 }
 
+func repairLooseJSON(jsonBlock string) string {
+	// Legacy multi-stage pipeline had aggressive JSON repairs; chapter JSON uses strict schema + extract.
+	return jsonBlock
+}
+
 func unmarshalModelJSONMap(jsonBlock, rawModel, sanitized string) (map[string]interface{}, error) {
 	var m map[string]interface{}
 	if err := json.Unmarshal([]byte(jsonBlock), &m); err != nil {
