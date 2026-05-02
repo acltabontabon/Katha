@@ -19,6 +19,7 @@ type Props = {
   showPastChaptersLink?: boolean;
   localWriterStatus?: LocalWriterStatus;
   onRetryLocalWriter?: () => void;
+  generationIndeterminate?: boolean;
 };
 
 export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
@@ -38,6 +39,7 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
       showPastChaptersLink,
       localWriterStatus,
       onRetryLocalWriter,
+      generationIndeterminate = false,
     },
     ref,
   ) {
@@ -75,6 +77,7 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
             showPastChaptersLink={showPastChaptersLink}
             localWriterStatus={localWriterStatus}
             onRetryLocalWriter={onRetryLocalWriter}
+            generationIndeterminate={generationIndeterminate}
             compactVisualTone="journal"
             compactAlign="start"
           />

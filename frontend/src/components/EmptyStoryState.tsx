@@ -19,6 +19,7 @@ type Props = {
   showPastChaptersLink: boolean;
   localWriterStatus?: LocalWriterStatus;
   onRetryLocalWriter?: () => void;
+  generationIndeterminate?: boolean;
 };
 
 export function EmptyStoryState({
@@ -36,6 +37,7 @@ export function EmptyStoryState({
   showPastChaptersLink,
   localWriterStatus,
   onRetryLocalWriter,
+  generationIndeterminate = false,
 }: Props) {
   return (
     <motion.div
@@ -78,6 +80,7 @@ export function EmptyStoryState({
           showPastChaptersLink={showPastChaptersLink}
           localWriterStatus={localWriterStatus}
           onRetryLocalWriter={onRetryLocalWriter}
+          generationIndeterminate={generationIndeterminate}
         />
       </div>
     </motion.div>

@@ -303,7 +303,7 @@ func (r *Repository) RecentChaptersForDedup(ctx context.Context, limit int) ([]d
 	}
 	db := r.Conn()
 	rows, err := db.QueryContext(ctx,
-		`SELECT title, range_start, range_end, story_json FROM chapters ORDER BY created_at DESC LIMIT ?`, limit)
+		`SELECT range_type, title, range_start, range_end, story_json FROM chapters ORDER BY created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -311,8 +311,8 @@ func (r *Repository) RecentChaptersForDedup(ctx context.Context, limit int) ([]d
 
 	var out []domain.RecentChapterDedup
 	for rows.Next() {
-		var title, rs, re, raw string
-		if err := rows.Scan(&title, &rs, &re, &raw); err != nil {
+		var rt, title, rs, re, raw string
+		if err := rows.Scan(&rt, &title, &rs, &re, &raw); err != nil {
 			return nil, err
 		}
 		var doc chapterJSONDedup
@@ -340,6 +340,7 @@ func (r *Repository) RecentChaptersForDedup(ctx context.Context, limit int) ([]d
 		out = append(out, domain.RecentChapterDedup{
 			Title:           strings.TrimSpace(title),
 			ClosingLine:     closing,
+			RangePreset:     domain.RangePreset(strings.TrimSpace(rt)),
 			RangeStart:      rs,
 			RangeEnd:        re,
 			MaterialSources: sources,

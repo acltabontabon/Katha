@@ -175,29 +175,51 @@ func toDTO(story domain.Katha) KathaDTO {
 	}
 }
 
+func generationDiagnosticsStageToDTO(stage domain.GenerationStageDiagnostics) GenerationStageDiagnosticsDTO {
+	return GenerationStageDiagnosticsDTO{
+		Stage:                 stage.Stage,
+		StartedAt:             stage.StartedAt,
+		DurationMs:            stage.DurationMs,
+		PromptChars:           stage.PromptChars,
+		ResponseStatus:        stage.ResponseStatus,
+		ErrorType:             stage.ErrorType,
+		RawError:              stage.RawError,
+		ParseError:            stage.ParseError,
+		Retried:               stage.Retried,
+		RetryCount:            stage.RetryCount,
+		FinalResult:           stage.FinalResult,
+		TimeoutMs:             stage.TimeoutMs,
+		RepoCount:             stage.RepoCount,
+		RawModelOutputPreview: stage.RawModelOutputPreview,
+		ExtractedJSONPreview:  stage.ExtractedJSONPreview,
+		DetectedThinkingBlock: stage.DetectedThinkingBlock,
+		DetectedMarkdownFence: stage.DetectedMarkdownFence,
+		DetectedJSONCandidate: stage.DetectedJSONCandidate,
+	}
+}
+
 func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagnosticsDTO {
-	stages := make([]GenerationStageDiagnosticsDTO, 0, len(in.Stages))
+	stages := make([]GenerationStageDiagnosticsDTO, 0, len(in.Stages)+1)
 	for _, stage := range in.Stages {
-		stages = append(stages, GenerationStageDiagnosticsDTO{
-			Stage:                 stage.Stage,
-			StartedAt:             stage.StartedAt,
-			DurationMs:            stage.DurationMs,
-			PromptChars:           stage.PromptChars,
-			ResponseStatus:        stage.ResponseStatus,
-			ErrorType:             stage.ErrorType,
-			RawError:              stage.RawError,
-			ParseError:            stage.ParseError,
-			Retried:               stage.Retried,
-			RetryCount:            stage.RetryCount,
-			FinalResult:           stage.FinalResult,
-			TimeoutMs:             stage.TimeoutMs,
-			RepoCount:             stage.RepoCount,
-			RawModelOutputPreview: stage.RawModelOutputPreview,
-			ExtractedJSONPreview:  stage.ExtractedJSONPreview,
-			DetectedThinkingBlock: stage.DetectedThinkingBlock,
-			DetectedMarkdownFence: stage.DetectedMarkdownFence,
-			DetectedJSONCandidate: stage.DetectedJSONCandidate,
-		})
+		stages = append(stages, generationDiagnosticsStageToDTO(stage))
+	}
+	parseError := strings.TrimSpace(in.ParseError)
+	if parseError == "" {
+		parseError = strings.TrimSpace(in.Stage1.ParseError)
+	}
+	promptChars := in.PromptChars
+	if promptChars == 0 && in.Stage1.PromptChars > 0 {
+		promptChars = in.Stage1.PromptChars
+	}
+	var stage1Ptr *GenerationStageDiagnosticsDTO
+	if strings.TrimSpace(in.Stage1.Stage) != "" {
+		s := generationDiagnosticsStageToDTO(in.Stage1)
+		stage1Ptr = &s
+	}
+	var jsonRepairPtr *GenerationStageDiagnosticsDTO
+	if strings.TrimSpace(in.JSONRepair.Stage) != "" {
+		s := generationDiagnosticsStageToDTO(in.JSONRepair)
+		jsonRepairPtr = &s
 	}
 	return GenerationDiagnosticsDTO{
 		Provider:                      in.Provider,
@@ -208,11 +230,11 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 		ActivityCount:                 in.ActivityCount,
 		RepoCount:                     in.RepoCount,
 		SelectedCommits:               in.SelectedCommits,
-		PromptChars:                   in.PromptChars,
+		PromptChars:                   promptChars,
 		ResponseStatus:                in.ResponseStatus,
 		ErrorType:                     in.ErrorType,
 		RawError:                      in.RawError,
-		ParseError:                    in.ParseError,
+		ParseError:                    parseError,
 		Retried:                       in.Retried,
 		RetryCount:                    in.RetryCount,
 		FinalResult:                   in.FinalResult,
@@ -241,6 +263,8 @@ func toGenerationDiagnosticsDTO(in domain.GenerationDiagnostics) GenerationDiagn
 		RangeOverlapMax:               in.RangeOverlapMax,
 		MaterialOverlapMax:            in.MaterialOverlapMax,
 		SimilarityWarnings:            append([]string(nil), in.SimilarityWarnings...),
+		Stage1:                        stage1Ptr,
+		JSONRepair:                    jsonRepairPtr,
 	}
 }
 

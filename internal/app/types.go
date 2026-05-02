@@ -106,6 +106,8 @@ type GenerationDiagnosticsDTO struct {
 	RangeOverlapMax               float64                         `json:"rangeOverlapMax,omitempty"`
 	MaterialOverlapMax            float64                         `json:"materialOverlapMax,omitempty"`
 	SimilarityWarnings            []string                        `json:"similarityWarnings,omitempty"`
+	Stage1                        *GenerationStageDiagnosticsDTO `json:"stage1,omitempty"`
+	JSONRepair                    *GenerationStageDiagnosticsDTO `json:"jsonRepair,omitempty"`
 }
 
 type GenerationStageDiagnosticsDTO struct {

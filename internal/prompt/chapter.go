@@ -22,6 +22,8 @@ Avoid invented strong emotion or doubt ("not sure if I was building the right th
 
 Avoid false creation claims: do not say you "introduced the core app", "started the project", or "created the tool" unless the activity clearly indicates first creation. Prefer "I worked on", "I tightened", "I added to", "I kept shaping".
 
+chapter.closingLine ("Line to Keep") is a margin note from rereading the chapter—not a moral, not a chapter summary, not a motivational quote.
+
 Output JSON only. No markdown, no fences, no prose around the JSON.`
 
 func KathaChapterSystemPrompt() string {
@@ -62,9 +64,9 @@ func BuildChapterUserPromptWithBrief(
 	}
 	b.WriteString("Story material (fragments are factual slips for grounding the chapter and carryForward—do not paste fragment lists or commits into carryForward):\n")
 	b.WriteString(string(matJSON))
-	b.WriteString("\n\nrecentTitles (avoid repeating or closely mimicking; avoid same meaning as recent prep/foundation-style titles):\n")
+	b.WriteString("\n\nrecentTitles (avoid repeating, closely mimicking, or the same meaning as recent titles—especially catalog-style or generic prep titles):\n")
 	b.WriteString(string(rt))
-	b.WriteString("\n\nrecentClosingLines (do not repeat or closely paraphrase in chapter.closingLine; use null if none fits):\n")
+	b.WriteString("\n\nrecentClosingLines (same field as chapter.closingLine—margin-note sentences; do not repeat text or reuse their sentence shapes; use null if none fits):\n")
 	b.WriteString(string(rc))
 	b.WriteString("\n\nrecentArchiveHints (titles and excerpts from prior chapters—rotate vocabulary and metaphors away from these):\n")
 	b.WriteString(string(rh))
@@ -76,9 +78,22 @@ Writing-mode tone:
 - monthly_arc: name themes and repeated workstreams; do not imply every project mattered equally.
 - year_to_date: broader patterns are fine; avoid generic inspirational phrasing.
 
+Chapter title (journal chapter name, not a dashboard label):
+- 3–8 words. Capture the movement of the work: what became clearer, less fragile, more connected, more usable, or more real—not a list of touched repositories.
+- Do not use a title that is mostly comma-separated project/source names. Do not use the pattern "X, Y, and Z" as a catalog of repos.
+- Do not list project names as the spine of the title. It is okay to mention one project name only when it is clearly the center of the chapter and paired with a concrete movement (e.g. possessive + change).
+- Prefer concrete verbs and nouns over abstract labels. Avoid corporate title words: improvements, enhancements, optimization, alignment, integration, progress, refactoring (as a label), tooling (as a label), foundations (as a vague metaphor), refinement, setup work, project updates.
+- Avoid weak Katha clichés unless tightly tied to named concrete work in the material: quiet, shaping, foundation(s), thread, path, pieces—prefer fresher concrete images from the slips instead.
+- Internal shape hints (do not sound formulaic on the nose): you may think in patterns like "The [specific thing] Started to [change]", "Making [specific thing] Less [problem]", "When [specific thing] Became [clearer or usable]", "A [range] of [movement]", or "[Concrete noun] over [abstraction]"—but write a natural title, not a template string.
+
+Title scope by writingMode:
+- field_note: name one sharp moment or concrete slice of work (short span); no month-long or year-wide framing.
+- chapter (weekly / multi-day): name this span's main movement—one arc, still concrete.
+- monthly_arc: name the month's main movement or repeated through-line; broader than a week, still grounded.
+- year_to_date: name the dominant arc for the year so far; broad but still anchored in the Year Brief themes, not a repo list.
+
 Rules:
 - Return JSON with key "chapter" only. Do not include a material object.
-- chapter.title: 3–8 words; specific to the dominant work (repos, flows, tools from fragments); avoid prefixes "A chapter of", "Refactoring and", "Improvements to", "Updates and"; avoid overused words: quiet, refinement, improvements, construction, alignment, tooling.
 - chapter.openingLine: one sentence, at most 30 words, first-person or close reflective voice.
 `)
 	if writingMode == "year_to_date" {
@@ -88,8 +103,8 @@ Rules:
 		b.WriteString(`- chapter.body: 2–4 paragraphs (each array entry is one paragraph), each paragraph 2–4 sentences. Each paragraph must name at least one concrete project, tool, or detail drawn from the fragments (repo name, path segment, or slip text). Paragraph roles: (1) what I worked on, (2) pattern or tension I noticed, (3) what it means next only if grounded. Do not list commits. Do not invent outcomes.
 `)
 	}
-	b.WriteString(`- chapter.closingLine: optional string or null; if set, at most 8 words, memorable, not generic; otherwise null.
-- chapter.tags: 2–5 lowercase specific phrases; never: github, gitlab, test, fix, update, commit, refactor, work, repo as standalone tags.
+	b.WriteString(closingLineRules(writingMode))
+	b.WriteString(`- chapter.tags: 2–5 lowercase specific phrases; never: github, gitlab, test, fix, update, commit, refactor, work, repo as standalone tags.
 `)
 	b.WriteString(carryForwardWorkMemoryRules(writingMode))
 	b.WriteString(`
@@ -115,6 +130,36 @@ const KathaChapterJSONSchema = `{"type":"object","properties":{"chapter":{"type"
 
 func QwenUserPromptOverhead() int {
 	return 200 // approximation
+}
+
+func closingLineRules(writingMode string) string {
+	const base = `- chapter.closingLine ("Line to Keep"): optional string or null. Write one margin-note sentence that could have come from you after rereading the chapter—the sentence that survived the chapter, not a distilled summary or takeaway. It may be reflective, blunt, lightly funny, self-aware, practical, a small realization, a warning to future self, or a sharp observation. It must not read like a motivational quote.
+- If set: exactly one sentence; aim for 10–24 words; hard limits 8–28 words; first-person or close reflective voice when natural; not corporate; not fake-poetic.
+- Must include at least one concrete anchor drawn from the story material (examples: repo or product name, setup wizard, Ollama, SFTP, date range, GitHub integration, LocalStack, key management, path segment, or slip detail from the fragments or Year Brief).
+- Must not paraphrase the title, summarize what happened in the chapter body, or claim only vague improvement without naming what changed.
+- Do not set closingLine to the same or near-paraphrase text as carryForward.oneSentence or carryForward.takeaway (field_note), or as chapter.title / chapter.openingLine.
+- Do not reuse text from recentClosingLines or mirror its sentence structures; before writing closingLine, avoid the shape of recent closing lines; if nothing strong fits, use null.
+- Allowed styles (pick one natural fit; rotate shapes across chapters): blunt lesson; future-self note; quiet reflection; lightly funny / casual; product insight; technical-but-human.
+- Banned shapes (do not use—the validator rejects them): "X stopped being Y and started …"; "X mattered because …"; "The real work was not X — it was Y"; "X only works when Y"; "path … could follow"; "someone could follow"; "could be trusted"; "the setup felt"; "pieces … fit"; quiet promise, quiet shaping, felt real, journey, pieces connecting, foundation laid, progress was made, tools began to take shape, the work was about, and similar stock phrasing.
+- Avoid fake-depth framing unless the same sentence includes a concrete hinge tying to the work: because, when, once, after, by, instead of, or a clear not … but contrast. Weak shells to avoid unless hinged: "X felt like Y", "X became real", "It was a reminder that …", "This showed that …", "The chapter was about …".
+- For closingLine, do not lean on path/thread/pieces metaphors unless tied to a named mechanism or tool from the material.
+`
+	switch writingMode {
+	case "field_note":
+		return base + `- For field_note: prefer blunt lesson, future-self note, lightly funny, or technical-but-human; avoid grand poetic arc. Keep the line concrete and close to the actual task or slice in the fragments; wrong-scale calendar framing ("The month", "This month") is forbidden.
+`
+	case "chapter":
+		return base + `- For chapter (weekly / multi-day): prefer product insight, quiet reflection, or blunt lesson. Capture a specific pattern from this span; never use "The month" / "This month" unless the range is genuinely monthly.
+`
+	case "monthly_arc":
+		return base + `- For monthly_arc: prefer broader reflection, product insight, or future-self note. The line may reflect the month’s arc (including "The month …" only when it matches this monthly range), but must still name a concrete thread or mechanism from the material—not a vague mix of paths and puzzles.
+`
+	case "year_to_date":
+		return base + `- For year_to_date: prefer a high-level-but-concrete lesson; not a project list, not a motivational quote. You may name the dominant arc without listing every project; stay concrete (themes from the Year Brief), not inspirational wallpaper; never use "The month" / "This month" (wrong scale).
+`
+	default:
+		return base
+	}
 }
 
 func carryForwardWorkMemoryRules(writingMode string) string {

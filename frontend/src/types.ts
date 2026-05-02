@@ -77,6 +77,10 @@ export interface GenerationDiagnostics {
   finalPromptMaterialCount?: number;
   repairAttempted?: boolean;
   repairSucceeded?: boolean;
+  /** Primary chapter Ollama round-trip (mirrors backend diagnostics.stage1). */
+  stage1?: GenerationStageDiagnostics;
+  /** Structural JSON repair round-trip when extraction or chapter decode fails. */
+  jsonRepair?: GenerationStageDiagnostics;
   contentRepairAttempted?: boolean;
   contentRepairFields?: string[];
   validationReasonsBeforeRepair?: string[];

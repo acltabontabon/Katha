@@ -1,14 +1,15 @@
 import { motion, useReducedMotion } from "framer-motion";
-import type { GenerationProgress } from "../types";
-import { messageBucketFromPercent, GENERATION_LOADING_MESSAGES } from "../lib/generationLoadingMessages";
-import { ProgressAwareLoadingCopy } from "./ProgressAwareLoadingCopy";
+import { useGenerationPhaseDisplay } from "../hooks/useGenerationPhaseDisplay";
+import { generationProgressBarPercent, phaseCopyAt } from "../lib/generationPhaseCopy";
+import type { GenerationProgress, RangePreset } from "../types";
+import { GenerationPhaseCopy } from "./GenerationPhaseCopy";
 
-const first = GENERATION_LOADING_MESSAGES[messageBucketFromPercent(0)];
+const firstDefault = phaseCopyAt("default", 0);
 
 export const INITIAL_GENERATION_PROGRESS: GenerationProgress = {
   stage: "starting",
-  label: first.header,
-  detail: first.body,
+  label: firstDefault.title,
+  detail: firstDefault.subtext,
   progress: 0,
 };
 
@@ -16,6 +17,9 @@ type Props = {
   progress: GenerationProgress;
   /** True when no backend events yet (after grace window) or pipeline is indeterminate. */
   indeterminate: boolean;
+  preset: RangePreset;
+  customFrom: string;
+  customTo: string;
 };
 
 /**
@@ -23,20 +27,43 @@ type Props = {
  * Avoid wrapping in AnimatePresence with opacity-0 enter/exit — parent mounts this
  * directly while `loading` is true so the shell never shows an empty frame.
  */
-export function GenerationLoadingCard({ progress, indeterminate }: Props) {
+export function GenerationLoadingCard({
+  progress,
+  indeterminate,
+  preset,
+  customFrom,
+  customTo,
+}: Props) {
   const prefersReducedMotion = useReducedMotion();
-  const pct = Math.min(100, Math.max(0, progress.progress));
+  const phaseDisplay = useGenerationPhaseDisplay({
+    active: true,
+    preset,
+    customFrom,
+    customTo,
+    progress,
+  });
+  const backendPct = Math.min(100, Math.max(0, progress.progress));
+  const pct = generationProgressBarPercent(backendPct, phaseDisplay.phaseIndex);
   const showShimmer = indeterminate || pct < 8;
 
   return (
     <div className="space-y-8">
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
         className="rounded-2xl border border-parchment-200/50 bg-parchment-50/80 px-8 py-8 sm:px-10 sm:py-10"
       >
-        <ProgressAwareLoadingCopy progressPercent={pct} variant="card" showDots />
+        <GenerationPhaseCopy
+          active
+          preset={preset}
+          customFrom={customFrom}
+          customTo={customTo}
+          progress={progress}
+          variant="card"
+          showDots
+          phaseSnapshot={phaseDisplay}
+        />
 
         <div className="relative mt-6 h-1.5 w-full overflow-hidden rounded-full bg-parchment-200/70">
           <motion.div

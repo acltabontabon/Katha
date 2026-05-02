@@ -131,3 +131,14 @@ func TestParseChapterLLMOutput_YTDTwoMovedForwardLinesRoundTrips(t *testing.T) {
 		t.Fatalf("expected 2 whatMovedForwardLines, got %d", n)
 	}
 }
+
+func TestSynthesizeThreadFromCarryForward_usesOneSentence(t *testing.T) {
+	cf := &domain.ChapterCarryForward{
+		Version:     domain.CarryForwardVersionV2,
+		OneSentence: "April leaned hard into Katha writer flow.",
+	}
+	th := SynthesizeThreadFromCarryForward(cf)
+	if strings.TrimSpace(th.Summary) != cf.OneSentence {
+		t.Fatalf("summary=%q want oneSentence", th.Summary)
+	}
+}

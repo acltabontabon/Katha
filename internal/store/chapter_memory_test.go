@@ -69,4 +69,7 @@ func TestMemoryChapterRepositoryRecentAndGet(t *testing.T) {
 	if dedup[0].ClosingLine != "Memory line to keep." || len(dedup[0].MaterialSources) != 1 || dedup[0].MaterialSources[0] != "org/r" {
 		t.Fatalf("dedup %+v", dedup[0])
 	}
+	if dedup[0].RangePreset != domain.RangeWeekly {
+		t.Fatalf("RangePreset: got %q want weekly", dedup[0].RangePreset)
+	}
 }

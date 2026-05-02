@@ -170,8 +170,9 @@ func (m *MemoryChapterRepository) RecentChaptersForDedup(ctx context.Context, li
 		out = append(out, domain.RecentChapterDedup{
 			Title:           strings.TrimSpace(s.Chapter.Title),
 			ClosingLine:     closing,
-			RangeStart:      s.Range.From.UTC().Format(time.RFC3339),
-			RangeEnd:        s.Range.To.UTC().Format(time.RFC3339),
+			RangePreset:     s.Range.Preset,
+			RangeStart:      s.Range.From.UTC().Format(time.RFC3339Nano),
+			RangeEnd:        s.Range.To.UTC().Format(time.RFC3339Nano),
 			MaterialSources: sources,
 			OpeningLine:     strings.TrimSpace(s.Chapter.OpeningLine),
 			ThreadSummary:   strings.TrimSpace(s.Material.Thread.Summary),

@@ -170,6 +170,9 @@ func TestSaveGetListRecentTitles(t *testing.T) {
 	if len(dedup[0].MaterialSources) != 1 || dedup[0].MaterialSources[0] != "r/x" {
 		t.Fatalf("material sources: %+v", dedup[0].MaterialSources)
 	}
+	if dedup[0].RangePreset != domain.RangeWeekly {
+		t.Fatalf("RangePreset: got %q want weekly", dedup[0].RangePreset)
+	}
 }
 
 func TestRecentChapterClosingLines(t *testing.T) {

@@ -1,13 +1,15 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useGenerationPhaseDisplay } from "../hooks/useGenerationPhaseDisplay";
 import { useSourceProvider } from "../hooks/useSourceProvider";
 import { formatNarrativeCustomPill, rangePhraseForCta } from "../lib/rangeCtaLabel";
+import { generationProgressBarPercent } from "../lib/generationPhaseCopy";
 import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
 import { LocalWriterStatusDot } from "./LocalWriterStatusDot";
 import { NarrativeDateRangePopover } from "./NarrativeDateRangePopover";
-import { ProgressAwareLoadingCopy } from "./ProgressAwareLoadingCopy";
+import { GenerationPhaseCopy } from "./GenerationPhaseCopy";
 
 export type ChapterScopeComposerHandle = {
   openNextEmptyPicker: () => void;
@@ -31,6 +33,8 @@ type Props = {
   showPastChaptersLink?: boolean;
   localWriterStatus?: LocalWriterStatus;
   onRetryLocalWriter?: () => void;
+  /** True when no backend progress events yet (matches main column shimmer). */
+  generationIndeterminate?: boolean;
   /** Calmer, smaller presentation for the chapter continuation block only. */
   compactVisualTone?: "default" | "journal";
   /** Align continuation controls with the reading column instead of centered. */
@@ -62,6 +66,7 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
       showPastChaptersLink = false,
       localWriterStatus,
       onRetryLocalWriter,
+      generationIndeterminate = false,
       compactVisualTone = "default",
       compactAlign = "center",
     },
@@ -98,8 +103,15 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
     const ctaTitle = journalTone && !loading ? `For ${rangePhrase}` : undefined;
     const ctaAriaLabel = journalTone && !loading ? `Reveal chapter for ${rangePhrase}` : undefined;
     const prefersReducedMotion = useReducedMotion();
-    const loadPct = Math.min(100, Math.max(0, progress?.progress ?? 0));
-    const loadShimmer = loadPct < 8;
+    const emptyLoadingPhase = useGenerationPhaseDisplay({
+      active: mode === "empty" && loading,
+      preset,
+      customFrom,
+      customTo,
+      progress: progress ?? null,
+    });
+    const loadPct = generationProgressBarPercent(progress?.progress ?? 0, emptyLoadingPhase.phaseIndex);
+    const loadShimmer = generationIndeterminate || loadPct < 8;
 
     const handlePrimaryClick = () => {
       if (loading) return;
@@ -341,7 +353,17 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
           {mode === "empty" && loading ? (
             <>
               <div className="mt-5 w-full max-w-sm">
-                <ProgressAwareLoadingCopy progressPercent={loadPct} variant="compact" showDots={false} />
+                <GenerationPhaseCopy
+                  active={loading}
+                  preset={preset}
+                  customFrom={customFrom}
+                  customTo={customTo}
+                  progress={progress ?? null}
+                  variant="compact"
+                  showDots={false}
+                  showCompletedSteps={false}
+                  phaseSnapshot={emptyLoadingPhase}
+                />
               </div>
               <motion.div
                 initial={{ opacity: 0, height: 0 }}

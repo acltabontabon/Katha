@@ -35,6 +35,7 @@ type ChapterSummary struct {
 type RecentChapterDedup struct {
 	Title            string
 	ClosingLine      string
+	RangePreset      RangePreset // persisted chapters.range_type
 	RangeStart       string
 	RangeEnd         string
 	MaterialSources  []string // fragment Source values from persisted material (deduped, lowercased)

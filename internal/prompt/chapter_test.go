@@ -36,3 +36,22 @@ func TestBuildChapterUserPromptWithBrief(t *testing.T) {
 		t.Errorf("prompt missing brief block")
 	}
 }
+
+func TestBuildChapterUserPrompt_closingLineRulesQuality(t *testing.T) {
+	material := domain.ChapterMaterial{
+		Thread: domain.MaterialThread{Label: "Katha", Summary: "Local writer setup"},
+	}
+	p := BuildChapterUserPrompt("Jan 2024", "chapter", 1, material, nil, nil, nil)
+	if !strings.Contains(p, "28 words") || !strings.Contains(p, "10") {
+		t.Errorf("expected closingLine word band in prompt")
+	}
+	if !strings.Contains(p, "margin-note") {
+		t.Errorf("expected closingLine margin-note intent in prompt")
+	}
+	if !strings.Contains(p, "blunt lesson") || !strings.Contains(p, "future-self note") {
+		t.Errorf("expected allowed closingLine styles in prompt")
+	}
+	if !strings.Contains(p, "because") || !strings.Contains(p, "when") {
+		t.Errorf("expected concrete hinge examples in closingLine rules")
+	}
+}

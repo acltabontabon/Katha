@@ -107,18 +107,21 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 	}
 	userPrompt := prompt.BuildChapterUserPromptWithBrief(rangeLabel, writingMode, req.ChapterOrdinal, mat, pb, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints)
 
+	yearTD := writingMode == "year_to_date"
 	stage1Diag := domain.GenerationStageDiagnostics{
-		Stage:     "generate:chapter",
+		Stage:     "chapter",
 		StartedAt: time.Now().Format(time.RFC3339),
 		TimeoutMs: int64(generation.OllamaStage3Timeout / time.Millisecond),
 	}
 	stage1Diag.PromptChars = len(userPrompt)
+	diag.PromptChars = len(userPrompt)
 
 	if emit != nil {
 		emit(domain.GenerationProgress{Stage: "generation", Label: "Generating your journal chapter..."})
 	}
 	startGen := time.Now()
 	res, err := g.CallOllama(ctx, modelName, prompt.KathaChapterSystemPrompt(), userPrompt, nil, generation.OllamaStage3Timeout, stage1Diag.Stage, generation.OllamaCallOpts{
+		Format:          generation.OllamaChapterGenerateFormat(yearTD),
 		ThinkFalse:      true,
 		Stage3Narrative: true,
 	})
@@ -145,33 +148,64 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		if emit != nil {
 			emit(domain.GenerationProgress{Stage: "repair:json", Label: "Repairing JSON structure..."})
 		}
+		diag.RepairAttempted = true
+		repairSchema := generation.OllamaChapterRepairSchema(yearTD)
 		repaired, rdiag, rerr := generation.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, rawModel, json.RawMessage(prompt.KathaChapterJSONSchema), generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+		}, modelName, rawModel, repairSchema, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
 			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
 		})
 		diag.JSONRepair = rdiag
 		if rerr != nil {
+			diag.RepairSucceeded = false
 			diag.FinalResult = "failed"
 			diag.FailedStage = "json_repair"
 			diag.DurationMs = time.Since(startedAt).Milliseconds()
 			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, rerr)
 		}
+		diag.RepairSucceeded = true
 		extJ = repaired
 	}
-	diag.Stage1.FinalResult = "success"
 
 	var chapter struct {
 		C domain.ChapterNarrative `json:"chapter"`
 	}
 	if err := json.Unmarshal([]byte(extJ), &chapter); err != nil {
 		diag.Stage1.FinalResult = "failed"
-		diag.Stage1.ParseError = "unmarshal_repaired_json: " + err.Error()
-		diag.FinalResult = "failed"
-		diag.FailedStage = "chapter"
-		diag.DurationMs = time.Since(startedAt).Milliseconds()
-		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, err)
+		diag.Stage1.ParseError = "unmarshal_chapter_json: " + err.Error()
+		if emit != nil {
+			emit(domain.GenerationProgress{Stage: "repair:json", Label: "Repairing JSON structure..."})
+		}
+		diag.RepairAttempted = true
+		repairSchema := generation.OllamaChapterRepairSchema(yearTD)
+		repaired, rdiag, rerr := generation.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
+		}, modelName, extJ, repairSchema, generation.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+			generation.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
+		})
+		diag.JSONRepair = rdiag
+		if rerr != nil {
+			diag.RepairSucceeded = false
+			diag.FinalResult = "failed"
+			diag.FailedStage = "json_repair"
+			diag.DurationMs = time.Since(startedAt).Milliseconds()
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, rerr)
+		}
+		diag.RepairSucceeded = true
+		extJ = repaired
+		chapter = struct {
+			C domain.ChapterNarrative `json:"chapter"`
+		}{}
+		if err := json.Unmarshal([]byte(extJ), &chapter); err != nil {
+			diag.Stage1.ParseError = "unmarshal_after_json_repair: " + err.Error()
+			diag.RepairSucceeded = false
+			diag.FinalResult = "failed"
+			diag.FailedStage = "chapter"
+			diag.DurationMs = time.Since(startedAt).Milliseconds()
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, err)
+		}
 	}
+	diag.Stage1.FinalResult = "success"
 	ch := chapter.C
 	ch.RangeLabel = rangeLabel
 	quality.NormalizeChapterCarryForwardInPlace(&ch)
@@ -180,43 +214,98 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		emit(domain.GenerationProgress{Stage: "validation", Label: "Validating grounded writing..."})
 	}
 	relax := quality.ComputeSimilarityRelaxContext(rangeActivity.Range, mat.Fragments, req.RecentDedup)
-	firstIssues := quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, writingMode, relax, nil)
+	validateCh := func(opts *quality.ChapterValidateOpts) quality.ChapterValidationIssues {
+		return quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, rangeActivity.Range, writingMode, relax, opts)
+	}
+	firstIssues := validateCh(nil)
+	origTitle := strings.TrimSpace(ch.Title)
+	var contentRepairDiags []domain.GenerationStageDiagnostics
+	var repairedFields []string
 
-	if firstIssues.Any() {
+	briefBlock := ""
+	if brief != nil {
+		briefBlock = brief.PromptBlock()
+	}
+
+	if len(firstIssues.Title) > 0 {
+		if emit != nil {
+			emit(domain.GenerationProgress{Stage: "repair:title", Label: "Refining chapter title..."})
+		}
+		chTitle, titleDiags, titleErr := quality.RepairChapterTitle(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
+		}, modelName, ch, firstIssues.Title, writingMode, rangeLabel, rangeActivity.Range, briefBlock, req.RecentTitles, generation.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+			generation.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
+		})
+		contentRepairDiags = append(contentRepairDiags, titleDiags...)
+		if titleErr != nil {
+			log.Printf("katha pipeline: title repair failed: %v", titleErr)
+		} else {
+			ch = chTitle
+			quality.NormalizeChapterCarryForwardInPlace(&ch)
+		}
+		if rem := validateCh(nil); len(rem.Title) > 0 {
+			ch.Title = quality.DeriveDeterministicChapterTitle(ch, mat, writingMode)
+			quality.NormalizeChapterCarryForwardInPlace(&ch)
+		}
+		if strings.TrimSpace(ch.Title) != origTitle {
+			repairedFields = append(repairedFields, "title")
+		}
+	}
+
+	midIssues := validateCh(nil)
+	if midIssues.Any() && quality.ClosingRepairEligible(midIssues) {
 		if emit != nil {
 			emit(domain.GenerationProgress{Stage: "repair:content", Label: "Refining chapter quality..."})
 		}
 		matJSON, _ := json.Marshal(mat)
-		repairedCh, repairedFields, repairDiags, repairErr := quality.RepairChapter(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+		bodyJoined := strings.Join(ch.Body, "\n\n")
+		repairedCh, closingFields, repairDiags, repairErr := quality.RepairChapter(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, ch, firstIssues, writingMode, string(matJSON), mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+		}, modelName, ch, midIssues, writingMode, rangeLabel, rangeActivity.Range, string(matJSON), mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, strings.TrimSpace(ch.Title), strings.TrimSpace(ch.OpeningLine), bodyJoined, briefBlock, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
 			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
 		})
-		diag.ContentRepairDiagnostics = repairDiags
+		contentRepairDiags = append(contentRepairDiags, repairDiags...)
+		diag.ContentRepairDiagnostics = contentRepairDiags
 		if repairErr != nil {
 			log.Printf("katha pipeline: content repair failed: %v", repairErr)
 		} else {
 			ch = repairedCh
 			quality.NormalizeChapterCarryForwardInPlace(&ch)
 		}
-		afterIssues := quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, writingMode, relax, nil)
+		repairedFields = append(repairedFields, closingFields...)
+		afterIssues := validateCh(nil)
 		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
 
 		if writingMode == "year_to_date" && afterIssues.Any() {
 			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, req.RecentTitles, req.RecentClosingLines, afterIssues, &diag)
 			if opts != nil {
-				finalIssues := quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, writingMode, relax, opts)
-				setContentRepairSucceeded(&diag, finalIssues)
+				_ = validateCh(opts)
 			}
-		} else {
-			setContentRepairSucceeded(&diag, afterIssues)
+		}
+	} else if firstIssues.Any() || len(repairedFields) > 0 {
+		diag.ContentRepairDiagnostics = contentRepairDiags
+		afterIssues := validateCh(nil)
+		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
+
+		if writingMode == "year_to_date" && afterIssues.Any() {
+			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, req.RecentTitles, req.RecentClosingLines, afterIssues, &diag)
+			if opts != nil {
+				_ = validateCh(opts)
+			}
 		}
 	} else {
+		diag.ContentRepairDiagnostics = contentRepairDiags
 		diag.ContentRepairSucceeded = "none_needed"
 	}
 
+	quality.ApplyClosingLineOptionalDrop(&ch, &diag, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, rangeActivity.Range, writingMode, relax, nil)
+	if diag.ContentRepairAttempted {
+		rem := validateCh(nil)
+		setContentRepairSucceeded(&diag, rem)
+	}
+
 	if writingMode == "monthly_arc" || writingMode == "year_to_date" {
-		ch.Thread = quality.SynthesizeThreadFromCarryForward(ch.CarryForward)
+		ch.Thread = generation.SynthesizeThreadFromCarryForward(ch.CarryForward)
 	} else {
 		ch.Thread = mat.Thread
 	}

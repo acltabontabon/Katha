@@ -30,8 +30,15 @@ type SimilarityRelaxContext struct {
 	RelaxRecentSimilarity bool
 }
 
-func ValidateGeneratedChapter(ch domain.ChapterNarrative, thread domain.MaterialThread, frags []domain.MaterialFragment, recentTitles []string, recentClosing []string, recentHints []string, recentDedup []domain.RecentChapterDedup, writingMode string, relax SimilarityRelaxContext, opts *ChapterValidateOpts) ChapterValidationIssues {
-	return ChapterValidationIssues{}
+func ValidateGeneratedChapter(ch domain.ChapterNarrative, thread domain.MaterialThread, frags []domain.MaterialFragment, recentTitles []string, recentClosing []string, recentHints []string, recentDedup []domain.RecentChapterDedup, currentRange domain.TimeRange, writingMode string, relax SimilarityRelaxContext, opts *ChapterValidateOpts) ChapterValidationIssues {
+	_ = recentClosing
+	_ = recentHints
+	_ = relax
+	_ = opts
+	var iss ChapterValidationIssues
+	iss.Title = validateChapterTitle(ch, thread, frags, recentTitles, recentDedup, currentRange, writingMode)
+	iss.ClosingLine = validateClosingLine(ch, thread, frags, recentDedup, currentRange, writingMode)
+	return iss
 }
 
 func FlattenChapterValidationIssues(iss ChapterValidationIssues) []string {
@@ -53,7 +60,4 @@ func ComputeSimilarityRelaxContext(current domain.TimeRange, currentFrags []doma
 }
 
 func NormalizeChapterCarryForwardInPlace(ch *domain.ChapterNarrative) {}
-func SynthesizeThreadFromCarryForward(cf *domain.ChapterCarryForward) domain.MaterialThread {
-	return domain.MaterialThread{}
-}
 func ScrubCarryForwardInPlace(ch *domain.ChapterNarrative) {}

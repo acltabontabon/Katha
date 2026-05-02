@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/acltabontabon/katha/internal/domain"
 	"github.com/acltabontabon/katha/internal/generation"
@@ -226,6 +227,26 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 			Progress: 92,
 			Detail:   "",
 		})
+	} else if generationDebugEnabled() || devMocksEnabled() {
+		wm := domain.WritingModeForChapterPrompt(katha.Range)
+		fp := domain.MaterialSourcesFingerprint(domain.SortedMaterialSourceKeys(katha.Material.Fragments))
+		dropNote := ""
+		for _, x := range katha.Generation.Diagnostics.OptionalFieldsDropped {
+			if x == "closingLine" {
+				dropNote = " closingLineDropped=true"
+				break
+			}
+		}
+		wailsruntime.LogInfof(a.ctx,
+			"chapterSaved chapterId=%s rangePreset=%s rangeStart=%s rangeEnd=%s writingMode=%s materialFingerprint=%q op=insert%s",
+			katha.ID,
+			katha.Range.Preset,
+			katha.Range.From.UTC().Format(time.RFC3339Nano),
+			katha.Range.To.UTC().Format(time.RFC3339Nano),
+			wm,
+			fp,
+			dropNote,
+		)
 	}
 
 	a.emitGenerationProgress(domain.GenerationProgress{

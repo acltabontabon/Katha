@@ -285,14 +285,26 @@ function isGenerationReadyStatus(status: LocalWriterStatus): boolean {
 }
 
 function chapterPromptCharsFromDetails(d: GenerationDiagnostics | undefined): number | null {
+  if (d?.stage1 && typeof d.stage1.promptChars === "number") return d.stage1.promptChars;
   if (!d?.stages?.length) return null;
-  const s = d.stages.find((x) => x.stage === "chapter");
+  const s = d.stages.find(
+    (x) => x.stage === "chapter" || x.stage === "generate:chapter",
+  );
   return typeof s?.promptChars === "number" ? s.promptChars : null;
 }
 
 function findJsonParseStageDiagnostics(
   det: GenerationDiagnostics,
 ): GenerationStageDiagnostics | null {
+  const s1 = det.stage1;
+  if (
+    s1 &&
+    (s1.parseError ||
+      (s1.rawModelOutputPreview && s1.rawModelOutputPreview.length > 0) ||
+      (s1.extractedJsonPreview && s1.extractedJsonPreview.length > 0))
+  ) {
+    return s1;
+  }
   const fs = det.failedStage?.trim();
   if (fs && det.stages?.length) {
     const match = det.stages.find(
@@ -704,7 +716,7 @@ function App() {
           return;
         }
         const p = raw as Record<string, unknown>;
-        const progressNum =
+        const incoming =
           typeof p.progress === "number" && Number.isFinite(p.progress) ? p.progress : 0;
         genEventsReceivedRef.current = true;
         setGenIndeterminate(false);
@@ -713,14 +725,23 @@ function App() {
             "Katha wrote this chapter, but could not save it locally.",
           );
         }
-        setGenProgress({
-          stage: typeof p.stage === "string" ? p.stage : "unknown",
-          label: typeof p.label === "string" ? p.label : "Working…",
-          progress: progressNum,
-          detail: typeof p.detail === "string" ? p.detail : undefined,
-          current:
-            typeof p.current === "number" && Number.isFinite(p.current) ? p.current : undefined,
-          total: typeof p.total === "number" && Number.isFinite(p.total) ? p.total : undefined,
+        setGenProgress((prev) => {
+          const prevPct =
+            prev && typeof prev.progress === "number" && Number.isFinite(prev.progress)
+              ? prev.progress
+              : 0;
+          // Backend pipeline stages often omit `progress` (0 in JSON). Do not let those
+          // events wipe the bar after curating_evidence (e.g. 18–24%) already advanced it.
+          const progress = Math.max(prevPct, incoming);
+          return {
+            stage: typeof p.stage === "string" ? p.stage : "unknown",
+            label: typeof p.label === "string" ? p.label : "Working…",
+            progress,
+            detail: typeof p.detail === "string" ? p.detail : undefined,
+            current:
+              typeof p.current === "number" && Number.isFinite(p.current) ? p.current : undefined,
+            total: typeof p.total === "number" && Number.isFinite(p.total) ? p.total : undefined,
+          };
         });
       });
       const fromISO = customFrom ? new Date(customFrom).toISOString() : "";
@@ -1246,7 +1267,13 @@ function App() {
                     generationFailure.code === "json_parse_failed"
                       ? findJsonParseStageDiagnostics(det!)
                       : null;
-                  const rawParse = (det!.parseError || det!.rawError || "").trim();
+                  const rawParse = (
+                    det!.parseError ||
+                    det!.stage1?.parseError ||
+                    det!.jsonRepair?.parseError ||
+                    det!.rawError ||
+                    ""
+                  ).trim();
                   const parseErrLine =
                     generationFailure.code === "json_parse_failed" && !rawParse
                       ? "No parse error recorded for this stage"
@@ -1418,6 +1445,9 @@ function App() {
                     <GenerationLoadingCard
                       progress={genProgress ?? INITIAL_GENERATION_PROGRESS}
                       indeterminate={genIndeterminate}
+                      preset={preset}
+                      customFrom={customFrom}
+                      customTo={customTo}
                     />
                   ) : null}
                   {!active ? (
@@ -1438,6 +1468,7 @@ function App() {
                           showPastChaptersLink={chapterSummaries.length > 0}
                           localWriterStatus={localWriterStatus}
                           onRetryLocalWriter={() => void runReadinessProbe()}
+                          generationIndeterminate={genIndeterminate}
                         />
                       </motion.div>
                     </AnimatePresence>
@@ -1483,6 +1514,7 @@ function App() {
                         showPastChaptersLink={!focusMode && !isXlViewport}
                         localWriterStatus={localWriterStatus}
                         onRetryLocalWriter={() => void runReadinessProbe()}
+                        generationIndeterminate={genIndeterminate}
                       />
                     </>
                   ) : null}
