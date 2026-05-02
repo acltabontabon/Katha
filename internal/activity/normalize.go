@@ -1,4 +1,4 @@
-package pipeline
+package activity
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
+// SimpleNormalizer maps raw activities into normalized records for aggregation.
 type SimpleNormalizer struct{}
 
 func (s SimpleNormalizer) Normalize(_ context.Context, activities []domain.RawActivity) ([]domain.NormalizedActivity, error) {

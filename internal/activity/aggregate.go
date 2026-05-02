@@ -1,4 +1,4 @@
-package pipeline
+package activity
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
+// SimpleAggregator groups normalized activities into range and weekly views.
 type SimpleAggregator struct{}
 
 func (s SimpleAggregator) Aggregate(_ context.Context, tr domain.TimeRange, activities []domain.NormalizedActivity) (domain.RangeActivity, domain.WeeklyActivity, error) {

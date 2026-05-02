@@ -54,9 +54,10 @@ func ClassifyGenerationError(err error) *GenerationError {
 	var genErr *GenerationError
 	if errors.As(err, &genErr) {
 		return &GenerationError{
-			Code:   genErr.Code,
-			Reason: genErr.Reason,
-			Cause:  genErr.Cause,
+			Code:        genErr.Code,
+			Reason:      genErr.Reason,
+			Cause:       genErr.Cause,
+			Diagnostics: genErr.Diagnostics,
 		}
 	}
 	msg := strings.ToLower(err.Error())
@@ -87,6 +88,14 @@ func ClassifyGenerationError(err error) *GenerationError {
 		Reason: code,
 		Cause:  err,
 	}
+}
+
+// WithGenerationDiagnostics classifies err and attaches the given diagnostics
+// (e.g. partial pipeline state returned alongside the error).
+func WithGenerationDiagnostics(diag domain.GenerationDiagnostics, err error) *GenerationError {
+	e := ClassifyGenerationError(err)
+	e.Diagnostics = diag
+	return e
 }
 
 func IsTransientError(code string) bool {

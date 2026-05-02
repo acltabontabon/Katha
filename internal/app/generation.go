@@ -165,13 +165,20 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 	if err != nil {
 		lastProgress := 75
 		detail := err.Error()
-		var genErr *pipeline.GenerationError
+		var genErr *generation.GenerationError
 		if errors.As(err, &genErr) {
-			if genErr.Diagnostics.FailedStage == "chapter" {
+			d := genErr.Diagnostics
+			if d.FailedStage == "" {
+				d = katha.Generation.Diagnostics
+			}
+			if d.FailedStage == "chapter" || d.FailedStage == "json_repair" {
 				lastProgress = 82
 			}
-			detail = fmt.Sprintf("Failed stage: %s (%s). %s", genErr.Diagnostics.FailedStage, genErr.Code, genErr.FriendlyMessage())
-			d := genErr.Diagnostics
+			fs := d.FailedStage
+			if fs == "" {
+				fs = "unknown"
+			}
+			detail = fmt.Sprintf("Failed stage: %s (%s). %s", fs, genErr.Code, genErr.FriendlyMessage())
 			att, res, ues := a.unloadOllamaJournalModel(modelName)
 			d.UnloadAttempted = att
 			d.UnloadResult = res

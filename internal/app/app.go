@@ -3,7 +3,9 @@ package app
 import (
 	"os"
 
+	"github.com/acltabontabon/katha/internal/activity"
 	activitygithub "github.com/acltabontabon/katha/internal/activity/github"
+	activitymock "github.com/acltabontabon/katha/internal/activity/mock"
 	"github.com/acltabontabon/katha/internal/credentials"
 	intgithub "github.com/acltabontabon/katha/internal/integration/github"
 	"github.com/acltabontabon/katha/internal/ollama"
@@ -16,9 +18,9 @@ import (
 func NewApp(version string) *App {
 	settingsPath := defaultSettingsPath()
 	configDir, _ := os.UserConfigDir()
-	credentialStore := credentials.NewGitHubTokenStore(configDir)
+	credentialStore := credentials.NewSourcePATStore(configDir)
 	githubClient := intgithub.NewClient()
-	mockProvider := pipeline.MockActivityProvider{}
+	mockProvider := activitymock.Provider{}
 	githubProvider := activitygithub.NewProvider(githubClient, credentialStore)
 	srcGH := srcgithub.NewProvider(githubClient)
 	srcGL := srcgitlab.NewProvider(nil)
@@ -28,8 +30,8 @@ func NewApp(version string) *App {
 		githubProvider:   githubProvider,
 		sourceGitHub:     srcGH,
 		sourceGitLab:     srcGL,
-		normalizer:       pipeline.SimpleNormalizer{},
-		aggregator:       pipeline.SimpleAggregator{},
+		normalizer:       activity.SimpleNormalizer{},
+		aggregator:       activity.SimpleAggregator{},
 		generator:        pipeline.NewOllamaJournalGenerator(),
 		chapterRepo:      store.NewMemoryChapterRepository(),
 		bootstrapper:     ollama.NewOllamaBootstrapper(),

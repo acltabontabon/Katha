@@ -2,7 +2,7 @@ package credentials
 
 import "context"
 
-// Store persists API tokens outside SQLite (Keychain / local file fallback).
+// Store persists GitHub and GitLab PATs outside SQLite (Keychain on macOS, file fallback elsewhere).
 type Store interface {
 	SaveGitHubToken(ctx context.Context, token string) error
 	GetGitHubToken(ctx context.Context) (string, error)

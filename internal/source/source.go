@@ -2,7 +2,7 @@ package source
 
 import "context"
 
-// Provider is the unified activity source (GitHub, GitLab, …).
+// Provider is the unified activity source for GitHub and GitLab.
 type Provider interface {
 	ProviderID() string
 	DisplayName() string

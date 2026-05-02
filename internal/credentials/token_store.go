@@ -20,8 +20,8 @@ type TokenStore struct {
 	baseConfigDir string
 }
 
-// NewGitHubTokenStore builds the default credential store (GitHub + generic sources).
-func NewGitHubTokenStore(baseConfigDir string) *TokenStore {
+// NewSourcePATStore persists GitHub and GitLab personal access tokens (Keychain on macOS, file fallback elsewhere).
+func NewSourcePATStore(baseConfigDir string) *TokenStore {
 	return &TokenStore{baseConfigDir: baseConfigDir}
 }
 

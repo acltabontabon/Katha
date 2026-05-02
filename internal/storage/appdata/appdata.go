@@ -1,21 +1,16 @@
-// Package appdata resolves OS-approved application data paths for Katha.
+// Package appdata resolves application data paths for Katha (macOS product: Application Support layout).
 package appdata
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
 // ResolveAppDataPath returns the full path to filename inside the Katha app data directory.
 //
-// Layout:
-//   - macOS: ~/Library/Application Support/Katha/<filename>
-//   - Windows: %APPDATA%\Katha\<filename>
-//   - Linux: $XDG_DATA_HOME/katha/<filename> or ~/.local/share/katha/<filename>
-//
+// Uses os.UserConfigDir()/Katha (on macOS: ~/Library/Application Support/Katha/<filename>).
 // The parent directory is created if missing.
 func ResolveAppDataPath(filename string) (string, error) {
 	if strings.TrimSpace(filename) == "" {
@@ -27,12 +22,7 @@ func ResolveAppDataPath(filename string) (string, error) {
 		return "", err
 	}
 
-	dirPerms := os.FileMode(0o755)
-	if runtime.GOOS == "linux" {
-		dirPerms = 0o700
-	}
-
-	if err := os.MkdirAll(root, dirPerms); err != nil {
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", fmt.Errorf("appdata: mkdir %q: %w", root, err)
 	}
 
@@ -40,34 +30,11 @@ func ResolveAppDataPath(filename string) (string, error) {
 }
 
 func appDataRoot() (string, error) {
-	switch runtime.GOOS {
-	case "linux":
-		return linuxDataRoot()
-	case "darwin", "windows":
-		cfg, err := os.UserConfigDir()
-		if err != nil || cfg == "" {
-			return fallbackRoot()
-		}
-		return filepath.Join(cfg, "Katha"), nil
-	default:
-		cfg, err := os.UserConfigDir()
-		if err != nil || cfg == "" {
-			return fallbackRoot()
-		}
-		return filepath.Join(cfg, "Katha"), nil
+	cfg, err := os.UserConfigDir()
+	if err != nil || cfg == "" {
+		return fallbackRoot()
 	}
-}
-
-func linuxDataRoot() (string, error) {
-	xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME"))
-	if xdg != "" {
-		return filepath.Join(xdg, "katha"), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return "", fmt.Errorf("appdata: user home: %w", err)
-	}
-	return filepath.Join(home, ".local", "share", "katha"), nil
+	return filepath.Join(cfg, "Katha"), nil
 }
 
 func fallbackRoot() (string, error) {

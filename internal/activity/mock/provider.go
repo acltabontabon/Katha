@@ -1,4 +1,5 @@
-package pipeline
+// Package mock provides a dev-only activity provider for Katha when no source is connected.
+package mock
 
 import (
 	"context"
@@ -12,9 +13,10 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
-type MockActivityProvider struct{}
+// Provider synthesizes plausible raw activities for development and demos.
+type Provider struct{}
 
-func (m MockActivityProvider) Fetch(_ context.Context, tr domain.TimeRange, opts domain.FetchOptions) ([]domain.RawActivity, error) {
+func (m Provider) Fetch(_ context.Context, tr domain.TimeRange, opts domain.FetchOptions) ([]domain.RawActivity, error) {
 	theme := opts.MockTheme
 	if theme == "" {
 		theme = domain.MockThemeBalanced

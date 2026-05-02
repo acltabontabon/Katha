@@ -10,18 +10,3 @@ func NewOllamaJournalGenerator() domain.JournalGenerator {
 		Generator: generation.NewOllamaJournalGenerator(),
 	}
 }
-
-type GenerationError struct {
-	Code        string
-	Reason      string
-	Cause       error
-	Diagnostics domain.GenerationDiagnostics
-}
-
-func (e *GenerationError) Error() string {
-	return e.Reason
-}
-
-func (e *GenerationError) FriendlyMessage() string {
-	return e.Reason
-}

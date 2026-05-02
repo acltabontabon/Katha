@@ -130,7 +130,9 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		diag.Stage1.ErrorType = "http_error"
 		diag.Stage1.RawError = generation.SanitizeRawError(err)
 		diag.FinalResult = "failed"
-		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(err)
+		diag.FailedStage = "chapter"
+		diag.DurationMs = time.Since(startedAt).Milliseconds()
+		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, err)
 	}
 
 	rawModel := res.Text
@@ -151,7 +153,9 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		diag.JSONRepair = rdiag
 		if rerr != nil {
 			diag.FinalResult = "failed"
-			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(rerr)
+			diag.FailedStage = "json_repair"
+			diag.DurationMs = time.Since(startedAt).Milliseconds()
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, rerr)
 		}
 		extJ = repaired
 	}
@@ -164,7 +168,9 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		diag.Stage1.FinalResult = "failed"
 		diag.Stage1.ParseError = "unmarshal_repaired_json: " + err.Error()
 		diag.FinalResult = "failed"
-		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(err)
+		diag.FailedStage = "chapter"
+		diag.DurationMs = time.Since(startedAt).Milliseconds()
+		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, err)
 	}
 	ch := chapter.C
 	ch.RangeLabel = rangeLabel

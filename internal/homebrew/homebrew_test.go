@@ -10,8 +10,8 @@ import (
 )
 
 func TestResolveHomebrew_foundInPATH(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("PATH brew tests rely on Unix executable bits")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("Homebrew integration targets macOS; Unix executable-bit tests run on darwin/linux")
 	}
 	dir := t.TempDir()
 	brew := filepath.Join(dir, "brew")
@@ -35,8 +35,8 @@ func TestResolveHomebrew_foundInPATH(t *testing.T) {
 }
 
 func TestResolveHomebrew_appleSiliconDefault(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fallback brew tests rely on Unix executable bits")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("Homebrew integration targets macOS; Unix executable-bit tests run on darwin/linux")
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "brew")
@@ -51,8 +51,8 @@ func TestResolveHomebrew_appleSiliconDefault(t *testing.T) {
 }
 
 func TestResolveHomebrew_intelDefault(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("fallback brew tests rely on Unix executable bits")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("Homebrew integration targets macOS; Unix executable-bit tests run on darwin/linux")
 	}
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing-brew")
@@ -78,8 +78,8 @@ func TestResolveHomebrew_notFound(t *testing.T) {
 }
 
 func TestResolveHomebrew_PATHBeatsFallback(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("PATH brew tests rely on Unix executable bits")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("Homebrew integration targets macOS; Unix executable-bit tests run on darwin/linux")
 	}
 	dirPATH := t.TempDir()
 	brewPATH := filepath.Join(dirPATH, "brew")
