@@ -44,6 +44,7 @@ export function SettingsArchivePanel({
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null);
+  const [chapterPendingDelete, setChapterPendingDelete] = useState<ChapterSummary | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [deleteAllPhrase, setDeleteAllPhrase] = useState("");
   const [deleteAllBusy, setDeleteAllBusy] = useState(false);
@@ -109,15 +110,14 @@ export function SettingsArchivePanel({
       ? ""
       : `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, filtered.length)}`;
 
-  const handleDeleteOne = async (s: ChapterSummary) => {
-    const ok = window.confirm(
-      `Remove this chapter from this Mac?\n\n“${s.title || "Untitled"}”\n\nThis cannot be undone.`,
-    );
-    if (!ok) return;
+  const confirmDeleteOne = async () => {
+    const s = chapterPendingDelete;
+    if (!s) return;
     setDeleteBusyId(s.id);
     setError("");
     try {
       await DeleteChapter(s.id);
+      setChapterPendingDelete(null);
       await loadRows();
       await onArchiveChanged();
     } catch (e) {
@@ -215,7 +215,10 @@ export function SettingsArchivePanel({
                       <button
                         type="button"
                         disabled={deleteBusyId !== null}
-                        onClick={() => void handleDeleteOne(s)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setChapterPendingDelete(s);
+                        }}
                         className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
                       >
                         {deleteBusyId === s.id ? "Removing…" : "Remove"}
@@ -269,6 +272,50 @@ export function SettingsArchivePanel({
           >
             Remove all saved chapters from this Mac…
           </button>
+        </div>
+      ) : null}
+
+      {chapterPendingDelete ? (
+        <div
+          className="fixed inset-0 z-[220] flex items-center justify-center bg-ink-900/50 p-4"
+          role="presentation"
+          onClick={() => !deleteBusyId && setChapterPendingDelete(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="archive-delete-one-title"
+            className="w-full max-w-md rounded-2xl border border-parchment-200 bg-white p-5 text-sm text-ink-700 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p id="archive-delete-one-title" className="font-semibold text-ink-900">
+              Remove this chapter?
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-ink-600">
+              <span className="font-medium text-ink-800">
+                “{chapterPendingDelete.title || "Untitled"}”
+              </span>{" "}
+              will be permanently removed from this Mac. This cannot be undone.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleteBusyId !== null}
+                className="rounded-xl border border-parchment-200 bg-white px-3 py-1.5 text-xs font-semibold text-ink-800 disabled:opacity-50"
+                onClick={() => !deleteBusyId && setChapterPendingDelete(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusyId !== null}
+                className="rounded-xl bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                onClick={() => void confirmDeleteOne()}
+              >
+                {deleteBusyId === chapterPendingDelete.id ? "Removing…" : "Remove chapter"}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 

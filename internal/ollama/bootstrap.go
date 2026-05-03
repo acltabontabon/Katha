@@ -131,7 +131,7 @@ func (b *DefaultOllamaBootstrapper) Bootstrap(ctx context.Context, modelName str
 	preview, _ := b.testModelPreview(ctx, model)
 	status.TestPreview = preview
 	status.CurrentStep = string(StepCompleted)
-	status.ActionableMessage = "Your local writer is ready. Your work will be processed privately on this Mac."
+	status.ActionableMessage = "Your work will be processed privately on this Mac."
 	status.ProgressMessage = "Local writer is ready."
 	emit()
 	return status
@@ -183,6 +183,6 @@ func (b *DefaultOllamaBootstrapper) RunModelTest(ctx context.Context, modelName 
 	status.TestPreview = preview
 	status.CurrentStep = string(StepCompleted)
 	status.ProgressMessage = "Local writer is ready."
-	status.ActionableMessage = "Your local writer is ready. Your work will be processed privately on this Mac."
+	status.ActionableMessage = "Your work will be processed privately on this Mac."
 	return status
 }

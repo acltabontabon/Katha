@@ -87,9 +87,9 @@ export function isCacheFresh(
 export function statusLabel(status: LocalWriterStatus): string {
   switch (status) {
     case "ready":
-      return "Your local writer is ready";
+      return "";
     case "server_running_cli_missing":
-      return "Your local writer is ready (CLI optional)";
+      return "";
     case "checking":
       return "Checking local writer\u2026";
     case "not_installed":
@@ -111,9 +111,9 @@ export function statusLabel(status: LocalWriterStatus): string {
 export function statusLabelBrief(status: LocalWriterStatus): string {
   switch (status) {
     case "ready":
-      return "Local writer ready";
+      return "";
     case "server_running_cli_missing":
-      return "Local writer ready";
+      return "";
     case "checking":
       return "Checking local writer\u2026";
     case "not_installed":

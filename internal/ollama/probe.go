@@ -88,7 +88,7 @@ func (b *DefaultOllamaBootstrapper) Probe(ctx context.Context, modelName string)
 		}
 		if !cliFound {
 			probe.Readiness = ProbeStatusServerRunningCLIMissing
-			probe.ErrorMessage = "Local writer ready. Ollama server is running, but the CLI is not installed or not in PATH."
+			probe.ErrorMessage = "Ollama server is running, but the CLI is not installed or not in PATH."
 			probe.Diagnostics = map[string]any{
 				"note": "Ollama CLI was not found, but the Ollama server is already running. Katha can still use it.",
 			}

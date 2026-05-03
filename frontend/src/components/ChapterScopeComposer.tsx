@@ -518,17 +518,13 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
                             </button>
                           </>
                         ) : null}
-                        {" "}
-                        ·{" "}
-                        <button type="button" onClick={onOpenSetup} className={linkClass}>
-                          Manage connection
-                        </button>
                       </>
                     )}
                 </p>
               ) : null}
               {localWriterStatus &&
-              !(journalTone && compact && (localWriterStatus === "ready" || localWriterStatus === "server_running_cli_missing")) ? (
+              localWriterStatus !== "ready" &&
+              localWriterStatus !== "server_running_cli_missing" ? (
                 <div
                   className={`flex w-full ${journalTone && compact ? "mt-6 pt-0.5" : "mt-2"} ${alignStart ? "justify-start" : "justify-center"}`}
                 >
