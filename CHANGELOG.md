@@ -8,19 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ## [0.2.0] - 2026-05-03
-
 ### Added
 - **Year-to-date:** activity compressed into a Year Brief before generation; JSON repair and diagnostics when checks fail.
 - **Diagnostics:** overlap metrics for range/material and similarity warnings when overlap with recent chapters relaxes similarity checks.
 - **Dedup:** recent persisted chapters feed range/fragment overlap for the chapter being generated.
-
 ### Changed
 - **Validation:** strong overlap with recent work downgrades some checks to warnings (title similarity, duplicate closings, thread vs archive); strict when overlap is low.
 - **Carry-forward:** repair can clear vague `whatToContinue`; reader and export omit that section when empty.
 - **YTD body:** allows 2–3 paragraphs (relaxed counts).
 - **Reader:** carry-forward and “Line to keep” titles/layout.
 - **Internal:** `internal/` split into `ollama` / `homebrew` packages; dead code removed; pointer receivers on `OllamaJournalGenerator`; tests colocated.
-
 ### Fixed
 - YTD carry-forward parsing and repair fallbacks.
 - Setup screen when source verification fails.
