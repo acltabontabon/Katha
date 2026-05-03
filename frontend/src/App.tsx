@@ -32,6 +32,7 @@ import {
 } from "../wailsjs/go/app/App";
 import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
 import { archiveChapterPlacing } from "./lib/chapterUtils";
+import { scrollIntoNestedScrollContainer } from "./lib/scrollIntoNestedContainer";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
 import { ChapterPageTransition } from "./components/ChapterPageTransition";
@@ -430,6 +431,8 @@ function App() {
   const [activeSourceProvider, setActiveSourceProvider] = useState("");
   const [writerModelApplyError, setWriterModelApplyError] = useState("");
   const [showLocalWriterBlocker, setShowLocalWriterBlocker] = useState(false);
+  const [sourceActionToast, setSourceActionToast] = useState<string | null>(null);
+  const sourceToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chapterTopRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<KathaEntry | null>(null);
   const chapterSummariesRef = useRef<ChapterSummary[]>([]);
@@ -727,8 +730,45 @@ function App() {
     setPastDrawerOpen(false);
   }, [focusMode]);
 
+  const showSourceActionToast = useCallback((message: string) => {
+    if (sourceToastTimerRef.current) {
+      window.clearTimeout(sourceToastTimerRef.current);
+      sourceToastTimerRef.current = null;
+    }
+    setSourceActionToast(message);
+    sourceToastTimerRef.current = window.setTimeout(() => {
+      setSourceActionToast(null);
+      sourceToastTimerRef.current = null;
+    }, 3800);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (sourceToastTimerRef.current) window.clearTimeout(sourceToastTimerRef.current);
+    },
+    [],
+  );
+
   const write = async () => {
     setShowLocalWriterBlocker(false);
+    let sourceOk = Boolean(
+      setupStatus?.githubConnected ||
+        setupStatus?.gitlabConnected ||
+        startupContextRef.current?.githubConnected ||
+        startupContextRef.current?.gitlabConnected,
+    );
+    try {
+      const fresh = (await GetSetupStatus()) as SetupStatus;
+      setSetupStatus(fresh);
+      sourceOk = Boolean(fresh.githubConnected || fresh.gitlabConnected);
+    } catch {
+      /* keep sourceOk from state + startup ref */
+    }
+    if (!sourceOk) {
+      setShowSetupScreen(true);
+      setError("Connect GitHub or GitLab before generating your Katha.");
+      return;
+    }
     if (!isGenerationReadyStatus(localWriterStatus)) {
       const refreshed = await runReadinessProbe();
       if (!isGenerationReadyStatus(refreshed)) {
@@ -796,7 +836,8 @@ function App() {
       setActive(result);
       await reloadChapterSummaries();
       window.requestAnimationFrame(() => {
-        chapterTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const top = chapterTopRef.current;
+        if (top) scrollIntoNestedScrollContainer(top, { behavior: "smooth" });
       });
     } catch (e) {
       const text = `${e}`;
@@ -1108,9 +1149,12 @@ function App() {
       };
     }
     void refreshActiveSourceFromBackend();
+    showSourceActionToast(
+      noSource ? "All sources disconnected from this Mac." : "GitHub unlinked from this Mac.",
+    );
     setShowSetupScreen(noSource);
     if (noSource) setSettingsOpen(false);
-  }, [refreshActiveSourceFromBackend]);
+  }, [refreshActiveSourceFromBackend, showSourceActionToast]);
 
   const removeGitLabToken = useCallback(async () => {
     await RemoveGitLabToken();
@@ -1125,9 +1169,12 @@ function App() {
       };
     }
     void refreshActiveSourceFromBackend();
+    showSourceActionToast(
+      noSource ? "All sources disconnected from this Mac." : "GitLab unlinked from this Mac.",
+    );
     setShowSetupScreen(noSource);
     if (noSource) setSettingsOpen(false);
-  }, [refreshActiveSourceFromBackend]);
+  }, [refreshActiveSourceFromBackend, showSourceActionToast]);
 
   const applyPreset = useCallback(async (value: RangePreset) => {
     setPreset(value);
@@ -1459,6 +1506,22 @@ function App() {
 
   return (
     <AppShell>
+      <AnimatePresence>
+        {sourceActionToast ? (
+          <motion.div
+            key="source-action-toast"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="pointer-events-none fixed left-1/2 top-4 z-[260] max-w-[min(calc(100vw-2rem),24rem)] -translate-x-1/2 rounded-xl border border-parchment-200/70 bg-parchment-100/95 px-4 py-2.5 text-center text-xs font-medium leading-snug text-ink-700 shadow-[0_1px_0_rgba(255,255,255,.5)_inset,0_8px_24px_-10px_rgba(31,26,20,.18)]"
+          >
+            {sourceActionToast}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         {showSetupScreen ? (
             <motion.div

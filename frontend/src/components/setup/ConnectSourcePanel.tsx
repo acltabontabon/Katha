@@ -33,6 +33,9 @@ type Props = {
   showTokenHint: boolean;
   onShowTokenHint: () => void;
   onOpenHelpModal: () => void;
+  /** When a token is already stored, show an explicit Unlink control. */
+  onUnlinkGitHub?: () => void | Promise<void>;
+  onUnlinkGitLab?: () => void | Promise<void>;
 };
 
 export function ConnectSourcePanel({
@@ -48,6 +51,8 @@ export function ConnectSourcePanel({
   showTokenHint,
   onShowTokenHint,
   onOpenHelpModal,
+  onUnlinkGitHub,
+  onUnlinkGitLab,
 }: Props) {
   const [provider, setProvider] = useState<SourceProviderChoice>("github");
   const [glHost, setGlHost] = useState("https://gitlab.com");
@@ -120,6 +125,21 @@ export function ConnectSourcePanel({
 
       {provider === "github" ? (
         <div className="mt-6 min-w-0">
+          {status?.githubConnected && onUnlinkGitHub ? (
+            <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-parchment-200/80 bg-parchment-50/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs leading-snug text-ink-600">
+                A GitHub token is saved on this Mac. Unlink it if you want to use a different account or
+                revoke access.
+              </p>
+              <button
+                type="button"
+                onClick={() => void onUnlinkGitHub()}
+                className="shrink-0 rounded-2xl border border-parchment-300 bg-white px-4 py-2 text-sm font-semibold text-ink-800 shadow-sm transition-colors hover:bg-parchment-50"
+              >
+                Unlink GitHub
+              </button>
+            </div>
+          ) : null}
           {githubVerification?.connected ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}
@@ -195,6 +215,21 @@ export function ConnectSourcePanel({
         </div>
       ) : (
         <div className="mt-6 min-w-0">
+          {status?.gitlabConnected && onUnlinkGitLab ? (
+            <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-parchment-200/80 bg-parchment-50/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs leading-snug text-ink-600">
+                A GitLab token is saved on this Mac. Unlink it if you want to use a different host or
+                account.
+              </p>
+              <button
+                type="button"
+                onClick={() => void onUnlinkGitLab()}
+                className="shrink-0 rounded-2xl border border-parchment-300 bg-white px-4 py-2 text-sm font-semibold text-ink-800 shadow-sm transition-colors hover:bg-parchment-50"
+              >
+                Unlink GitLab
+              </button>
+            </div>
+          ) : null}
           {gitlabVerification?.connected ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}

@@ -438,6 +438,8 @@ function renderStage({
             showTokenHint={showTokenHint}
             onShowTokenHint={onShowTokenHint}
             onOpenHelpModal={onOpenHelpModal}
+            onUnlinkGitHub={() => void onRemoveGitHubToken()}
+            onUnlinkGitLab={() => void onRemoveGitLabToken()}
           />
         </SetupStage>
       );

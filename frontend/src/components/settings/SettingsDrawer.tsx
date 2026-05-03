@@ -281,28 +281,9 @@ export function SettingsDrawer({
                     showTokenHint={showTokenHint}
                     onShowTokenHint={() => setShowTokenHint(true)}
                     onOpenHelpModal={() => setShowHelpModal(true)}
+                    onUnlinkGitHub={() => void onRemoveGitHubToken()}
+                    onUnlinkGitLab={() => void onRemoveGitLabToken()}
                   />
-
-                  <div className="flex flex-wrap gap-x-4 gap-y-2 border-t border-parchment-200 pt-4">
-                    {setupStatus?.githubConnected ? (
-                      <button
-                        type="button"
-                        onClick={() => void onRemoveGitHubToken()}
-                        className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
-                      >
-                        Remove GitHub token
-                      </button>
-                    ) : null}
-                    {setupStatus?.gitlabConnected ? (
-                      <button
-                        type="button"
-                        onClick={() => void onRemoveGitLabToken()}
-                        className="text-xs font-medium text-rose-700 underline-offset-2 hover:underline"
-                      >
-                        Remove GitLab token
-                      </button>
-                    ) : null}
-                  </div>
 
                   <p className="text-xs text-ink-500">
                     GitHub PAT:{" "}
