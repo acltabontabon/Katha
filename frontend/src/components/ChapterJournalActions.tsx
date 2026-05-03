@@ -1,16 +1,11 @@
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { KathaArchiveDivider } from "./KathaArchiveDivider";
 
 type Props = {
   /** Optional wrapper classes from the parent (e.g. alignment tweaks). */
   className?: string;
-  onOpenSetup: () => void;
-  onCopy: () => void;
-  onToggleRaw: () => void;
-  rawOpen: boolean;
-  onToggleFocus: () => void;
-  focusMode: boolean;
+  /** Opens in-app settings (sources & connection). */
+  onOpenSettings: () => void;
 };
 
 const menuPanelClass =
@@ -21,12 +16,7 @@ const menuItemClass =
 
 export function ChapterJournalActions({
   className = "",
-  onOpenSetup,
-  onCopy,
-  onToggleRaw,
-  rawOpen,
-  onToggleFocus,
-  focusMode,
+  onOpenSettings,
 }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -75,51 +65,13 @@ export function ChapterJournalActions({
             <button
               type="button"
               role="menuitem"
-              className={`${menuItemClass} mx-0.5 mt-0.5`}
+              className={`${menuItemClass} mx-0.5 my-0.5`}
               onClick={() => {
-                void onCopy();
+                onOpenSettings();
                 close();
               }}
             >
-              Copy chapter
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemClass} mx-0.5`}
-              onClick={() => {
-                onToggleRaw();
-                close();
-              }}
-            >
-              {rawOpen ? "Hide source material" : "View source material"}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemClass} mx-0.5`}
-              onClick={() => {
-                onToggleFocus();
-                close();
-              }}
-            >
-              {focusMode ? "Exit focus mode" : "Focus mode"}
-            </button>
-
-            <div className="my-1 px-1.5" role="separator" aria-hidden>
-              <KathaArchiveDivider variant="compact" />
-            </div>
-
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemClass} mx-0.5 mb-0.5`}
-              onClick={() => {
-                onOpenSetup();
-                close();
-              }}
-            >
-              Manage connection
+              Settings
             </button>
           </div>
         ) : null}

@@ -311,6 +311,22 @@ func (a *App) RemoveGitLabToken() error {
 	return a.settingsStore.Save(a.ctx, a.settings)
 }
 
+// SetActiveSourceProvider sets which connected source is used for activity (github | gitlab).
+func (a *App) SetActiveSourceProvider(providerID string) error {
+	id := strings.TrimSpace(strings.ToLower(providerID))
+	if id != source.IDGitHub && id != source.IDGitLab {
+		return fmt.Errorf("invalid source provider %q", providerID)
+	}
+	if id == source.IDGitHub && !a.settings.GitHubConnected {
+		return errors.New("GitHub is not connected")
+	}
+	if id == source.IDGitLab && !a.settings.GitLabConnected {
+		return errors.New("GitLab is not connected")
+	}
+	a.settings.ActiveSourceProvider = id
+	return a.settingsStore.Save(a.ctx, a.settings)
+}
+
 func (a *App) GetSourceProviderState() (SourceProviderStateDTO, error) {
 	var configured []string
 	if a.settings.GitHubConnected {

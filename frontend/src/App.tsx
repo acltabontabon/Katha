@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { Focus, Settings } from "lucide-react";
 import { AnimatePresence } from "./components/ui/AnimatePresence";
 import {
   Component,
@@ -14,6 +15,7 @@ import {
   GetAppVersion,
   GetChapter,
   GetSetupStatus,
+  GetSourceProviderState,
   GetStartupContext,
   OpenGitHubTokenSettings,
   RecentChapters,
@@ -21,7 +23,9 @@ import {
   RemoveGitLabToken,
   RunModelTest,
   RunSetup,
+  SetActiveSourceProvider,
   SetSelectedDefaultRange,
+  SetWriterModel,
   VerifyGitHubToken,
   VerifyGitLabToken,
   WriteKatha,
@@ -35,7 +39,6 @@ import { ChapterJournalActions } from "./components/ChapterJournalActions";
 import { ContinueStorySection } from "./components/ContinueStorySection";
 import { EmptyStoryState } from "./components/EmptyStoryState";
 import { KathaHeader } from "./components/KathaHeader";
-import { KathaTimelineDrawer } from "./components/KathaTimelineDrawer";
 import {
   GenerationLoadingCard,
   INITIAL_GENERATION_PROGRESS,
@@ -43,9 +46,9 @@ import {
 import { PastChapters } from "./components/PastChapters";
 import { PastChaptersDrawer } from "./components/PastChaptersDrawer";
 import { StorySections } from "./components/StorySections";
+import { SettingsDrawer, type SettingsTab } from "./components/settings/SettingsDrawer";
 import { SetupScreen } from "./components/setup/SetupScreen";
 import { WriteNextChapterSticky } from "./components/WriteNextChapterSticky";
-import { buildKathaMarkdown } from "./lib/buildKathaMarkdown";
 import {
   pageTurnSignBetweenChapters,
   type PageTurnDirection,
@@ -71,6 +74,7 @@ import type {
   KathaEntry,
   RangePreset,
   SetupStatus,
+  SourceProviderState,
 } from "./types";
 
 const KATHA_GENERATION_PROGRESS = "katha:generation-progress";
@@ -385,7 +389,6 @@ function App() {
   const [genProgress, setGenProgress] = useState<GenerationProgress | null>(null);
   const [genIndeterminate, setGenIndeterminate] = useState(false);
   const genEventsReceivedRef = useRef(false);
-  const [rawOpen, setRawOpen] = useState(false);
   const [pastDrawerOpen, setPastDrawerOpen] = useState(false);
   const [active, setActive] = useState<KathaEntry | null>(null);
   const [chapterSummaries, setChapterSummaries] = useState<ChapterSummary[]>([]);
@@ -422,6 +425,11 @@ function App() {
   } | null>(null);
   const [localAIDiagnostics, setLocalAIDiagnostics] = useState<LocalAIDiagnostics | null>(null);
   const [setupProbeBusy, setSetupProbeBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("sources");
+  const [settingsSourceToken, setSettingsSourceToken] = useState("");
+  const [activeSourceProvider, setActiveSourceProvider] = useState("");
+  const [writerModelApplyError, setWriterModelApplyError] = useState("");
   const [showLocalWriterBlocker, setShowLocalWriterBlocker] = useState(false);
   const chapterTopRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<KathaEntry | null>(null);
@@ -431,9 +439,9 @@ function App() {
     setupCompleted: boolean;
     githubConnected: boolean;
     gitlabConnected: boolean;
+    activeSourceProvider: string;
     modelName: string;
     endpoint: string;
-    ollamaHost: string;
   } | null>(null);
   const probingRef = useRef(false);
   const [appSemVer, setAppSemVer] = useState("");
@@ -608,16 +616,17 @@ function App() {
       }
 
       if (ctx) {
-        const rawCtx = ctx as { ollamaHost?: string };
-        const host = typeof rawCtx.ollamaHost === "string" ? rawCtx.ollamaHost : "";
+        const raw = ctx as { activeSourceProvider?: string };
+        const asp = typeof raw.activeSourceProvider === "string" ? raw.activeSourceProvider : "";
         startupContextRef.current = {
           setupCompleted: ctx.setupCompleted,
           githubConnected: ctx.githubConnected,
           gitlabConnected: ctx.gitlabConnected,
+          activeSourceProvider: asp,
           modelName: ctx.modelName ?? "",
           endpoint: ctx.ollamaEndpoint ?? "",
-          ollamaHost: host,
         };
+        setActiveSourceProvider(asp);
         if (ctx.selectedDefaultRange) {
           setPreset(ctx.selectedDefaultRange as RangePreset);
         }
@@ -685,7 +694,6 @@ function App() {
 
   useEffect(() => {
     if (!focusMode) return;
-    setRawOpen(false);
     setPastDrawerOpen(false);
   }, [focusMode]);
 
@@ -817,23 +825,6 @@ function App() {
     }
   };
 
-  const copyKatha = useCallback(async () => {
-    if (!active) return;
-    const text = buildKathaMarkdown(active);
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      setError("Could not copy to clipboard.");
-    }
-  }, [active]);
-
-  const exportMarkdown = useCallback(() => {
-    if (!active) return;
-    window.alert(
-      "Export to file will arrive in a future build. For now, use Copy and paste into your notes app.",
-    );
-  }, [active]);
-
   const runSetup = useCallback(async () => {
     setSetupInProgress(true);
     setSetupStepIndex(0);
@@ -951,6 +942,19 @@ function App() {
     }
   }, [localWriterMeta?.endpoint, reloadChapterSummaries]);
 
+  const refreshActiveSourceFromBackend = useCallback(async () => {
+    try {
+      const sp = (await GetSourceProviderState()) as unknown as SourceProviderState;
+      const a = (sp.active ?? "").trim();
+      setActiveSourceProvider(a);
+      if (startupContextRef.current) {
+        startupContextRef.current = { ...startupContextRef.current, activeSourceProvider: a };
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const verifyGitLab = useCallback(
     async (args: {
       host: string;
@@ -994,6 +998,7 @@ function App() {
           };
         }
         if (result.connected) {
+          void refreshActiveSourceFromBackend();
           setShowSetupScreen(status.needsOnboarding);
         } else {
           setShowSetupScreen(true);
@@ -1014,7 +1019,7 @@ function App() {
         setGitLabVerifying(false);
       }
     },
-    [],
+    [refreshActiveSourceFromBackend],
   );
 
   const verifyGitHub = useCallback(async (token: string) => {
@@ -1039,6 +1044,7 @@ function App() {
         };
       }
       if (result.connected) {
+        void refreshActiveSourceFromBackend();
         setShowSetupScreen(status.needsOnboarding);
       } else {
         setShowSetupScreen(true);
@@ -1057,35 +1063,41 @@ function App() {
     } finally {
       setGitHubVerifying(false);
     }
-  }, []);
+  }, [refreshActiveSourceFromBackend]);
 
   const removeGitHubToken = useCallback(async () => {
     await RemoveGitHubToken();
     setGitHubVerification(null);
     const status = (await GetSetupStatus()) as SetupStatus;
     setSetupStatus(status);
+    const noSource = !status.githubConnected && !status.gitlabConnected;
     if (startupContextRef.current) {
       startupContextRef.current = {
         ...startupContextRef.current,
         githubConnected: false,
       };
     }
-    setShowSetupScreen(true);
-  }, []);
+    void refreshActiveSourceFromBackend();
+    setShowSetupScreen(noSource);
+    if (noSource) setSettingsOpen(false);
+  }, [refreshActiveSourceFromBackend]);
 
   const removeGitLabToken = useCallback(async () => {
     await RemoveGitLabToken();
     setGitLabVerification(null);
     const status = (await GetSetupStatus()) as SetupStatus;
     setSetupStatus(status);
+    const noSource = !status.githubConnected && !status.gitlabConnected;
     if (startupContextRef.current) {
       startupContextRef.current = {
         ...startupContextRef.current,
         gitlabConnected: false,
       };
     }
-    setShowSetupScreen(true);
-  }, []);
+    void refreshActiveSourceFromBackend();
+    setShowSetupScreen(noSource);
+    if (noSource) setSettingsOpen(false);
+  }, [refreshActiveSourceFromBackend]);
 
   const applyPreset = useCallback(async (value: RangePreset) => {
     setPreset(value);
@@ -1103,6 +1115,56 @@ function App() {
     }
     setShowSetupScreen(false);
   }, []);
+
+  const openConnectionSettings = useCallback(() => {
+    const ctx = startupContextRef.current;
+    if (ctx?.githubConnected || ctx?.gitlabConnected) {
+      void refreshActiveSourceFromBackend();
+      setSettingsInitialTab("sources");
+      setSettingsOpen(true);
+    } else {
+      setShowSetupScreen(true);
+    }
+  }, [refreshActiveSourceFromBackend]);
+
+  const openLocalWriterSettings = useCallback(() => {
+    const ctx = startupContextRef.current;
+    if (ctx?.githubConnected || ctx?.gitlabConnected) {
+      setSettingsInitialTab("local");
+      setSettingsOpen(true);
+    } else {
+      setShowSetupScreen(true);
+    }
+  }, []);
+
+  const handleActiveSourceChange = useCallback(
+    async (provider: "github" | "gitlab") => {
+      try {
+        await SetActiveSourceProvider(provider);
+        setActiveSourceProvider(provider);
+        if (startupContextRef.current) {
+          startupContextRef.current = { ...startupContextRef.current, activeSourceProvider: provider };
+        }
+      } catch (e) {
+        setError(`${e}`);
+      }
+    },
+    [],
+  );
+
+  const applyWriterModelFromSettings = useCallback(async (model: string) => {
+    try {
+      await SetWriterModel(model);
+      setWriterModelApplyError("");
+      if (startupContextRef.current) {
+        startupContextRef.current = { ...startupContextRef.current, modelName: model };
+      }
+      const probe = await CheckLocalWriter();
+      applyCheckLocalWriterResult(probe);
+    } catch (e) {
+      setWriterModelApplyError(`${e}`);
+    }
+  }, [applyCheckLocalWriterResult]);
 
   const ollamaReachDisplay = (() => {
     const e = (localWriterMeta?.endpoint || "").trim();
@@ -1142,10 +1204,10 @@ function App() {
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setShowSetupScreen(true)}
+              onClick={() => void openLocalWriterSettings()}
               className="rounded-xl bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white"
             >
-              Open Local AI setup
+              Local writer settings
             </button>
             <button
               type="button"
@@ -1244,10 +1306,10 @@ function App() {
             </button>
             <button
               type="button"
-              onClick={() => setShowSetupScreen(true)}
+              onClick={() => void openLocalWriterSettings()}
               className="rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700"
             >
-              Open Local AI setup
+              Local writer settings
             </button>
           </div>
           {generationFailure.details ? (
@@ -1425,15 +1487,39 @@ function App() {
                   <KathaHeader
                     version={appSemVer}
                     trailing={
-                      active && !showSetupScreen ? (
-                        <ChapterJournalActions
-                          onOpenSetup={() => setShowSetupScreen(true)}
-                          onCopy={copyKatha}
-                          onToggleRaw={() => setRawOpen((o) => !o)}
-                          rawOpen={rawOpen}
-                          onToggleFocus={() => setFocusMode((v) => !v)}
-                          focusMode={focusMode}
-                        />
+                      !showSetupScreen ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label="Open settings"
+                            title="Settings"
+                            onClick={() => {
+                              void refreshActiveSourceFromBackend();
+                              setSettingsInitialTab("sources");
+                              setSettingsOpen(true);
+                            }}
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-stone-400 shadow-none transition-colors duration-150 hover:bg-stone-200/35 hover:text-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300/80"
+                          >
+                            <Settings className="h-4 w-4" strokeWidth={1.65} aria-hidden />
+                          </button>
+                          {active ? (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
+                                title={focusMode ? "Exit focus mode" : "Focus mode"}
+                                aria-pressed={focusMode}
+                                onClick={() => setFocusMode((v) => !v)}
+                                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent shadow-none transition-colors duration-150 hover:bg-stone-200/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300/80 ${
+                                  focusMode ? "text-stone-700 ring-1 ring-stone-300/60" : "text-stone-400 hover:text-stone-700"
+                                }`}
+                              >
+                                <Focus className="h-4 w-4" strokeWidth={1.65} aria-hidden />
+                              </button>
+                              <ChapterJournalActions onOpenSettings={openConnectionSettings} />
+                            </>
+                          ) : null}
+                        </div>
                       ) : null
                     }
                   />
@@ -1463,7 +1549,7 @@ function App() {
                           customTo={customTo}
                           onCustomFromChange={setCustomFrom}
                           onCustomToChange={setCustomTo}
-                          onOpenSetup={() => setShowSetupScreen(true)}
+                          onOpenSetup={() => void openLocalWriterSettings()}
                           onOpenPastChapters={() => setPastDrawerOpen(true)}
                           showPastChaptersLink={chapterSummaries.length > 0}
                           localWriterStatus={localWriterStatus}
@@ -1509,7 +1595,7 @@ function App() {
                         loading={loading}
                         onPrimaryAction={() => void write()}
                         progress={loading ? genProgress ?? INITIAL_GENERATION_PROGRESS : null}
-                        onOpenSetup={() => setShowSetupScreen(true)}
+                        onOpenSetup={() => void openLocalWriterSettings()}
                         onOpenPastChapters={() => setPastDrawerOpen(true)}
                         showPastChaptersLink={!focusMode && !isXlViewport}
                         localWriterStatus={localWriterStatus}
@@ -1548,16 +1634,40 @@ function App() {
         }}
       />
 
-      <KathaTimelineDrawer
-        open={rawOpen}
-        onClose={() => setRawOpen(false)}
-        entry={active}
-      />
-
       <WriteNextChapterSticky
         show={Boolean(active) && !loading && !showSetupScreen}
         sectionRef={continueSectionRef}
         observeKey={active?.id}
+      />
+
+      <SettingsDrawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        initialTab={settingsInitialTab}
+        activeSourceProvider={activeSourceProvider}
+        onActiveSourceChange={(p) => void handleActiveSourceChange(p)}
+        setupStatus={setupStatus}
+        tokenInput={settingsSourceToken}
+        onTokenInput={setSettingsSourceToken}
+        onVerifyGitHub={(t) => void verifyGitHub(t)}
+        onOpenGitHubTokenSettings={() => void OpenGitHubTokenSettings()}
+        onRemoveGitHubToken={() => void removeGitHubToken()}
+        onRemoveGitLabToken={() => void removeGitLabToken()}
+        onVerifyGitLab={(args) => void verifyGitLab(args)}
+        githubVerification={githubVerification}
+        githubVerifying={githubVerifying}
+        gitlabVerification={gitlabVerification}
+        gitlabVerifying={gitlabVerifying}
+        localWriterStatus={localWriterStatus}
+        localAIDiagnostics={localAIDiagnostics}
+        localWriterMeta={localWriterMeta}
+        onRecheckLocalWriter={() => void runReadinessProbe()}
+        setupProbeBusy={setupProbeBusy}
+        onRunModelTest={() => void runModelTest()}
+        setupModelTesting={setupModelTesting}
+        onApplyWriterModel={applyWriterModelFromSettings}
+        writerModelApplyError={writerModelApplyError}
+        onClearWriterModelApplyError={() => setWriterModelApplyError("")}
       />
     </AppShell>
   );

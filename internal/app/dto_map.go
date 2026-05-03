@@ -11,7 +11,23 @@ import (
 	"github.com/acltabontabon/katha/internal/ollama"
 )
 
-func resolveModelName(_ string, _ string) string {
+// normalizePersistedWriterModel maps legacy saved names to the current default; otherwise returns trimmed name.
+func normalizePersistedWriterModel(saved string) string {
+	s := strings.TrimSpace(saved)
+	if s == "" || s == "llama3.2:3b" || s == "qwen2.5:7b" {
+		return ollama.DefaultModel
+	}
+	return s
+}
+
+// resolveModelName picks the model for generation: explicit request wins, then app default, then catalog default.
+func resolveModelName(requested string, defaultFromApp string) string {
+	if s := strings.TrimSpace(requested); s != "" {
+		return s
+	}
+	if s := strings.TrimSpace(defaultFromApp); s != "" {
+		return s
+	}
 	return ollama.DefaultModel
 }
 

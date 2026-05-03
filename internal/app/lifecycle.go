@@ -45,12 +45,12 @@ func (a *App) Startup(ctx context.Context) {
 	settings, err := a.settingsStore.Load(ctx)
 	if err == nil {
 		a.settings = settings
-		ollama.SetAppHostOverride(strings.TrimSpace(settings.OllamaHost))
 		a.setupCompleted = settings.SetupCompleted || settings.LocalAIReady
-		a.defaultModelName = ollama.DefaultModel
+		normalized := normalizePersistedWriterModel(settings.ModelName)
+		a.defaultModelName = normalized
 		needsModelPersist := false
-		if settings.ModelName == "" || settings.ModelName == "llama3.2:3b" || settings.ModelName == "qwen2.5:7b" || settings.ModelName != ollama.DefaultModel {
-			a.settings.ModelName = ollama.DefaultModel
+		if a.settings.ModelName != normalized {
+			a.settings.ModelName = normalized
 			needsModelPersist = true
 		}
 		if settings.SelectedDefaultRange == "" {

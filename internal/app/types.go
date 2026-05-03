@@ -319,7 +319,6 @@ type StartupContextDTO struct {
 	SelectedDefaultRange  string `json:"selectedDefaultRange"`
 	ModelName             string `json:"modelName"`
 	OllamaEndpoint        string `json:"ollamaEndpoint"`
-	OllamaHost            string `json:"ollamaHost,omitempty"`
 	LastKnownLocalAIReady bool   `json:"lastKnownLocalAIReady"`
 	LastLocalAIReadyAt    string `json:"lastLocalAIReadyAt"`
 	HasSavedChapters      bool   `json:"hasSavedChapters"`

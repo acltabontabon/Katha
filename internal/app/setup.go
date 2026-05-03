@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"time"
@@ -76,7 +78,6 @@ func (a *App) GetStartupContext() (StartupContextDTO, error) {
 		SelectedDefaultRange:  a.selectedRange(),
 		ModelName:             a.defaultModelName,
 		OllamaEndpoint:        ollama.ResolveBaseURL(),
-		OllamaHost:            strings.TrimSpace(a.settings.OllamaHost),
 		LastKnownLocalAIReady: a.settings.LastLocalAIReadyAt != "" && a.settings.LastLocalAIReadyModel == a.defaultModelName,
 		LastLocalAIReadyAt:    a.settings.LastLocalAIReadyAt,
 		HasSavedChapters:      hasChapters,
@@ -294,6 +295,32 @@ func (a *App) SetSelectedDefaultRange(rangePreset string) error {
 	default:
 		a.settings.SelectedDefaultRange = string(domain.RangeWeekly)
 	}
+	return a.settingsStore.Save(a.ctx, a.settings)
+}
+
+// SetWriterModel persists the Ollama model used for generation and probes; the model must be installed when Ollama is reachable.
+func (a *App) SetWriterModel(model string) error {
+	m := normalizePersistedWriterModel(strings.TrimSpace(model))
+	if m == "" {
+		return errors.New("model name is required")
+	}
+	probe := a.bootstrapper.Probe(a.ctx, m)
+	if !probe.APIServerReachable {
+		if strings.TrimSpace(probe.APIServerError) != "" {
+			return fmt.Errorf("could not reach Ollama: %s", strings.TrimSpace(probe.APIServerError))
+		}
+		return errors.New("could not reach Ollama; check that the server is running")
+	}
+	if !probe.ModelAvailable {
+		return fmt.Errorf("model %q is not installed (use ollama pull %s)", m, m)
+	}
+	prev := strings.TrimSpace(a.settings.ModelName)
+	if !strings.EqualFold(prev, m) {
+		a.settings.LastLocalAIReadyAt = ""
+		a.settings.LastLocalAIReadyModel = ""
+	}
+	a.settings.ModelName = m
+	a.defaultModelName = m
 	return a.settingsStore.Save(a.ctx, a.settings)
 }
 
