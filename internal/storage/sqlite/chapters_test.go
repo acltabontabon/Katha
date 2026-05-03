@@ -175,6 +175,63 @@ func TestSaveGetListRecentTitles(t *testing.T) {
 	}
 }
 
+func TestDeleteAllChaptersClearsRows(t *testing.T) {
+	dir := t.TempDir()
+	db, err := OpenKathaDB(filepath.Join(dir, "delall.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := RunMigrations(ctx, db.Conn()); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(db)
+	tr := domain.TimeRange{
+		Preset: domain.RangeWeekly,
+		From:   time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		To:     time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC),
+	}
+	for i := 0; i < 3; i++ {
+		k := domain.Katha{
+			Range:  tr,
+			Source: domain.ChapterSourceTouched{Provider: "github", MainSources: 1, SmallerTouches: 0, ScannedSources: 1},
+			Chapter: domain.ChapterNarrative{
+				Title: "T", OpeningLine: "o", Body: []string{"p"}, Tags: nil,
+			},
+			Material: domain.ChapterMaterial{
+				Fragments: []domain.MaterialFragment{{Source: "r/x", Label: "x", Details: []string{"d"}}},
+				Thread:    domain.MaterialThread{Label: "shape", Summary: "S."},
+			},
+			Generation: domain.GenerationInfo{Provider: "ollama", ModelName: "m"},
+		}
+		if err := repo.SaveChapter(ctx, &k, domain.SourceActivityCounts{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := repo.ListRecentChapters(ctx, 10)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("before delete all: err=%v n=%d", err, len(list))
+	}
+	if err := repo.DeleteAllChapters(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, err := repo.ListRecentChapters(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 0 {
+		t.Fatalf("after DeleteAllChapters want 0 rows, got %d", len(after))
+	}
+	var n int
+	if err := db.Conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM chapters`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("chapters table count want 0 got %d", n)
+	}
+}
+
 func TestRecentChapterClosingLines(t *testing.T) {
 	dir := t.TempDir()
 	db, err := OpenKathaDB(filepath.Join(dir, "lines.db"))

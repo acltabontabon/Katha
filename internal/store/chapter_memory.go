@@ -67,6 +67,10 @@ func (m *MemoryChapterRepository) DeleteChapter(ctx context.Context, id string) 
 	return m.store.Delete(ctx, id)
 }
 
+func (m *MemoryChapterRepository) DeleteAllChapters(ctx context.Context) error {
+	return m.store.DeleteAll(ctx)
+}
+
 func (m *MemoryChapterRepository) RecentChapterTitles(ctx context.Context, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 5

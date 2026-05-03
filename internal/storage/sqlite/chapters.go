@@ -181,6 +181,13 @@ func (r *Repository) DeleteChapter(ctx context.Context, id string) error {
 	return err
 }
 
+// DeleteAllChapters removes every saved chapter row.
+func (r *Repository) DeleteAllChapters(ctx context.Context) error {
+	db := r.Conn()
+	_, err := db.ExecContext(ctx, `DELETE FROM chapters`)
+	return err
+}
+
 // RecentChapterTitles returns titles from recent chapters (newest first).
 //
 // As of the stateless-generation change, this is no longer consulted by the

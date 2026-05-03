@@ -51,6 +51,7 @@ type ChapterRepository interface {
 	ListRecentChapters(ctx context.Context, limit int) ([]ChapterSummary, error)
 	GetChapter(ctx context.Context, id string) (Katha, error)
 	DeleteChapter(ctx context.Context, id string) error
+	DeleteAllChapters(ctx context.Context) error
 	RecentChapterTitles(ctx context.Context, limit int) ([]string, error)
 	// RecentChapterClosingLines returns non-null chapter.closingLine values from recent saved chapters (newest first).
 	RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error)

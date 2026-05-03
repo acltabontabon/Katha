@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -48,6 +49,26 @@ func (a *App) GetChapter(id string) (KathaDTO, error) {
 		return KathaDTO{}, err
 	}
 	return toDTO(k), nil
+}
+
+// DeleteChapter removes a single saved chapter by id.
+func (a *App) DeleteChapter(id string) error {
+	if a.chapterRepo == nil {
+		return errors.New("chapter repository unavailable")
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return errors.New("chapter id is required")
+	}
+	return a.chapterRepo.DeleteChapter(a.ctx, id)
+}
+
+// DeleteAllChapters removes every saved chapter from local storage on this device.
+func (a *App) DeleteAllChapters() error {
+	if a.chapterRepo == nil {
+		return errors.New("chapter repository unavailable")
+	}
+	return a.chapterRepo.DeleteAllChapters(a.ctx)
 }
 
 // GetAppVersion returns the SemVer from the VERSION file at the repository root (build-time embed).

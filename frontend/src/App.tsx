@@ -507,6 +507,37 @@ function App() {
     return entry;
   }, []);
 
+  const handleArchiveChanged = useCallback(async () => {
+    const prevActiveId = activeRef.current?.id ?? null;
+    const list = await reloadChapterSummaries();
+    if (prevActiveId && !list.some((s) => s.id === prevActiveId)) {
+      if (list.length === 0) {
+        setActive(null);
+      } else {
+        try {
+          await loadChapterById(list[0].id);
+        } catch (e) {
+          setError(`${e}`);
+          setActive(null);
+        }
+      }
+    }
+  }, [reloadChapterSummaries, loadChapterById]);
+
+  const handleSelectArchiveChapter = useCallback(
+    async (id: string) => {
+      try {
+        await loadChapterById(id);
+        setRevealStage(4);
+        setSettingsOpen(false);
+        setPastDrawerOpen(false);
+      } catch (e) {
+        setError(`${e}`);
+      }
+    },
+    [loadChapterById],
+  );
+
   const applyCheckLocalWriterResult = useCallback((probe: unknown) => {
     if (!probe || typeof probe !== "object") return;
     const p = probe as Record<string, unknown>;
@@ -1668,6 +1699,9 @@ function App() {
         onApplyWriterModel={applyWriterModelFromSettings}
         writerModelApplyError={writerModelApplyError}
         onClearWriterModelApplyError={() => setWriterModelApplyError("")}
+        activeChapterId={active?.id ?? null}
+        onSelectArchiveChapter={(id) => void handleSelectArchiveChapter(id)}
+        onArchiveChanged={() => void handleArchiveChanged()}
       />
     </AppShell>
   );

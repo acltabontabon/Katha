@@ -59,3 +59,11 @@ func (m *MemoryJournalStore) Delete(_ context.Context, id string) error {
 	m.stories = out
 	return nil
 }
+
+// DeleteAll clears every chapter.
+func (m *MemoryJournalStore) DeleteAll(_ context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stories = nil
+	return nil
+}

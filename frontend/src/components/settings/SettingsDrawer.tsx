@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { AnimatePresence } from "../ui/AnimatePresence";
 import { ConnectSourcePanel } from "../setup/ConnectSourcePanel";
+import { SettingsArchivePanel } from "./SettingsArchivePanel";
 import type { LocalWriterStatus } from "../../lib/localWriterStatus";
 import type {
   GitHubVerificationResult,
@@ -11,7 +12,7 @@ import type {
   SetupStatus,
 } from "../../types";
 
-export type SettingsTab = "sources" | "local";
+export type SettingsTab = "sources" | "local" | "archive";
 
 type Props = {
   open: boolean;
@@ -52,6 +53,9 @@ type Props = {
   onApplyWriterModel: (model: string) => Promise<void>;
   writerModelApplyError: string;
   onClearWriterModelApplyError: () => void;
+  activeChapterId: string | null;
+  onSelectArchiveChapter: (id: string) => void;
+  onArchiveChanged: () => void | Promise<void>;
 };
 
 const tabBtn =
@@ -85,6 +89,9 @@ export function SettingsDrawer({
   onApplyWriterModel,
   writerModelApplyError,
   onClearWriterModelApplyError,
+  activeChapterId,
+  onSelectArchiveChapter,
+  onArchiveChanged,
 }: Props) {
   const panelId = useId();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -185,10 +192,28 @@ export function SettingsDrawer({
               >
                 Local writer
               </button>
+              <button
+                type="button"
+                className={`${tabBtn} ${tab === "archive" ? "bg-white text-ink-900 shadow-sm ring-1 ring-parchment-200/60" : "text-ink-500 hover:text-ink-800 hover:bg-white/70"}`}
+                onClick={() => setTab("archive")}
+              >
+                Archive
+              </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-              {tab === "sources" ? (
+            <div
+              className={`min-h-0 flex-1 px-4 py-4 ${
+                tab === "archive" ? "flex flex-col overflow-hidden" : "overflow-y-auto"
+              }`}
+            >
+              {tab === "archive" ? (
+                <SettingsArchivePanel
+                  visible={open && tab === "archive"}
+                  activeChapterId={activeChapterId}
+                  onSelectChapter={(id) => onSelectArchiveChapter(id)}
+                  onArchiveChanged={onArchiveChanged}
+                />
+              ) : tab === "sources" ? (
                 <div className="space-y-6">
                   {bothSources ? (
                     <div className="rounded-2xl border border-parchment-200 bg-white px-4 py-3 text-sm text-ink-700 shadow-sm">
@@ -268,7 +293,7 @@ export function SettingsDrawer({
                     </button>
                   </p>
                 </div>
-              ) : (
+              ) : tab === "local" ? (
                 <div className="space-y-5 text-sm text-ink-700">
                   <div className="rounded-2xl border border-parchment-200 bg-white px-4 py-3 shadow-sm">
                     <p className="font-medium text-ink-900">Status</p>
@@ -356,7 +381,7 @@ export function SettingsDrawer({
                     ) : null}
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
           </motion.div>
 
