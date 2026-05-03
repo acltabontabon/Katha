@@ -47,40 +47,38 @@ export const ContinueStorySection = forwardRef<HTMLElement | null, Props>(
       <footer
         ref={ref as Ref<HTMLElement>}
         id="continue-story-section"
-        className="mt-5 w-full max-w-3xl scroll-mt-8 text-left sm:mt-6"
+        className="mt-8 w-full scroll-mt-8 sm:mt-10"
       >
-        <KathaArchiveDivider className="mb-5 sm:mb-6" />
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-400/90">
-          When you are ready
-        </p>
-        <h3 className="font-serif text-[1.05rem] font-medium tracking-tight text-ink-900 sm:text-[1.15rem]">
-          Open another chapter
-        </h3>
-        <p className="mt-1.5 max-w-prose font-sans text-[11px] leading-relaxed text-ink-500 sm:text-xs">
-          Choose another span of work and let Katha shape it into the next chapter.
-        </p>
-
-        <div className="mt-4 sm:mt-5">
-          <ChapterScopeComposer
-            mode="continuation"
-            preset={preset}
-            onPresetChange={onPresetChange}
-            customFrom={customFrom}
-            customTo={customTo}
-            onCustomFromChange={onCustomFromChange}
-            onCustomToChange={onCustomToChange}
-            loading={loading}
-            onPrimaryAction={onPrimaryAction}
-            progress={progress}
-            onOpenSetup={onOpenSetup}
-            onOpenPastChapters={onOpenPastChapters}
-            showPastChaptersLink={showPastChaptersLink}
-            localWriterStatus={localWriterStatus}
-            onRetryLocalWriter={onRetryLocalWriter}
-            generationIndeterminate={generationIndeterminate}
-            compactVisualTone="journal"
-            compactAlign="start"
-          />
+        <div className="w-full text-left">
+          <KathaArchiveDivider className="mb-5 sm:mb-6" />
+          <h3 className="font-serif text-[1.375rem] font-medium leading-snug tracking-tight text-ink-900 sm:text-[1.5rem]">
+            Open another chapter
+          </h3>
+          <p className="mt-2.5 max-w-[32rem] font-serif text-[0.9375rem] leading-relaxed text-ink-700/85 sm:mt-3 sm:text-[1rem]">
+            Choose the stretch of work you want Katha to turn into story.
+          </p>
+          <div className="mt-7 sm:mt-8">
+            <ChapterScopeComposer
+              mode="continuation"
+              preset={preset}
+              onPresetChange={onPresetChange}
+              customFrom={customFrom}
+              customTo={customTo}
+              onCustomFromChange={onCustomFromChange}
+              onCustomToChange={onCustomToChange}
+              loading={loading}
+              onPrimaryAction={onPrimaryAction}
+              progress={progress}
+              onOpenSetup={onOpenSetup}
+              onOpenPastChapters={onOpenPastChapters}
+              showPastChaptersLink={showPastChaptersLink}
+              localWriterStatus={localWriterStatus}
+              onRetryLocalWriter={onRetryLocalWriter}
+              generationIndeterminate={generationIndeterminate}
+              compactVisualTone="journal"
+              compactAlign="start"
+            />
+          </div>
         </div>
       </footer>
     );

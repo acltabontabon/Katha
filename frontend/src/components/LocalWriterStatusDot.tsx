@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import {
   type LocalWriterStatus,
   statusLabel,
+  statusLabelBrief,
 } from "../lib/localWriterStatus";
 
 type Props = {
@@ -10,11 +11,13 @@ type Props = {
   onOpenSetup?: () => void;
   showActions?: boolean;
   className?: string;
+  /** Smaller, muted presentation for journal-style footers. */
+  quiet?: boolean;
 };
 
 const dotColor: Record<LocalWriterStatus, string> = {
-  ready: "bg-emerald-500",
-  server_running_cli_missing: "bg-emerald-500",
+  ready: "bg-emerald-600/55",
+  server_running_cli_missing: "bg-emerald-600/55",
   checking: "bg-amber-400",
   not_installed: "bg-rose-500",
   not_running: "bg-rose-500",
@@ -24,8 +27,8 @@ const dotColor: Record<LocalWriterStatus, string> = {
 };
 
 const textColor: Record<LocalWriterStatus, string> = {
-  ready: "text-ink-500",
-  server_running_cli_missing: "text-ink-500",
+  ready: "text-ink-600/85",
+  server_running_cli_missing: "text-ink-600/85",
   checking: "text-ink-400",
   not_installed: "text-rose-700/80",
   not_running: "text-rose-700/80",
@@ -34,42 +37,51 @@ const textColor: Record<LocalWriterStatus, string> = {
   error: "text-rose-700/80",
 };
 
+const dotColorQuiet: Record<LocalWriterStatus, string> = {
+  ...dotColor,
+  ready: "bg-emerald-800/28",
+  server_running_cli_missing: "bg-emerald-800/28",
+  checking: "bg-amber-500/40",
+};
+
 export function LocalWriterStatusDot({
   status,
   onRetry,
   onOpenSetup,
   showActions = false,
   className = "",
+  quiet = false,
 }: Props) {
-  const label = statusLabel(status);
+  const label = quiet ? statusLabelBrief(status) : statusLabel(status);
+  const colors = quiet ? dotColorQuiet : dotColor;
   const isUnavailable =
     status === "not_installed" ||
     status === "not_running" ||
     status === "endpoint_unreachable" ||
     status === "model_missing" ||
     status === "error";
+  const dotSize = quiet ? "h-1 w-1" : "h-1.5 w-1.5";
+  const rowTone = quiet && !isUnavailable ? "text-ink-500/70" : textColor[status];
+  const labelTextClass = quiet
+    ? "text-[10px] font-normal leading-snug"
+    : "text-[11px] font-medium leading-tight tracking-tight";
+
   return (
     <span
-      className={`inline-flex items-center gap-1.5 align-middle ${textColor[status]} ${className}`}
+      className={`inline-flex items-center ${quiet ? "gap-1.5" : "gap-2"} ${rowTone} ${className}`}
       role="status"
       aria-live="polite"
     >
-      <span className="relative inline-flex h-1.5 w-1.5">
-        {status === "checking" ? (
-          <motion.span
-            className={`absolute inline-flex h-full w-full rounded-full ${dotColor[status]}`}
-            animate={{ opacity: [0.35, 1, 0.35] }}
-            transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
-          />
-        ) : (
-          <span
-            className={`absolute inline-flex h-full w-full rounded-full ${dotColor[status]}`}
-          />
-        )}
-      </span>
-      <span className="text-[11px] font-medium leading-none tracking-tight">
-        {label}
-      </span>
+      {status === "checking" ? (
+        <motion.span
+          className={`inline-block ${dotSize} shrink-0 rounded-full ${colors[status]}`}
+          animate={{ opacity: [0.35, 1, 0.35] }}
+          transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+        />
+      ) : (
+        <span className={`inline-block ${dotSize} shrink-0 rounded-full ${colors[status]}`} />
+      )}
+      <span className={labelTextClass}>{label}</span>
       {showActions && isUnavailable ? (
         <span className="ml-1 inline-flex items-center gap-1 text-[11px]">
           {onRetry ? (

@@ -27,6 +27,26 @@ export function formatCustomChipLabel(iso: string, pairIso: string): string {
   return formatShortMd(iso, includeYear);
 }
 
+/** Full manuscript-style range, e.g. "Jan 1, 2026 - Jan 31, 2026". Partial dates use an ellipsis. */
+export function formatManuscriptChapterRange(fromISO: string, toISO: string): string {
+  const dFrom = parseLocalDate(fromISO);
+  const dTo = parseLocalDate(toISO);
+  const fmt = (d: Date | null) =>
+    d == null
+      ? ""
+      : new Intl.DateTimeFormat("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }).format(d);
+  const a = fmt(dFrom);
+  const b = fmt(dTo);
+  if (a && b) return `${a} - ${b}`;
+  if (a) return `${a} - …`;
+  if (b) return `… - ${b}`;
+  return "";
+}
+
 /** Pill label for the hero custom range control (editorial, with arrow). */
 export function formatNarrativeCustomPill(fromISO: string, toISO: string): string {
   const a = fromISO ? formatCustomChipLabel(fromISO, toISO) : "";

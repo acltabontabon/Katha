@@ -1,10 +1,9 @@
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence } from "../ui/AnimatePresence";
 import { ConnectSourcePanel } from "../setup/ConnectSourcePanel";
 import { SettingsArchivePanel } from "./SettingsArchivePanel";
-import type { LocalWriterStatus } from "../../lib/localWriterStatus";
 import type {
   GitHubVerificationResult,
   GitLabVerificationResult,
@@ -43,14 +42,9 @@ type Props = {
   githubVerifying: boolean;
   gitlabVerification: GitLabVerificationResult | null;
   gitlabVerifying: boolean;
-  localWriterStatus: LocalWriterStatus;
   localAIDiagnostics: LocalAIDiagnostics | null;
   localWriterMeta: { modelName: string; endpoint: string; lastCheckedAt: string | null } | null;
-  onRecheckLocalWriter: () => void;
-  setupProbeBusy: boolean;
-  onRunModelTest: () => void;
-  setupModelTesting: boolean;
-  onApplyWriterModel: (model: string) => Promise<void>;
+  onApplyWriterModel: (model: string) => Promise<boolean>;
   writerModelApplyError: string;
   onClearWriterModelApplyError: () => void;
   activeChapterId: string | null;
@@ -79,13 +73,8 @@ export function SettingsDrawer({
   githubVerifying,
   gitlabVerification,
   gitlabVerifying,
-  localWriterStatus,
   localAIDiagnostics,
   localWriterMeta,
-  onRecheckLocalWriter,
-  setupProbeBusy,
-  onRunModelTest,
-  setupModelTesting,
   onApplyWriterModel,
   writerModelApplyError,
   onClearWriterModelApplyError,
@@ -99,11 +88,36 @@ export function SettingsDrawer({
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [modelDraft, setModelDraft] = useState("");
   const [applyBusy, setApplyBusy] = useState(false);
+  const [applySuccessToast, setApplySuccessToast] = useState<string | null>(null);
+  const applyToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearApplyToastTimer = useCallback(() => {
+    if (applyToastTimerRef.current) {
+      clearTimeout(applyToastTimerRef.current);
+      applyToastTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
   }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open) {
+      setApplySuccessToast(null);
+      clearApplyToastTimer();
+    }
+  }, [open, clearApplyToastTimer]);
+
+  useEffect(() => () => clearApplyToastTimer(), [clearApplyToastTimer]);
+
+  useEffect(() => {
+    if (tab !== "local") {
+      setApplySuccessToast(null);
+      clearApplyToastTimer();
+    }
+  }, [tab, clearApplyToastTimer]);
 
   useEffect(() => {
     const m = (localWriterMeta?.modelName ?? "").trim();
@@ -132,11 +146,19 @@ export function SettingsDrawer({
     setApplyBusy(true);
     onClearWriterModelApplyError();
     try {
-      await onApplyWriterModel(m);
+      const ok = await onApplyWriterModel(m);
+      if (ok) {
+        clearApplyToastTimer();
+        setApplySuccessToast(m);
+        applyToastTimerRef.current = setTimeout(() => {
+          setApplySuccessToast(null);
+          applyToastTimerRef.current = null;
+        }, 3800);
+      }
     } finally {
       setApplyBusy(false);
     }
-  }, [modelDraft, onApplyWriterModel, onClearWriterModelApplyError]);
+  }, [modelDraft, onApplyWriterModel, onClearWriterModelApplyError, clearApplyToastTimer]);
 
   return (
     <AnimatePresence>
@@ -295,37 +317,23 @@ export function SettingsDrawer({
                 </div>
               ) : tab === "local" ? (
                 <div className="space-y-5 text-sm text-ink-700">
-                  <div className="rounded-2xl border border-parchment-200 bg-white px-4 py-3 shadow-sm">
-                    <p className="font-medium text-ink-900">Status</p>
-                    <p className="mt-1 text-xs capitalize text-ink-600">
-                      {localWriterStatus.replace(/_/g, " ")}
-                      {localWriterMeta?.endpoint ? (
-                        <span className="text-ink-400">
-                          {" "}
-                          · {localWriterMeta.endpoint.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-                        </span>
-                      ) : null}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={setupProbeBusy}
-                        onClick={() => void onRecheckLocalWriter()}
-                        className="rounded-xl bg-accent-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                  <AnimatePresence>
+                    {applySuccessToast ? (
+                      <motion.div
+                        key="apply-model-toast"
+                        role="status"
+                        aria-live="polite"
+                        initial={{ opacity: 0, y: -8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.22, ease: "easeOut" }}
+                        className="rounded-xl border border-parchment-200/70 bg-parchment-100/95 px-3 py-2.5 text-center text-xs font-medium leading-snug text-ink-700 shadow-[0_1px_0_rgba(255,255,255,.5)_inset,0_4px_14px_-8px_rgba(31,26,20,.12)]"
                       >
-                        {setupProbeBusy ? "Checking…" : "Retry check"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={setupModelTesting}
-                        onClick={() => void onRunModelTest()}
-                        className="rounded-xl border border-parchment-300 bg-white px-3 py-1.5 text-xs font-semibold text-ink-800 disabled:opacity-50"
-                      >
-                        {setupModelTesting ? "Testing…" : "Run model test"}
-                      </button>
-                    </div>
-                  </div>
-
+                        Writer model set to{" "}
+                        <span className="font-semibold text-ink-900">{applySuccessToast}</span>.
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
                   <div className="rounded-2xl border border-parchment-200 bg-white px-4 py-3 shadow-sm">
                     <p className="font-medium text-ink-900">Model</p>
                     <p className="mt-1 text-xs text-ink-500">
@@ -343,7 +351,7 @@ export function SettingsDrawer({
                     >
                       <option value="">
                         {!apiReachable
-                          ? "Connect to Ollama first (Retry check)"
+                          ? "Connect to Ollama first"
                           : installedModels.length === 0 && !modelDraft.trim()
                             ? "No models listed"
                             : "Select…"}
@@ -359,9 +367,8 @@ export function SettingsDrawer({
                     </select>
                     {installedModels.length > 0 && !draftInList && modelDraft.trim() ? (
                       <p className="mt-2 text-xs text-amber-800">
-                        Current saved model is not in Ollama&apos;s tag list yet. Run{" "}
-                        <span className="font-medium">Retry check</span> after pulling the model, or pick a listed
-                        model.
+                        Current saved model is not in Ollama&apos;s tag list yet. After you pull it in Ollama, pick it
+                        from the list when it appears, or choose another installed model.
                       </p>
                     ) : null}
                     <div className="mt-3 flex flex-wrap items-center gap-2">

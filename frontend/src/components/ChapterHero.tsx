@@ -5,7 +5,6 @@ import type { KathaEntry } from "../types";
 import { toRomanNumeral } from "../lib/chapterUtils";
 import { chapterRevealVariants } from "../lib/motionPresets";
 import { highlightNarrative } from "../lib/narrativeHighlights";
-import { sourcesTouchedMetadata } from "../lib/sourcesTouched";
 
 type Props = {
   entry: KathaEntry;
@@ -35,12 +34,6 @@ export function ChapterHero({
   focusMode = false,
   archivePlacing = null,
 }: Props) {
-  const snapshotSource =
-    entry.sourceMetadata?.provider === "gitlab"
-      ? "GitLab"
-      : entry.sourceMetadata?.provider === "github"
-        ? "GitHub"
-        : "GitHub";
   const rangeLabel =
     entry.range.label?.trim() ||
     (entry.range.from && entry.range.to ? formatRange(entry.range.from, entry.range.to) : "");
@@ -78,12 +71,10 @@ export function ChapterHero({
     );
     return parts.join("\n\n");
   }, [entry.chapter.openingLine, entry.chapter.body]);
-  const highlightedOpening = useMemo(
-    () => highlightNarrative(openingBlock, themeHints),
-    [openingBlock, themeHints],
+  const bodyParagraphs = useMemo(
+    () => openingBlock.split(/\n\n+/).map((p) => p.trim()).filter(Boolean),
+    [openingBlock],
   );
-  const sourcesLine = sourcesTouchedMetadata(entry);
-
   const chapterMark =
     archivePlacing && archivePlacing.total > 0
       ? `Chapter ${toRomanNumeral(archivePlacing.index)}`
@@ -94,7 +85,7 @@ export function ChapterHero({
       initial="hidden"
       animate="visible"
       variants={chapterRevealVariants}
-      className={`mb-0 w-full max-w-3xl pb-5 sm:pb-6 ${focusMode ? "lg:pb-8" : ""}`}
+      className={`mb-0 w-full pb-5 sm:pb-6 ${focusMode ? "lg:pb-8" : ""}`}
     >
       <motion.div
         initial={{ opacity: 0, y: 8 }}
@@ -102,14 +93,14 @@ export function ChapterHero({
         transition={{ duration: 0.26 }}
         className="space-y-1"
       >
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-400">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-400/95">
           {chapterMark}
           {archivePlacing && archivePlacing.total > 1 ? (
-            <span className="font-normal text-ink-400/70"> · {archivePlacing.total} in your archive</span>
+            <span className="font-normal text-ink-400/75"> · {archivePlacing.total} in your archive</span>
           ) : null}
         </p>
-        <p className="font-serif text-sm leading-snug text-ink-500 sm:text-[0.95rem]">
-          {rangeLabel ? <span className="text-ink-600">{rangeLabel}</span> : null}
+        <p className="font-serif text-sm leading-snug text-ink-500/95 sm:text-[0.95rem]">
+          {rangeLabel ? <span className="text-ink-600/95">{rangeLabel}</span> : null}
         </p>
       </motion.div>
 
@@ -126,9 +117,20 @@ export function ChapterHero({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: revealStage >= 2 ? 1 : 0, y: revealStage >= 2 ? 0 : 10 }}
         transition={{ duration: 0.28 }}
-        className={`mt-6 whitespace-pre-line font-sans leading-[1.75] text-ink-800 ${focusMode ? "text-xl" : "text-lg sm:text-[1.125rem]"}`}
+        className={`mt-7 border-t border-parchment-200/45 pt-8 selection:bg-parchment-200/50 selection:text-ink-900 ${focusMode ? "space-y-5 text-[1.125rem] sm:text-xl" : "space-y-5 text-[1.0625rem] sm:text-[1.125rem]"}`}
       >
-        {highlightedOpening}
+        {bodyParagraphs.map((para, i) => (
+          <p
+            key={i}
+            className={`hyphens-auto text-justify font-serif leading-[1.88] text-ink-800/88 [text-wrap:pretty] tracking-[0.012em] ${
+              i === 0
+                ? "first-letter:float-left first-letter:mr-2.5 first-letter:mt-1 first-letter:font-serif first-letter:text-[2.65rem] first-letter:font-semibold first-letter:leading-[0.68] first-letter:text-accent-600/72 sm:first-letter:text-[2.95rem]"
+                : "indent-[1.45em]"
+            }`}
+          >
+            {highlightNarrative(para, themeHints)}
+          </p>
+        ))}
       </motion.div>
 
       {entry.chapter.tags.length > 0 ? (
@@ -141,36 +143,13 @@ export function ChapterHero({
           {entry.chapter.tags.map((t) => (
             <span
               key={t}
-              className="inline-flex max-w-full items-center border border-parchment-200/55 bg-parchment-50/40 px-2.5 py-1 font-serif text-[11px] font-medium leading-snug text-ink-600"
+              className="inline-flex max-w-full items-center border border-parchment-200/38 bg-parchment-100/35 px-2.5 py-1 font-serif text-[11px] font-medium leading-snug text-ink-600/88"
             >
               {t}
             </span>
           ))}
         </motion.div>
       ) : null}
-
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: revealStage >= 3 ? 1 : 0 }}
-        transition={{ duration: 0.24 }}
-        className="mt-8 font-sans text-ink-500"
-      >
-        <details className="group">
-          <summary className="cursor-pointer text-xs font-medium text-ink-400 hover:text-ink-500">
-            {sourcesLine.label} · Lineage from {snapshotSource}
-          </summary>
-          <div className="mt-3 space-y-1 text-xs leading-relaxed text-ink-500">
-            <p>{sourcesLine.value}</p>
-            {entry.generation.provider === "ollama" ? (
-              <p className="text-ink-400">
-                Shaped with local AI ({entry.generation.modelName || "qwen3:8b"}).
-              </p>
-            ) : (
-              <p className="text-ink-400">Development mode generation.</p>
-            )}
-          </div>
-        </details>
-      </motion.div>
     </motion.header>
   );
 }

@@ -1,9 +1,13 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { Sparkles } from "lucide-react";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { ArrowRight, ChevronDown, Sparkles } from "lucide-react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useGenerationPhaseDisplay } from "../hooks/useGenerationPhaseDisplay";
 import { useSourceProvider } from "../hooks/useSourceProvider";
-import { formatNarrativeCustomPill, rangePhraseForCta } from "../lib/rangeCtaLabel";
+import {
+  formatManuscriptChapterRange,
+  formatNarrativeCustomPill,
+  rangePhraseForCta,
+} from "../lib/rangeCtaLabel";
 import { generationProgressBarPercent } from "../lib/generationPhaseCopy";
 import type { LocalWriterStatus } from "../lib/localWriterStatus";
 import type { GenerationProgress, RangePreset } from "../types";
@@ -48,6 +52,20 @@ const segments: { value: RangePreset; label: string }[] = [
   { value: "custom", label: "custom range" },
 ];
 
+function journalInlineRangeLabel(preset: RangePreset): string {
+  const seg = segments.find((s) => s.value === preset);
+  return seg?.label ?? "this month";
+}
+
+/** Phrase underlined in "Tell the story of …" — manuscript dates replace "custom range" when set. */
+function journalSentenceRangePhrase(preset: RangePreset, customFrom: string, customTo: string): string {
+  if (preset !== "custom") {
+    return journalInlineRangeLabel(preset);
+  }
+  const manuscript = formatManuscriptChapterRange(customFrom, customTo);
+  return manuscript || "custom range";
+}
+
 export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props>(
   function ChapterScopeComposer(
     {
@@ -77,17 +95,52 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
     const alignStart = compact && journalTone && compactAlign === "start";
     const { activityLabel } = useSourceProvider();
     const [calendarOpen, setCalendarOpen] = useState(false);
+    const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
     const pillRef = useRef<HTMLButtonElement>(null);
+    const rangeMenuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
       if (preset !== "custom") setCalendarOpen(false);
     }, [preset]);
+
+    useEffect(() => {
+      if (calendarOpen) setRangeMenuOpen(false);
+    }, [calendarOpen]);
+
+    useEffect(() => {
+      if (!rangeMenuOpen) return;
+      const onDocPointer = (e: PointerEvent) => {
+        const el = rangeMenuRef.current;
+        if (el && !el.contains(e.target as Node)) setRangeMenuOpen(false);
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") setRangeMenuOpen(false);
+      };
+      document.addEventListener("pointerdown", onDocPointer, true);
+      document.addEventListener("keydown", onKey);
+      return () => {
+        document.removeEventListener("pointerdown", onDocPointer, true);
+        document.removeEventListener("keydown", onKey);
+      };
+    }, [rangeMenuOpen]);
+
+    const pickJournalRange = useCallback(
+      (value: RangePreset) => {
+        setRangeMenuOpen(false);
+        onPresetChange(value);
+        if (value === "custom") {
+          requestAnimationFrame(() => setCalendarOpen(true));
+        }
+      },
+      [onPresetChange],
+    );
 
     useImperativeHandle(
       ref,
       () => ({
         openNextEmptyPicker: () => {
           if (preset !== "custom") return;
+          setRangeMenuOpen(false);
           setCalendarOpen(true);
         },
       }),
@@ -96,12 +149,23 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
 
     const rangePhrase = rangePhraseForCta(preset, customFrom, customTo);
     const ctaLabel = loading
-      ? "Writing..."
-      : journalTone
-        ? "Reveal chapter"
-        : `Generate Katha for ${rangePhrase}`;
+      ? journalTone && compact
+        ? "Writing the chapter…"
+        : "Writing..."
+      : journalTone && compact
+        ? "Open chapter"
+        : journalTone
+          ? "Open chapter"
+          : `Generate Katha for ${rangePhrase}`;
     const ctaTitle = journalTone && !loading ? `For ${rangePhrase}` : undefined;
-    const ctaAriaLabel = journalTone && !loading ? `Reveal chapter for ${rangePhrase}` : undefined;
+    const ctaAriaLabel =
+      journalTone && !loading
+        ? compact
+          ? `Open chapter for ${rangePhrase}`
+          : `Open chapter for ${rangePhrase}`
+        : journalTone && loading && compact
+          ? "Writing the chapter"
+          : undefined;
     const prefersReducedMotion = useReducedMotion();
     const emptyLoadingPhase = useGenerationPhaseDisplay({
       active: mode === "empty" && loading,
@@ -137,7 +201,7 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
 
     const pillWrapClass = compact ? "relative mt-2.5 inline-block max-w-full" : "relative mt-3 inline-block max-w-full";
     const pillBtnClass = compact
-      ? `rounded-lg border border-parchment-200/55 bg-parchment-100/50 px-3 py-2 font-sans text-xs tabular-nums text-ink-700 shadow-[inset_0_1px_0_rgba(255,255,255,.45)] transition-[background-color,box-shadow] duration-200 ease-out hover:bg-parchment-100/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/35 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50 ${
+      ? `rounded-md border border-parchment-200/50 bg-white/55 px-3 py-2 font-serif text-xs tabular-nums text-ink-700 shadow-[inset_0_1px_0_rgba(255,255,255,.5)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/30 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50 ${
           calendarOpen
             ? "ring-2 ring-parchment-300/55 ring-offset-1 ring-offset-[#faf7f0]"
             : "ring-1 ring-parchment-200/30 hover:ring-parchment-200/45"
@@ -150,7 +214,7 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
 
     const ctaClass = compact
       ? journalTone
-        ? "group mt-0 inline-flex max-w-full min-w-0 items-center justify-center gap-1.5 rounded-md border border-accent-700/20 bg-accent-600 px-4 py-2 font-serif text-[0.8125rem] font-medium tracking-[0.04em] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_2px_12px_-8px_rgba(180,87,31,.38)] transition-[box-shadow,opacity] duration-200 ease-out hover:shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_3px_16px_-8px_rgba(180,87,31,.42)] active:opacity-95 disabled:pointer-events-none disabled:opacity-60"
+        ? "group mt-0 inline-flex max-w-full min-w-0 items-center gap-1.5 border-0 bg-transparent p-0 font-serif text-[0.9375rem] font-medium text-accent-600/92 decoration-accent-600/35 underline-offset-[7px] transition-[color,opacity] duration-300 ease-out hover:text-accent-600 hover:decoration-accent-600/55 disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/22 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50"
         : "group mt-7 inline-flex max-w-full min-w-0 items-center gap-2 rounded-xl bg-accent-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,.18)_inset,0_4px_18px_-10px_rgba(180,87,31,.38)] transition-[transform,box-shadow,opacity] duration-200 ease-out hover:shadow-[0_1px_0_rgba(255,255,255,.2)_inset,0_8px_26px_-12px_rgba(180,87,31,.42)] active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 sm:mt-8"
       : "group mt-10 inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-2xl bg-accent-600 px-6 py-3.5 text-base font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,.2)_inset,0_6px_22px_-8px_rgba(180,87,31,.42)] transition-[transform,box-shadow,opacity] duration-200 ease-out hover:scale-[1.02] hover:shadow-[0_1px_0_rgba(255,255,255,.22)_inset,0_14px_36px_-12px_rgba(180,87,31,.48)] active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60 disabled:hover:scale-100 sm:mt-11 sm:px-8";
 
@@ -166,91 +230,136 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
 
     const rangeAndCtaBlock =
       journalTone && compact ? (
-        <div className="mt-2 flex w-full max-w-xl flex-col gap-3">
-          <div className="min-w-0 space-y-2">
-            <div className={selectorClass}>
-              <span
-                className={`inline-flex flex-wrap items-center gap-y-1 ${alignStart ? "justify-start" : "justify-center"} sm:justify-start`}
+        <div className="relative isolate w-full min-w-0">
+          <div
+            ref={rangeMenuRef}
+            className={`relative w-full min-w-0 ${
+              rangeMenuOpen || (calendarOpen && preset === "custom") ? "z-30" : ""
+            }`}
+          >
+            <p
+              id="chapter-range-label"
+              className="mb-1.5 font-sans text-[10px] font-normal uppercase tracking-[0.14em] text-ink-400/90"
+            >
+              Chapter range
+            </p>
+            <div
+              className={`w-full max-w-prose font-serif text-[0.9375rem] leading-relaxed sm:text-[1rem] ${alignStart ? "" : "mx-auto"}`}
+            >
+              <div
+                className={`flex w-full flex-col gap-4 sm:gap-[1.125rem] ${alignStart ? "items-start" : "items-center"}`}
               >
-                {segments.map((seg, i) => (
-                  <span key={seg.value}>
-                    {i > 0 ? (
-                      <span
-                        className="mx-2 select-none font-normal text-ink-400/75"
-                        aria-hidden
-                      >
-                        ·
-                      </span>
-                    ) : null}
+                <div
+                  className={`flex w-full min-w-0 flex-wrap items-baseline gap-x-1 gap-y-1 ${alignStart ? "" : "justify-center"}`}
+                >
+                  <span className="shrink-0 text-ink-500/78">Tell the story of </span>
+                  <div className="relative min-w-0 max-w-full shrink">
                     <button
+                      ref={pillRef}
                       type="button"
-                      onClick={() => onPresetChange(seg.value)}
-                      className={`border-0 bg-transparent p-0 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/35 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50/0 ${
-                        preset === seg.value
-                          ? "font-medium text-ink-800"
-                          : "font-normal text-ink-400 hover:text-ink-600"
-                      }`}
+                      aria-haspopup="listbox"
+                      aria-expanded={rangeMenuOpen}
+                      aria-labelledby="chapter-range-label"
+                      aria-label={
+                        preset === "custom" && customFrom && customTo
+                          ? `Chapter range, ${formatManuscriptChapterRange(customFrom, customTo)}. Change time range.`
+                          : undefined
+                      }
+                      onClick={() => setRangeMenuOpen((o) => !o)}
+                      className="group/range inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-0.5 border-0 bg-transparent p-0 text-left font-serif text-[0.9375rem] font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/25 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50 sm:text-[1rem]"
                     >
-                      {seg.label}
+                      <span
+                        className={`font-semibold text-ink-900/97 underline decoration-accent-600/48 decoration-[1.5px] underline-offset-[5px] transition-[text-decoration-color,color,font-weight] duration-200 ease-out group-hover/range:decoration-accent-600/65 ${
+                          preset === "custom" && (customFrom || customTo) ? "tabular-nums tracking-tight" : ""
+                        }`}
+                      >
+                        {journalSentenceRangePhrase(preset, customFrom, customTo)}
+                      </span>
+                      <ChevronDown
+                        strokeWidth={2}
+                        className={`h-3.5 w-3.5 shrink-0 text-ink-500/62 transition-transform duration-200 ease-out group-hover/range:text-ink-500/75 ${rangeMenuOpen ? "rotate-180" : ""}`}
+                        aria-hidden
+                      />
                     </button>
-                  </span>
-                ))}
-              </span>
+
+                    {rangeMenuOpen ? (
+                      <div
+                        className="absolute bottom-full left-0 z-40 mb-1.5 w-max min-w-[11.5rem] max-w-[min(calc(100vw-2.5rem),20rem)] origin-bottom rounded-sm border border-parchment-200/55 bg-parchment-100 px-2 py-2 shadow-[0_-4px_18px_-6px_rgba(31,26,20,.12)]"
+                        role="listbox"
+                        aria-labelledby="chapter-range-label"
+                      >
+                        <ul className="m-0 list-none p-0">
+                          {segments.map((seg) => {
+                            const selected = preset === seg.value;
+                            return (
+                              <li key={seg.value}>
+                                <button
+                                  type="button"
+                                  role="option"
+                                  aria-selected={selected}
+                                  onClick={() => pickJournalRange(seg.value)}
+                                  className={`w-full rounded-sm border-0 px-2 py-1.5 text-left font-serif text-[0.875rem] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/22 focus-visible:ring-offset-1 focus-visible:ring-offset-parchment-100 sm:text-[0.90625rem] ${
+                                    selected
+                                      ? "bg-parchment-200/35 text-ink-900/95"
+                                      : "bg-transparent text-ink-500/85 hover:bg-parchment-200/25 hover:text-ink-800/92"
+                                  }`}
+                                >
+                                  {seg.label}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handlePrimaryClick}
+                  className="group/cta inline-flex max-w-full min-w-0 items-center gap-2 border-0 bg-transparent p-0 text-left font-serif text-[0.9375rem] font-medium leading-snug text-ink-700/88 no-underline decoration-ink-500/0 underline-offset-[6px] transition-[color,text-decoration-color] duration-200 ease-out hover:text-ink-900/92 hover:underline hover:decoration-ink-500/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/28 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment-50 sm:text-[1rem]"
+                  title={ctaTitle}
+                  aria-label={ctaAriaLabel ?? undefined}
+                >
+                  <span className="min-w-0">{ctaLabel}</span>
+                  {!loading ? (
+                    <ArrowRight
+                      className="h-3.5 w-3.5 shrink-0 text-accent-600/90 transition-[transform,color] duration-200 ease-out group-hover/cta:translate-x-[3px] group-hover/cta:text-accent-600"
+                      strokeWidth={2}
+                      aria-hidden
+                    />
+                  ) : null}
+                </button>
+              </div>
             </div>
 
             {preset === "custom" ? (
-              <div className={`${pillWrapClass} ${calendarOpen ? "z-[100]" : ""}`}>
-                <button
-                  ref={pillRef}
-                  type="button"
-                  onClick={() => setCalendarOpen(true)}
-                  className={pillBtnClass}
-                >
-                  {formatNarrativeCustomPill(customFrom, customTo)}
-                </button>
-                <NarrativeDateRangePopover
-                  anchorRef={pillRef}
-                  open={calendarOpen}
-                  onClose={() => setCalendarOpen(false)}
-                  fromISO={customFrom}
-                  toISO={customTo}
-                  onApply={(from, to) => {
-                    onCustomFromChange(from);
-                    onCustomToChange(to);
-                  }}
-                />
-              </div>
+              <NarrativeDateRangePopover
+                anchorRef={pillRef}
+                open={calendarOpen}
+                onClose={() => setCalendarOpen(false)}
+                fromISO={customFrom}
+                toISO={customTo}
+                onApply={(from, to) => {
+                  onCustomFromChange(from);
+                  onCustomToChange(to);
+                }}
+              />
             ) : null}
-          </div>
-          <div className="w-full shrink-0 pt-0.5 sm:w-auto sm:self-start">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handlePrimaryClick}
-              className={`${ctaClass} !mt-0 w-full justify-center sm:w-auto`}
-              title={ctaTitle}
-              aria-label={ctaAriaLabel ?? undefined}
-            >
-              {!journalTone ? (
-                <Sparkles className={iconClass} strokeWidth={2} aria-hidden />
-              ) : null}
-              <span className="min-w-0 text-balance">{ctaLabel}</span>
-            </button>
           </div>
         </div>
       ) : (
         <>
           <div className={selectorClass}>
             <span
-              className={`inline-flex flex-wrap items-center gap-y-1 ${alignStart ? "justify-start" : "justify-center"}`}
+              className={`inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-1 ${alignStart ? "justify-start" : "justify-center"}`}
             >
               {segments.map((seg, i) => (
-                <span key={seg.value}>
+                <span key={seg.value} className="inline-flex items-baseline">
                   {i > 0 ? (
-                    <span
-                      className="mx-2 select-none font-normal text-ink-400/75"
-                      aria-hidden
-                    >
+                    <span className="mr-1.5 select-none text-ink-300/80" aria-hidden>
                       ·
                     </span>
                   ) : null}
@@ -341,12 +450,12 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
 
     return (
       <div
-        className={`w-full ${alignStart ? "max-w-xl text-left" : `mx-auto text-center ${compact ? (journalTone ? "max-w-xl" : "max-w-md") : "max-w-lg"}`}`}
+        className={`w-full ${journalTone && compact && alignStart ? "max-w-full text-left" : alignStart ? "max-w-xl text-left" : `mx-auto text-center ${compact ? (journalTone ? "max-w-full" : "max-w-md") : "max-w-lg"}`}`}
       >
         <div className={`flex flex-col ${alignStart ? "items-start" : "items-center"}`}>
-          <p className={labelClass}>
-            {journalTone && compact ? "Gather another span of work" : "Tell a story about"}
-          </p>
+          {!(journalTone && compact) ? (
+            <p className={labelClass}>Tell a story about</p>
+          ) : null}
 
           {rangeAndCtaBlock}
 
@@ -393,36 +502,43 @@ export const ChapterScopeComposer = forwardRef<ChapterScopeComposerHandle, Props
             </>
           ) : (
             <>
-              <p className={helperClass}>
-                {compact
-                  ? `Uses your ${activityLabel} activity for the period you choose.`
-                  : (
-                    <>
-                      Uses your {activityLabel} activity for the period you choose
-                      {showPastChaptersLink && onOpenPastChapters ? (
-                        <>
-                          {" "}
-                          ·{" "}
-                          <button type="button" onClick={onOpenPastChapters} className={linkClass}>
-                            Earlier chapters
-                          </button>
-                        </>
-                      ) : null}
-                      {" "}
-                      ·{" "}
-                      <button type="button" onClick={onOpenSetup} className={linkClass}>
-                        Manage connection
-                      </button>
-                    </>
-                  )}
-              </p>
-              {localWriterStatus ? (
-                <div className={`mt-2 flex ${alignStart ? "justify-start" : "justify-center"}`}>
+              {!(journalTone && compact) ? (
+                <p className={helperClass}>
+                  {compact
+                    ? `Uses your ${activityLabel} activity for the period you choose.`
+                    : (
+                      <>
+                        Uses your {activityLabel} activity for the period you choose
+                        {showPastChaptersLink && onOpenPastChapters ? (
+                          <>
+                            {" "}
+                            ·{" "}
+                            <button type="button" onClick={onOpenPastChapters} className={linkClass}>
+                              Earlier chapters
+                            </button>
+                          </>
+                        ) : null}
+                        {" "}
+                        ·{" "}
+                        <button type="button" onClick={onOpenSetup} className={linkClass}>
+                          Manage connection
+                        </button>
+                      </>
+                    )}
+                </p>
+              ) : null}
+              {localWriterStatus &&
+              !(journalTone && compact && (localWriterStatus === "ready" || localWriterStatus === "server_running_cli_missing")) ? (
+                <div
+                  className={`flex w-full ${journalTone && compact ? "mt-6 pt-0.5" : "mt-2"} ${alignStart ? "justify-start" : "justify-center"}`}
+                >
                   <LocalWriterStatusDot
                     status={localWriterStatus}
                     onRetry={onRetryLocalWriter}
                     onOpenSetup={onOpenSetup}
                     showActions={!compact}
+                    quiet={journalTone && compact}
+                    className={journalTone && compact ? "opacity-[0.78]" : undefined}
                   />
                 </div>
               ) : null}

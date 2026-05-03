@@ -87,9 +87,9 @@ export function isCacheFresh(
 export function statusLabel(status: LocalWriterStatus): string {
   switch (status) {
     case "ready":
-      return "Local writer ready";
+      return "Your local writer is ready";
     case "server_running_cli_missing":
-      return "Local writer ready (CLI missing)";
+      return "Your local writer is ready (CLI optional)";
     case "checking":
       return "Checking local writer\u2026";
     case "not_installed":
@@ -102,6 +102,30 @@ export function statusLabel(status: LocalWriterStatus): string {
       return "Model missing";
     case "error":
       return "Local writer unavailable";
+    default:
+      return "Checking local writer\u2026";
+  }
+}
+
+/** Shorter copy for manuscript-style UI (continuation chapter). */
+export function statusLabelBrief(status: LocalWriterStatus): string {
+  switch (status) {
+    case "ready":
+      return "Local writer ready";
+    case "server_running_cli_missing":
+      return "Local writer ready";
+    case "checking":
+      return "Checking local writer\u2026";
+    case "not_installed":
+      return "Install Ollama";
+    case "not_running":
+      return "Start Ollama";
+    case "endpoint_unreachable":
+      return "Writer unreachable";
+    case "model_missing":
+      return "Model missing";
+    case "error":
+      return "Writer unavailable";
     default:
       return "Checking local writer\u2026";
   }

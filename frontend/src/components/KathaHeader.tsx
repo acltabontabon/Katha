@@ -12,7 +12,7 @@ type Props = {
 
 export function KathaHeader({ trailing, version }: Props) {
   return (
-    <header className="mb-6 w-full pb-6">
+    <header className="mb-6 w-full px-4 pb-6 sm:px-5">
       <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4 pr-2">
           <motion.div
@@ -45,7 +45,7 @@ export function KathaHeader({ trailing, version }: Props) {
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.08, duration: 0.28 }}
-              className="max-w-lg font-sans text-sm leading-relaxed text-ink-500 sm:text-[0.95rem]"
+              className="max-w-lg font-sans text-sm leading-relaxed text-ink-500/95 sm:text-[0.95rem]"
             >
               Your work already has a story—hidden in commits, notes, and fixes. Katha gathers those
               fragments and shapes them into a chapter you can revisit when it matters.

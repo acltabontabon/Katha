@@ -35,7 +35,6 @@ import { archiveChapterPlacing } from "./lib/chapterUtils";
 import { AppShell } from "./components/AppShell";
 import { ChapterHero } from "./components/ChapterHero";
 import { ChapterPageTransition } from "./components/ChapterPageTransition";
-import { ChapterJournalActions } from "./components/ChapterJournalActions";
 import { ContinueStorySection } from "./components/ContinueStorySection";
 import { EmptyStoryState } from "./components/EmptyStoryState";
 import { KathaHeader } from "./components/KathaHeader";
@@ -1147,17 +1146,6 @@ function App() {
     setShowSetupScreen(false);
   }, []);
 
-  const openConnectionSettings = useCallback(() => {
-    const ctx = startupContextRef.current;
-    if (ctx?.githubConnected || ctx?.gitlabConnected) {
-      void refreshActiveSourceFromBackend();
-      setSettingsInitialTab("sources");
-      setSettingsOpen(true);
-    } else {
-      setShowSetupScreen(true);
-    }
-  }, [refreshActiveSourceFromBackend]);
-
   const openLocalWriterSettings = useCallback(() => {
     const ctx = startupContextRef.current;
     if (ctx?.githubConnected || ctx?.gitlabConnected) {
@@ -1183,7 +1171,7 @@ function App() {
     [],
   );
 
-  const applyWriterModelFromSettings = useCallback(async (model: string) => {
+  const applyWriterModelFromSettings = useCallback(async (model: string): Promise<boolean> => {
     try {
       await SetWriterModel(model);
       setWriterModelApplyError("");
@@ -1192,8 +1180,10 @@ function App() {
       }
       const probe = await CheckLocalWriter();
       applyCheckLocalWriterResult(probe);
+      return true;
     } catch (e) {
       setWriterModelApplyError(`${e}`);
+      return false;
     }
   }, [applyCheckLocalWriterResult]);
 
@@ -1512,9 +1502,13 @@ function App() {
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
               <div
-                className={`grid items-start gap-x-10 gap-y-0 xl:gap-x-12 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_min(200px,18vw)]"}`}
+                className={`grid items-start gap-x-8 gap-y-0 xl:gap-x-10 ${focusMode ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_min(228px,20vw)]"}`}
               >
-                <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-1">
+                <div
+                  className={`min-w-0 w-full max-w-4xl xl:col-start-1 xl:row-start-1 ${
+                    focusMode ? "mx-auto" : "ml-0 mr-auto"
+                  }`}
+                >
                   <KathaHeader
                     version={appSemVer}
                     trailing={
@@ -1534,21 +1528,18 @@ function App() {
                             <Settings className="h-4 w-4" strokeWidth={1.65} aria-hidden />
                           </button>
                           {active ? (
-                            <>
-                              <button
-                                type="button"
-                                aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
-                                title={focusMode ? "Exit focus mode" : "Focus mode"}
-                                aria-pressed={focusMode}
-                                onClick={() => setFocusMode((v) => !v)}
-                                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent shadow-none transition-colors duration-150 hover:bg-stone-200/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300/80 ${
-                                  focusMode ? "text-stone-700 ring-1 ring-stone-300/60" : "text-stone-400 hover:text-stone-700"
-                                }`}
-                              >
-                                <Focus className="h-4 w-4" strokeWidth={1.65} aria-hidden />
-                              </button>
-                              <ChapterJournalActions onOpenSettings={openConnectionSettings} />
-                            </>
+                            <button
+                              type="button"
+                              aria-label={focusMode ? "Exit focus mode" : "Focus mode"}
+                              title={focusMode ? "Exit focus mode" : "Focus mode"}
+                              aria-pressed={focusMode}
+                              onClick={() => setFocusMode((v) => !v)}
+                              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent shadow-none transition-colors duration-150 hover:bg-stone-200/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-300/80 ${
+                                focusMode ? "text-stone-700 ring-1 ring-stone-300/60" : "text-stone-400 hover:text-stone-700"
+                              }`}
+                            >
+                              <Focus className="h-4 w-4" strokeWidth={1.65} aria-hidden />
+                            </button>
                           ) : null}
                         </div>
                       ) : null
@@ -1556,7 +1547,11 @@ function App() {
                   />
                 </div>
 
-                <div className="min-w-0 mx-auto w-full max-w-4xl xl:col-start-1 xl:row-start-2">
+                <div
+                  className={`min-w-0 w-full max-w-4xl xl:col-start-1 xl:row-start-2 ${
+                    focusMode ? "mx-auto" : "ml-0 mr-auto"
+                  }`}
+                >
                   {storyAlerts}
                   {loading && active ? (
                     <GenerationLoadingCard
@@ -1596,7 +1591,10 @@ function App() {
                         resetKey={activeChapterPresentationKey}
                         onRetry={() => void write()}
                       >
-                        <div ref={chapterTopRef}>
+                        <div
+                          ref={chapterTopRef}
+                          className={`min-w-0 w-full px-4 sm:px-5 ${focusMode ? "mx-auto" : "ml-0 mr-auto"}`}
+                        >
                           <ChapterPageTransition
                             chapterId={active.id}
                             direction={chapterPageDirection}
@@ -1615,24 +1613,26 @@ function App() {
                           </ChapterPageTransition>
                         </div>
                       </ChapterRenderBoundary>
-                      <ContinueStorySection
-                        ref={continueSectionRef}
-                        preset={preset}
-                        onPresetChange={(v) => void applyPreset(v)}
-                        customFrom={customFrom}
-                        customTo={customTo}
-                        onCustomFromChange={setCustomFrom}
-                        onCustomToChange={setCustomTo}
-                        loading={loading}
-                        onPrimaryAction={() => void write()}
-                        progress={loading ? genProgress ?? INITIAL_GENERATION_PROGRESS : null}
-                        onOpenSetup={() => void openLocalWriterSettings()}
-                        onOpenPastChapters={() => setPastDrawerOpen(true)}
-                        showPastChaptersLink={!focusMode && !isXlViewport}
-                        localWriterStatus={localWriterStatus}
-                        onRetryLocalWriter={() => void runReadinessProbe()}
-                        generationIndeterminate={genIndeterminate}
-                      />
+                      <div className={`min-w-0 w-full px-4 sm:px-5 ${focusMode ? "mx-auto" : "ml-0 mr-auto"}`}>
+                        <ContinueStorySection
+                          ref={continueSectionRef}
+                          preset={preset}
+                          onPresetChange={(v) => void applyPreset(v)}
+                          customFrom={customFrom}
+                          customTo={customTo}
+                          onCustomFromChange={setCustomFrom}
+                          onCustomToChange={setCustomTo}
+                          loading={loading}
+                          onPrimaryAction={() => void write()}
+                          progress={loading ? genProgress ?? INITIAL_GENERATION_PROGRESS : null}
+                          onOpenSetup={() => void openLocalWriterSettings()}
+                          onOpenPastChapters={() => setPastDrawerOpen(true)}
+                          showPastChaptersLink={!focusMode && !isXlViewport}
+                          localWriterStatus={localWriterStatus}
+                          onRetryLocalWriter={() => void runReadinessProbe()}
+                          generationIndeterminate={genIndeterminate}
+                        />
+                      </div>
                     </>
                   ) : null}
                 </div>
@@ -1689,13 +1689,8 @@ function App() {
         githubVerifying={githubVerifying}
         gitlabVerification={gitlabVerification}
         gitlabVerifying={gitlabVerifying}
-        localWriterStatus={localWriterStatus}
         localAIDiagnostics={localAIDiagnostics}
         localWriterMeta={localWriterMeta}
-        onRecheckLocalWriter={() => void runReadinessProbe()}
-        setupProbeBusy={setupProbeBusy}
-        onRunModelTest={() => void runModelTest()}
-        setupModelTesting={setupModelTesting}
         onApplyWriterModel={applyWriterModelFromSettings}
         writerModelApplyError={writerModelApplyError}
         onClearWriterModelApplyError={() => setWriterModelApplyError("")}

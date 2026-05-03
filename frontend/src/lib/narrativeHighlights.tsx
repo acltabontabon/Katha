@@ -54,7 +54,7 @@ export function highlightNarrative(
     result.push(
       <span
         key={`${match}-${offset}`}
-        className="decoration-accent-400/90 underline underline-offset-4 text-ink-800"
+        className="text-ink-800 underline decoration-accent-600/45 underline-offset-[5px] transition-colors"
       >
         {match}
       </span>,
