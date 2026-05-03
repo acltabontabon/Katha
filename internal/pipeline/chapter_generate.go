@@ -105,7 +105,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 	if brief != nil {
 		pb = brief.PromptBlock()
 	}
-	userPrompt := prompt.BuildChapterUserPromptWithBrief(rangeLabel, writingMode, req.ChapterOrdinal, mat, pb, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints)
+	userPrompt := prompt.BuildChapterUserPromptWithBrief(rangeLabel, writingMode, mat, pb)
 
 	yearTD := writingMode == "year_to_date"
 	stage1Diag := domain.GenerationStageDiagnostics{
@@ -213,9 +213,9 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 	if emit != nil {
 		emit(domain.GenerationProgress{Stage: "validation", Label: "Validating grounded writing..."})
 	}
-	relax := quality.ComputeSimilarityRelaxContext(rangeActivity.Range, mat.Fragments, req.RecentDedup)
+	relax := quality.ComputeSimilarityRelaxContext(rangeActivity.Range, mat.Fragments)
 	validateCh := func(opts *quality.ChapterValidateOpts) quality.ChapterValidationIssues {
-		return quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, rangeActivity.Range, writingMode, relax, opts)
+		return quality.ValidateGeneratedChapter(ch, mat.Thread, mat.Fragments, writingMode, relax, opts)
 	}
 	firstIssues := validateCh(nil)
 	origTitle := strings.TrimSpace(ch.Title)
@@ -233,7 +233,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		}
 		chTitle, titleDiags, titleErr := quality.RepairChapterTitle(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, ch, firstIssues.Title, writingMode, rangeLabel, rangeActivity.Range, briefBlock, req.RecentTitles, generation.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+		}, modelName, ch, firstIssues.Title, writingMode, rangeLabel, rangeActivity.Range, briefBlock, generation.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
 			generation.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
 		})
 		contentRepairDiags = append(contentRepairDiags, titleDiags...)
@@ -261,7 +261,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		bodyJoined := strings.Join(ch.Body, "\n\n")
 		repairedCh, closingFields, repairDiags, repairErr := quality.RepairChapter(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, ch, midIssues, writingMode, rangeLabel, rangeActivity.Range, string(matJSON), mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, strings.TrimSpace(ch.Title), strings.TrimSpace(ch.OpeningLine), bodyJoined, briefBlock, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
+		}, modelName, ch, midIssues, writingMode, rangeLabel, rangeActivity.Range, string(matJSON), mat.Fragments, strings.TrimSpace(ch.Title), strings.TrimSpace(ch.OpeningLine), bodyJoined, briefBlock, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
 			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
 		})
 		contentRepairDiags = append(contentRepairDiags, repairDiags...)
@@ -277,7 +277,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
 
 		if writingMode == "year_to_date" && afterIssues.Any() {
-			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, req.RecentTitles, req.RecentClosingLines, afterIssues, &diag)
+			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, afterIssues, &diag)
 			if opts != nil {
 				_ = validateCh(opts)
 			}
@@ -288,7 +288,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
 
 		if writingMode == "year_to_date" && afterIssues.Any() {
-			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, req.RecentTitles, req.RecentClosingLines, afterIssues, &diag)
+			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, afterIssues, &diag)
 			if opts != nil {
 				_ = validateCh(opts)
 			}
@@ -298,7 +298,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		diag.ContentRepairSucceeded = "none_needed"
 	}
 
-	quality.ApplyClosingLineOptionalDrop(&ch, &diag, mat.Thread, mat.Fragments, req.RecentTitles, req.RecentClosingLines, req.RecentArchiveHints, req.RecentDedup, rangeActivity.Range, writingMode, relax, nil)
+	quality.ApplyClosingLineOptionalDrop(&ch, &diag, mat.Thread, mat.Fragments, writingMode, relax, nil)
 	if diag.ContentRepairAttempted {
 		rem := validateCh(nil)
 		setContentRepairSucceeded(&diag, rem)

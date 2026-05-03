@@ -38,13 +38,17 @@ Rules for closingLine when non-null:
 - Must name a concrete anchor from the supplied material or chapter body (tool, repo, flow, slip detail).
 - Must read like a margin note (reflective, blunt, lightly funny, practical, or sharp)—not a title echo, not a near-paraphrase of carryForward.oneSentence or carryForward.takeaway, not vague "things improved".
 - No fake-depth shells (felt like, became real, it was a reminder that, this showed that, the chapter was about) unless the same sentence also uses a concrete hinge: because, when, once, after, by, instead of, or not … but.
-- Do not repeat or closely paraphrase recentClosingLines. Do not reuse the same sentence structure as currentClosingLine.
+- Do not reuse the same sentence structure as currentClosingLine.
 - Do not use "The month" / "This month" unless writingMode is monthly_arc.
 
 Do not reuse the same sentence structure. Pick a different style from the rejected one: blunt lesson, future-self note, lightly funny, product insight, or technical-but-human.
 
 Return only: {"closingLine": "..."} or {"closingLine": null}.`
 
+// RepairChapter targets the current draft's closing line. The prompt below
+// contains exclusively the current draft (title, opening, body, material) —
+// no prior chapter content is sent. Anti-repetition relies on the intrinsic
+// banned-shape rules in closingRepairSystem.
 func RepairChapter(
 	ctx context.Context,
 	caller generation.ModelCaller,
@@ -56,7 +60,6 @@ func RepairChapter(
 	currentRange domain.TimeRange,
 	materialJSON string,
 	frags []domain.MaterialFragment,
-	recentTitles, recentClosing, recentHints []string,
 	chapterTitle, openingLine, bodyJoined, yearBriefPromptBlock string,
 	extractJSON func(string) (string, generation.JSONExtractionDiagnostics, error),
 	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, generation.JSONExtractionDiagnostics, string),
@@ -74,7 +77,6 @@ func RepairChapter(
 			hints = append(hints, s)
 		}
 	}
-	rc, _ := json.Marshal(recentClosing)
 	iss, _ := json.Marshal(issues.ClosingLine)
 	cfOne := ""
 	cfTakeaway := ""
@@ -89,10 +91,6 @@ func RepairChapter(
 	mj := domain.TruncateRunes(strings.TrimSpace(materialJSON), 8000)
 	body := domain.TruncateRunes(strings.TrimSpace(bodyJoined), 8000)
 	yb := domain.TruncateRunes(strings.TrimSpace(yearBriefPromptBlock), 6000)
-	hintsJoined := strings.Join(recentHints, "\n")
-	hintsJoined = domain.TruncateRunes(hintsJoined, 1500)
-	rt, _ := json.Marshal(recentTitles)
-	rh, _ := json.Marshal([]string{hintsJoined})
 	user := fmt.Sprintf(`writingMode: %s
 rangeLabel: %s
 rangeStartUTC: %s
@@ -105,9 +103,6 @@ materialJSON (trimmed): %s
 materialRepoHints: %s
 carryForward.oneSentence (do not copy or near-paraphrase as closingLine): %q
 carryForward.takeaway (field_note; do not copy or near-paraphrase): %q
-recentClosingLines JSON (do not repeat or closely paraphrase): %s
-recentTitles JSON (do not echo as closingLine): %s
-recentArchiveHints JSON (rotate vocabulary away from these): %s
 validationIssues JSON: %s
 currentClosingLine: %q
 
@@ -124,9 +119,6 @@ Return JSON only: {"closingLine": "<one sentence, 8–28 words, or null>"}`,
 		strings.Join(hints, ", "),
 		cfOne,
 		cfTakeaway,
-		string(rc),
-		string(rt),
-		string(rh),
 		string(iss),
 		cur,
 	)

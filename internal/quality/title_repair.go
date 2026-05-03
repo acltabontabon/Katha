@@ -18,6 +18,9 @@ The title must read like a human journal chapter name: grounded, specific, not c
 Do not list project names. Capture movement: what became clearer, less fragile, more connected, more usable, or more real. Prefer concrete verbs and nouns.`
 
 // RepairChapterTitle calls the model once to replace an invalid title. Body and carryForward are unchanged.
+//
+// In-run only: the prompt below contains exclusively the current draft's
+// title, body, and material-derived brief. No prior chapter titles are sent.
 func RepairChapterTitle(
 	ctx context.Context,
 	caller generation.ModelCaller,
@@ -28,7 +31,6 @@ func RepairChapterTitle(
 	rangeLabel string,
 	currentRange domain.TimeRange,
 	briefBlock string,
-	recentTitles []string,
 	extractJSON func(string) (string, generation.JSONExtractionDiagnostics, error),
 	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, generation.JSONExtractionDiagnostics, string),
 ) (domain.ChapterNarrative, []domain.GenerationStageDiagnostics, error) {
@@ -47,7 +49,6 @@ func RepairChapterTitle(
 		bodyStr = bodyStr[:4500] + "…"
 	}
 	iss, _ := json.Marshal(titleIssues)
-	rt, _ := json.Marshal(recentTitles)
 	bb := strings.TrimSpace(briefBlock)
 	if len(bb) > 3500 {
 		bb = bb[:3500] + "…"
@@ -60,7 +61,6 @@ rangeStartUTC: %s
 rangeEndUTC: %s
 validationIssues JSON: %s
 currentTitle: %q
-recentTitles JSON (do not repeat or mimic): %s
 yearBriefOrEmpty: %s
 chapterBody (for grounding only; do not rewrite):
 %s`,
@@ -70,7 +70,6 @@ chapterBody (for grounding only; do not rewrite):
 		currentRange.To.UTC().Format(time.RFC3339Nano),
 		string(iss),
 		strings.TrimSpace(ch.Title),
-		string(rt),
 		bb,
 		bodyStr,
 	)

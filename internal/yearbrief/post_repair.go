@@ -5,6 +5,8 @@ import (
 	"github.com/acltabontabon/katha/internal/quality"
 )
 
-func PolishYTDAfterContentRepair(ch *domain.ChapterNarrative, mat *domain.ChapterMaterial, brief *YearBrief, recentTitles, recentClosing []string, after quality.ChapterValidationIssues, diag *domain.GenerationDiagnostics) *quality.ChapterValidateOpts {
+// PolishYTDAfterContentRepair is a no-op stub retained for the pipeline call
+// site. Generation is stateless, so prior chapter context is never consulted.
+func PolishYTDAfterContentRepair(ch *domain.ChapterNarrative, mat *domain.ChapterMaterial, brief *YearBrief, after quality.ChapterValidationIssues, diag *domain.GenerationDiagnostics) *quality.ChapterValidateOpts {
 	return nil
 }

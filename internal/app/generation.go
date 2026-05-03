@@ -143,21 +143,19 @@ func (a *App) generateFromRaw(tr domain.TimeRange, raw []domain.RawActivity, act
 		Detail:   "Ready for the writer",
 	})
 
-	recentTitles, _ := a.chapterRepo.RecentChapterTitles(a.ctx, 10)
-	recentClosing, _ := a.chapterRepo.RecentChapterClosingLines(a.ctx, 10)
-	recentHints, _ := a.chapterRepo.RecentChapterNarrativeHints(a.ctx, 5)
-	recentDedup, _ := a.chapterRepo.RecentChaptersForDedup(a.ctx, 10)
+	// Each Katha generation is fully stateless toward Ollama: prior chapter
+	// titles, closing lines, narrative hints, and dedup metadata are NOT loaded
+	// or sent in any prompt. The only "memory" available to the model is the
+	// current range's activity (and, during in-run repair, the current draft).
+	// ChapterOrdinal is still computed for storage/display but is not surfaced
+	// to the model as a continuation cue.
 	existingChapters, _ := a.chapterRepo.ListRecentChapters(a.ctx, 2000)
 	chapterOrdinal := len(existingChapters) + 1
 	req := domain.GenerationRequest{
-		PreferOllama:       true,
-		ModelName:          modelName,
-		Debug:              generationDebugEnabled(),
-		RecentTitles:       recentTitles,
-		RecentClosingLines: recentClosing,
-		RecentArchiveHints: recentHints,
-		RecentDedup:        recentDedup,
-		ChapterOrdinal:     chapterOrdinal,
+		PreferOllama:   true,
+		ModelName:      modelName,
+		Debug:          generationDebugEnabled(),
+		ChapterOrdinal: chapterOrdinal,
 		OnGenerationProgress: func(p domain.GenerationProgress) {
 			a.emitGenerationProgress(p)
 		},

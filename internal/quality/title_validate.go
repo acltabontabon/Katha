@@ -3,12 +3,9 @@ package quality
 import (
 	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/acltabontabon/katha/internal/domain"
 )
-
-const titleNearDuplicateJaccard = 0.85
 
 // repoListTitleRE matches "Foo, Bar, and Baz" style catalog titles (capitalized headwords).
 var repoListTitleRE = regexp.MustCompile(`^[A-Z][\w-]*,\s+[A-Z][\w-]*,\s+and\s+.+$`)
@@ -206,13 +203,14 @@ func titleGenericNounPile(title string) bool {
 	return false
 }
 
+// validateChapterTitle checks the title against this run's material only.
+// Comparisons against prior saved chapter titles are intentionally absent:
+// generation is stateless, so anti-repetition relies on the intrinsic
+// rules below (banned phrases, corporate vocabulary, generic noun piles).
 func validateChapterTitle(
 	ch domain.ChapterNarrative,
 	thread domain.MaterialThread,
 	frags []domain.MaterialFragment,
-	recentTitles []string,
-	recentDedup []domain.RecentChapterDedup,
-	currentRange domain.TimeRange,
 	writingMode string,
 ) []string {
 	title := strings.TrimSpace(ch.Title)
@@ -266,76 +264,6 @@ func validateChapterTitle(
 		}
 	}
 
-	// Recent titles: exact and near-duplicate (allow reuse only when SameChapterIdentity matches a row).
-	titleNorm := normalizeTitleForDedup(title)
-	if titleNorm != "" {
-		allowedExactReuse := false
-		exactDupDifferentIdentity := false
-		for _, prev := range recentDedup {
-			prevTitle := strings.TrimSpace(prev.Title)
-			if prevTitle == "" {
-				continue
-			}
-			prevNorm := normalizeTitleForDedup(prevTitle)
-			if prevNorm == "" || prevNorm != titleNorm {
-				continue
-			}
-			if domain.SameChapterIdentity(currentRange, frags, prev) {
-				allowedExactReuse = true
-			} else {
-				exactDupDifferentIdentity = true
-			}
-		}
-		if exactDupDifferentIdentity {
-			issues = append(issues, "title: duplicates a recent chapter title for a different range or material")
-		} else {
-			for _, prev := range recentDedup {
-				prevTitle := strings.TrimSpace(prev.Title)
-				if prevTitle == "" {
-					continue
-				}
-				if domain.SameChapterIdentity(currentRange, frags, prev) {
-					continue
-				}
-				prevNorm := normalizeTitleForDedup(prevTitle)
-				if prevNorm == titleNorm {
-					continue
-				}
-				if j := jaccardWordSets(wordTokens(title), wordTokens(prevTitle)); j >= titleNearDuplicateJaccard {
-					issues = append(issues, "title: too similar to a recent chapter title for a different range or material")
-					break
-				}
-			}
-		}
-		if !allowedExactReuse && !exactDupDifferentIdentity {
-			for _, rt := range recentTitles {
-				rt = strings.TrimSpace(rt)
-				if rt == "" {
-					continue
-				}
-				if normalizeTitleForDedup(rt) == titleNorm {
-					issues = append(issues, "title: matches a recent chapter title")
-					break
-				}
-			}
-		}
-	}
-
 	_ = writingMode // reserved for range-specific tuning
 	return issues
-}
-
-func normalizeTitleForDedup(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	fields := strings.Fields(s)
-	for i := range fields {
-		fields[i] = strings.TrimFunc(fields[i], func(r rune) bool {
-			return unicode.IsPunct(r) || unicode.IsSymbol(r)
-		})
-		fields[i] = strings.ToLower(fields[i])
-	}
-	return strings.Join(fields, " ")
 }

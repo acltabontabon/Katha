@@ -30,14 +30,16 @@ type SimilarityRelaxContext struct {
 	RelaxRecentSimilarity bool
 }
 
-func ValidateGeneratedChapter(ch domain.ChapterNarrative, thread domain.MaterialThread, frags []domain.MaterialFragment, recentTitles []string, recentClosing []string, recentHints []string, recentDedup []domain.RecentChapterDedup, currentRange domain.TimeRange, writingMode string, relax SimilarityRelaxContext, opts *ChapterValidateOpts) ChapterValidationIssues {
-	_ = recentClosing
-	_ = recentHints
+// ValidateGeneratedChapter checks a freshly generated chapter against the
+// current run's material only. It does not consult prior chapter titles,
+// closings, or dedup metadata: every Katha generation is stateless toward
+// previous runs.
+func ValidateGeneratedChapter(ch domain.ChapterNarrative, thread domain.MaterialThread, frags []domain.MaterialFragment, writingMode string, relax SimilarityRelaxContext, opts *ChapterValidateOpts) ChapterValidationIssues {
 	_ = relax
 	_ = opts
 	var iss ChapterValidationIssues
-	iss.Title = validateChapterTitle(ch, thread, frags, recentTitles, recentDedup, currentRange, writingMode)
-	iss.ClosingLine = validateClosingLine(ch, thread, frags, recentDedup, currentRange, writingMode)
+	iss.Title = validateChapterTitle(ch, thread, frags, writingMode)
+	iss.ClosingLine = validateClosingLine(ch, thread, frags, writingMode)
 	return iss
 }
 
@@ -55,7 +57,10 @@ func FlattenChapterValidationIssues(iss ChapterValidationIssues) []string {
 	return out
 }
 
-func ComputeSimilarityRelaxContext(current domain.TimeRange, currentFrags []domain.MaterialFragment, recent []domain.RecentChapterDedup) SimilarityRelaxContext {
+// ComputeSimilarityRelaxContext is retained for forward-compatibility but no
+// longer consults prior chapters: with stateless generation, similarity to
+// previously generated chapters is not part of validation.
+func ComputeSimilarityRelaxContext(current domain.TimeRange, currentFrags []domain.MaterialFragment) SimilarityRelaxContext {
 	return SimilarityRelaxContext{}
 }
 

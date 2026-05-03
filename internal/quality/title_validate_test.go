@@ -20,7 +20,6 @@ func threadAndFrags() (domain.MaterialThread, []domain.MaterialFragment) {
 
 func TestValidateChapterTitle_invalidRepoListsAndGeneric(t *testing.T) {
 	thread, frags := threadAndFrags()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)}
 	cases := []struct {
 		title string
 	}{
@@ -33,7 +32,7 @@ func TestValidateChapterTitle_invalidRepoListsAndGeneric(t *testing.T) {
 	}
 	for _, tc := range cases {
 		ch := domain.ChapterNarrative{Title: tc.title, Body: []string{"p."}}
-		iss := validateChapterTitle(ch, thread, frags, nil, nil, tr, "chapter")
+		iss := validateChapterTitle(ch, thread, frags, "chapter")
 		if len(iss) == 0 {
 			t.Fatalf("expected invalid title %q", tc.title)
 		}
@@ -42,7 +41,6 @@ func TestValidateChapterTitle_invalidRepoListsAndGeneric(t *testing.T) {
 
 func TestValidateChapterTitle_validExamples(t *testing.T) {
 	thread, frags := threadAndFrags()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)}
 	valid := []string{
 		"The Setup Started to Hold",
 		"Making the Local Writer Feel Real",
@@ -52,7 +50,7 @@ func TestValidateChapterTitle_validExamples(t *testing.T) {
 	}
 	for _, title := range valid {
 		ch := domain.ChapterNarrative{Title: title, Body: []string{"p1.", "p2."}}
-		iss := validateChapterTitle(ch, thread, frags, nil, nil, tr, "chapter")
+		iss := validateChapterTitle(ch, thread, frags, "chapter")
 		if len(iss) > 0 {
 			t.Fatalf("expected valid title %q, got %v", title, iss)
 		}
@@ -61,80 +59,23 @@ func TestValidateChapterTitle_validExamples(t *testing.T) {
 
 func TestValidateChapterTitle_oneProjectWithStoryAngle(t *testing.T) {
 	thread, frags := threadAndFrags()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)}
 	ch := domain.ChapterNarrative{Title: "Katha's First Run Got Less Fragile", Body: []string{"x"}}
-	iss := validateChapterTitle(ch, thread, frags, nil, nil, tr, "chapter")
+	iss := validateChapterTitle(ch, thread, frags, "chapter")
 	if len(iss) > 0 {
 		t.Fatalf("expected valid possessive arc title, got %v", iss)
 	}
 }
 
-func TestValidateChapterTitle_duplicateDisallowedAcrossWeeklyMonthly(t *testing.T) {
+// Stateless contract: previously generated chapter titles must not influence
+// validation. A title that exactly matches a hypothetical prior chapter is
+// accepted as long as it satisfies the intrinsic rules.
+func TestValidateChapterTitle_doesNotConsultPriorChapters(t *testing.T) {
 	thread, frags := threadAndFrags()
-	from := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
-	toW := time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)
-	trWeek := domain.TimeRange{Preset: domain.RangeWeekly, From: from, To: toW}
 	title := "The Setup Started to Hold"
-	recent := []domain.RecentChapterDedup{{
-		Title:           title,
-		RangePreset:     domain.RangeMonthly,
-		RangeStart:      from.Format(time.RFC3339Nano),
-		RangeEnd:        time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC).Format(time.RFC3339Nano),
-		MaterialSources: []string{"acme/katha", "acme/litmus"},
-	}}
 	ch := domain.ChapterNarrative{Title: title, Body: []string{"p."}}
-	iss := validateChapterTitle(ch, thread, frags, nil, recent, trWeek, "chapter")
-	if len(iss) == 0 {
-		t.Fatal("expected duplicate-title issue for overlapping week vs month identity")
-	}
-}
-
-func TestValidateChapterTitle_sameIdentityAllowsExactReuse(t *testing.T) {
-	thread, frags := threadAndFrags()
-	from := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
-	to := time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC)
-	tr := domain.TimeRange{Preset: domain.RangeMonthly, From: from, To: to}
-	title := "The Setup Started to Hold"
-	recent := []domain.RecentChapterDedup{{
-		Title:           title,
-		RangePreset:     domain.RangeMonthly,
-		RangeStart:      from.Format(time.RFC3339Nano),
-		RangeEnd:        to.Format(time.RFC3339Nano),
-		MaterialSources: []string{"acme/katha", "acme/litmus"},
-	}}
-	ch := domain.ChapterNarrative{Title: title, Body: []string{"p."}}
-	iss := validateChapterTitle(ch, thread, frags, nil, recent, tr, "monthly_arc")
+	iss := validateChapterTitle(ch, thread, frags, "chapter")
 	if len(iss) > 0 {
-		t.Fatalf("same chapter identity should allow exact title reuse, got %v", iss)
-	}
-}
-
-func TestValidateChapterTitle_nearDuplicateVsRecent(t *testing.T) {
-	thread, frags := threadAndFrags()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)}
-	prev := "The Local Writer Started Feeling Real"
-	recent := []domain.RecentChapterDedup{{
-		Title:           prev,
-		RangePreset:     domain.RangeWeekly,
-		RangeStart:      time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC).Format(time.RFC3339Nano),
-		RangeEnd:        time.Date(2026, 3, 7, 0, 0, 0, 0, time.UTC).Format(time.RFC3339Nano),
-		MaterialSources: []string{"other/repo"},
-	}}
-	ch := domain.ChapterNarrative{Title: prev + " Today", Body: []string{"p."}}
-	iss := validateChapterTitle(ch, thread, frags, nil, recent, tr, "chapter")
-	if len(iss) == 0 {
-		t.Fatal("expected near-duplicate title vs recent chapter")
-	}
-}
-
-func TestValidateChapterTitle_recentTitlesListWithoutDedup(t *testing.T) {
-	thread, frags := threadAndFrags()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)}
-	title := "When the Seams Became Visible"
-	ch := domain.ChapterNarrative{Title: title, Body: []string{"p."}}
-	iss := validateChapterTitle(ch, thread, frags, []string{title}, nil, tr, "chapter")
-	if len(iss) == 0 {
-		t.Fatal("expected collision with recentTitles when no identity match in dedup")
+		t.Fatalf("title should validate purely on its own merits, got %v", iss)
 	}
 }
 
@@ -150,9 +91,10 @@ func TestDeriveDeterministicChapterTitle_passesValidation(t *testing.T) {
 		}
 		ch2 := ch
 		ch2.Title = got
-		iss := validateChapterTitle(ch2, thread, frags, nil, nil, tr, mode)
+		iss := validateChapterTitle(ch2, thread, frags, mode)
 		if len(iss) > 0 {
 			t.Fatalf("derive title should validate mode=%s title=%q issues=%v", mode, got, iss)
 		}
 	}
+	_ = tr
 }

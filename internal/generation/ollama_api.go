@@ -69,6 +69,10 @@ func (g *OllamaJournalGenerator) CallOllama(ctx context.Context, modelName strin
 	return last, fmt.Errorf("ollama generate status %d: %s", lastCode, strings.TrimSpace(lastBody))
 }
 
+// OllamaNewGeneratePayload builds a self-contained /api/generate body. There
+// is no chat transcript and no carry-over between calls; the only context the
+// model sees is the system prompt, the user prompt, and inference options
+// supplied here.
 func OllamaNewGeneratePayload(modelName, systemPrompt, userPrompt string, keepAlive any, thinkFalse bool, format any, inference map[string]any) map[string]any {
 	payload := map[string]any{
 		"model":   modelName,

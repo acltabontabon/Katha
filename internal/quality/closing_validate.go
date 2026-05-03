@@ -9,12 +9,11 @@ import (
 )
 
 const (
-	closingLineMinWords              = 8
-	closingLineMaxWords              = 28
-	closingLineNearDuplicateJaccard  = 0.85
-	closingLineSimilarTitleJaccard   = 0.75
-	closingLineSimilarCarryJaccard   = 0.72
-	closingMaterialOverlapMin        = 0.16
+	closingLineMinWords            = 8
+	closingLineMaxWords            = 28
+	closingLineSimilarTitleJaccard = 0.75
+	closingLineSimilarCarryJaccard = 0.72
+	closingMaterialOverlapMin      = 0.16
 )
 
 var monthlyWordingRE = regexp.MustCompile(`(?i)\b(the month|this month)\b`)
@@ -294,12 +293,14 @@ func genericStockClosing(lower string, anchored bool) bool {
 	return false
 }
 
+// validateClosingLine checks the closing line against this run's material
+// only. Comparisons against prior saved chapter closing lines are
+// intentionally absent: generation is stateless and intrinsic banned-shape
+// rules above are the only anti-repetition signal.
 func validateClosingLine(
 	ch domain.ChapterNarrative,
 	thread domain.MaterialThread,
 	frags []domain.MaterialFragment,
-	recentDedup []domain.RecentChapterDedup,
-	currentRange domain.TimeRange,
 	writingMode string,
 ) []string {
 	if ch.ClosingLine == nil {
@@ -388,33 +389,6 @@ func validateClosingLine(
 					issues = append(issues, "closingLine: too similar to carryForward.takeaway")
 				}
 			}
-		}
-	}
-
-	norm := normalizeClosing(raw)
-	if norm == "" {
-		return issues
-	}
-
-	for _, prev := range recentDedup {
-		prevLine := strings.TrimSpace(prev.ClosingLine)
-		if prevLine == "" {
-			continue
-		}
-		if domain.SameChapterIdentity(currentRange, frags, prev) {
-			continue
-		}
-		prevNorm := normalizeClosing(prevLine)
-		if prevNorm == "" {
-			continue
-		}
-		if norm == prevNorm {
-			issues = append(issues, "closingLine: duplicates a recent chapter line for a different range or preset")
-			break
-		}
-		if j := jaccardWordSets(wordTokens(raw), wordTokens(prevLine)); j >= closingLineNearDuplicateJaccard {
-			issues = append(issues, "closingLine: too similar to a recent chapter line for a different range or preset")
-			break
 		}
 	}
 

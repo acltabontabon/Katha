@@ -137,16 +137,19 @@ func RepoSummaryProgressStart(current, total int) int {
 // RepoSummaryProgressComplete returns percent after finishing all repository summaries.
 func RepoSummaryProgressComplete() int { return 55 }
 
+// GenerationRequest is the per-call input for a chapter generation. It is
+// intentionally minimal: prompts to Ollama are built only from the current
+// range's activity. No prior chapter titles, closing lines, excerpts, or
+// dedup metadata are carried across runs (Ollama itself is stateless between
+// /api/generate calls; Katha does not inject continuity context).
 type GenerationRequest struct {
 	PreferOllama         bool
 	ModelName            string
 	Debug                bool
 	OnGenerationProgress func(GenerationProgress)
-	RecentTitles         []string
-	RecentClosingLines   []string
-	RecentArchiveHints   []string
-	RecentDedup          []RecentChapterDedup
-	ChapterOrdinal       int
+	// ChapterOrdinal is used only for storage/display, never surfaced to the
+	// model as a continuation cue.
+	ChapterOrdinal int
 }
 
 // GenerationDiagnostics is a slim record of one chapter generation call.

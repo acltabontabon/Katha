@@ -2,13 +2,15 @@ package prompt
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
-const recentNarrativeHintsMaxRunes = 1500
+// Each chapter is generated stateless: prompts here describe only the current
+// range's material. No prior chapter titles, closings, or excerpts are mixed
+// in, and the model is never told that this is a continuation of a numbered
+// series (Ollama does not persist memory between /api/generate calls anyway).
 
 const kathaChapterSystemPrompt = `You are Katha. The user's work already has a story; it is hidden in their development activity. You reveal it as a chapter they could have written about themselves looking back at the period.
 
@@ -33,43 +35,36 @@ func KathaChapterSystemPrompt() string {
 func BuildChapterUserPrompt(
 	rangeLabel string,
 	writingMode string,
-	chapterNum int,
 	material domain.ChapterMaterial,
-	recentTitles, recentClosing, recentHints []string,
 ) string {
-	return BuildChapterUserPromptWithBrief(rangeLabel, writingMode, chapterNum, material, "", recentTitles, recentClosing, recentHints)
+	return BuildChapterUserPromptWithBrief(rangeLabel, writingMode, material, "")
 }
 
 // BuildChapterUserPromptWithBrief is BuildChapterUserPrompt with an optional Year Brief block prepended for year_to_date mode.
+//
+// The prompt only references the current range's material. Anti-repetition
+// guidance is intrinsic ("avoid stock phrasing"); the model is never given a
+// list of previous chapter titles, closings, or excerpts.
 func BuildChapterUserPromptWithBrief(
 	rangeLabel string,
 	writingMode string,
-	chapterNum int,
 	material domain.ChapterMaterial,
 	briefPromptBlock string,
-	recentTitles, recentClosing, recentHints []string,
 ) string {
 	matJSON, _ := json.Marshal(material)
-	rt, _ := json.Marshal(recentTitles)
-	rc, _ := json.Marshal(recentClosing)
-	hintsJoined := strings.Join(recentHints, "\n")
-	hintsJoined = domain.TruncateRunes(hintsJoined, recentNarrativeHintsMaxRunes)
-	rh, _ := json.Marshal([]string{hintsJoined})
 
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("Chapter number: %d\nWriting mode: %s\nRange label: %s\n\n", chapterNum, writingMode, rangeLabel))
+	b.WriteString("Writing mode: ")
+	b.WriteString(writingMode)
+	b.WriteString("\nRange label: ")
+	b.WriteString(rangeLabel)
+	b.WriteString("\n\n")
 	if writingMode == "year_to_date" && briefPromptBlock != "" {
 		b.WriteString(briefPromptBlock)
 		b.WriteString("\n")
 	}
 	b.WriteString("Story material (fragments are factual slips for grounding the chapter and carryForward—do not paste fragment lists or commits into carryForward):\n")
 	b.WriteString(string(matJSON))
-	b.WriteString("\n\nrecentTitles (avoid repeating, closely mimicking, or the same meaning as recent titles—especially catalog-style or generic prep titles):\n")
-	b.WriteString(string(rt))
-	b.WriteString("\n\nrecentClosingLines (same field as chapter.closingLine—margin-note sentences; do not repeat text or reuse their sentence shapes; use null if none fits):\n")
-	b.WriteString(string(rc))
-	b.WriteString("\n\nrecentArchiveHints (titles and excerpts from prior chapters—rotate vocabulary and metaphors away from these):\n")
-	b.WriteString(string(rh))
 	b.WriteString(`
 
 Writing-mode tone:
@@ -138,8 +133,8 @@ func closingLineRules(writingMode string) string {
 - Must include at least one concrete anchor drawn from the story material (examples: repo or product name, setup wizard, Ollama, SFTP, date range, GitHub integration, LocalStack, key management, path segment, or slip detail from the fragments or Year Brief).
 - Must not paraphrase the title, summarize what happened in the chapter body, or claim only vague improvement without naming what changed.
 - Do not set closingLine to the same or near-paraphrase text as carryForward.oneSentence or carryForward.takeaway (field_note), or as chapter.title / chapter.openingLine.
-- Do not reuse text from recentClosingLines or mirror its sentence structures; before writing closingLine, avoid the shape of recent closing lines; if nothing strong fits, use null.
-- Allowed styles (pick one natural fit; rotate shapes across chapters): blunt lesson; future-self note; quiet reflection; lightly funny / casual; product insight; technical-but-human.
+- Avoid generic closing-line shapes regardless of any prior chapters; if nothing strong fits, use null.
+- Allowed styles (pick one natural fit): blunt lesson; future-self note; quiet reflection; lightly funny / casual; product insight; technical-but-human.
 - Banned shapes (do not use—the validator rejects them): "X stopped being Y and started …"; "X mattered because …"; "The real work was not X — it was Y"; "X only works when Y"; "path … could follow"; "someone could follow"; "could be trusted"; "the setup felt"; "pieces … fit"; quiet promise, quiet shaping, felt real, journey, pieces connecting, foundation laid, progress was made, tools began to take shape, the work was about, and similar stock phrasing.
 - Avoid fake-depth framing unless the same sentence includes a concrete hinge tying to the work: because, when, once, after, by, instead of, or a clear not … but contrast. Weak shells to avoid unless hinged: "X felt like Y", "X became real", "It was a reminder that …", "This showed that …", "The chapter was about …".
 - For closingLine, do not lean on path/thread/pieces metaphors unless tied to a named mechanism or tool from the material.

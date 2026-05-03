@@ -181,7 +181,11 @@ func (r *Repository) DeleteChapter(ctx context.Context, id string) error {
 	return err
 }
 
-// RecentChapterTitles returns titles for deduping generation prompts (newest first).
+// RecentChapterTitles returns titles from recent chapters (newest first).
+//
+// As of the stateless-generation change, this is no longer consulted by the
+// generation pipeline (prompts and validators do not see prior chapters).
+// It is retained for the archive UI and potential future, opt-in consumers.
 func (r *Repository) RecentChapterTitles(ctx context.Context, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 5
@@ -207,6 +211,10 @@ func (r *Repository) RecentChapterTitles(ctx context.Context, limit int) ([]stri
 }
 
 // RecentChapterClosingLines returns closingLine from recent chapters (newest first).
+//
+// As of the stateless-generation change, this is no longer consulted by the
+// generation pipeline. It remains available for the archive UI and future,
+// opt-in consumers.
 func (r *Repository) RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 10
@@ -245,7 +253,10 @@ type chapterJSONNarrativeHints struct {
 	} `json:"material"`
 }
 
-// RecentChapterNarrativeHints returns compact lines for writer deduplication (newest first).
+// RecentChapterNarrativeHints returns compact lines from recent chapters (newest first).
+//
+// As of the stateless-generation change, this is no longer consulted by the
+// generation pipeline. It remains available for archive/UI use.
 func (r *Repository) RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 5
@@ -297,6 +308,10 @@ type chapterJSONDedup struct {
 }
 
 // RecentChaptersForDedup returns recent chapters with range and material keys for overlap scoring (newest first).
+//
+// As of the stateless-generation change, this is no longer consulted by the
+// generation pipeline (validators no longer compare against prior chapters).
+// Retained for archive UI and potential future, opt-in consumers.
 func (r *Repository) RecentChaptersForDedup(ctx context.Context, limit int) ([]domain.RecentChapterDedup, error) {
 	if limit <= 0 {
 		limit = 10

@@ -11,9 +11,6 @@ func ApplyClosingLineOptionalDrop(
 	diag *domain.GenerationDiagnostics,
 	thread domain.MaterialThread,
 	frags []domain.MaterialFragment,
-	recentTitles, recentClosing, recentHints []string,
-	recentDedup []domain.RecentChapterDedup,
-	currentRange domain.TimeRange,
 	writingMode string,
 	relax SimilarityRelaxContext,
 	opts *ChapterValidateOpts,
@@ -21,7 +18,7 @@ func ApplyClosingLineOptionalDrop(
 	if ch == nil {
 		return
 	}
-	iss := ValidateGeneratedChapter(*ch, thread, frags, recentTitles, recentClosing, recentHints, recentDedup, currentRange, writingMode, relax, opts)
+	iss := ValidateGeneratedChapter(*ch, thread, frags, writingMode, relax, opts)
 	if len(iss.ClosingLine) == 0 {
 		return
 	}

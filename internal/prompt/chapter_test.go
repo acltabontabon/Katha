@@ -11,19 +11,19 @@ func TestBuildChapterUserPrompt(t *testing.T) {
 	material := domain.ChapterMaterial{
 		Thread: domain.MaterialThread{Label: "Thread", Summary: "Summary"},
 	}
-	recentTitles := []string{"Title 1"}
-	recentClosing := []string{"Closing 1"}
-	recentHints := []string{"Hint 1"}
 
-	prompt := BuildChapterUserPrompt("Jan 2024", "chapter", 1, material, recentTitles, recentClosing, recentHints)
-	if !strings.Contains(prompt, "Chapter number: 1") {
-		t.Errorf("prompt missing chapter number")
-	}
+	prompt := BuildChapterUserPrompt("Jan 2024", "chapter", material)
 	if !strings.Contains(prompt, "Writing mode: chapter") {
 		t.Errorf("prompt missing writing mode")
 	}
 	if !strings.Contains(prompt, "Jan 2024") {
 		t.Errorf("prompt missing range label")
+	}
+	// Stateless contract: prompt must not embed any previous-chapter context.
+	for _, banned := range []string{"recentTitles", "recentClosingLines", "recentArchiveHints", "Chapter number"} {
+		if strings.Contains(prompt, banned) {
+			t.Errorf("prompt should not contain %q (stateless contract)", banned)
+		}
 	}
 }
 
@@ -31,7 +31,7 @@ func TestBuildChapterUserPromptWithBrief(t *testing.T) {
 	material := domain.ChapterMaterial{}
 	briefBlock := "This is a year brief block"
 
-	prompt := BuildChapterUserPromptWithBrief("2024", "year_to_date", 1, material, briefBlock, nil, nil, nil)
+	prompt := BuildChapterUserPromptWithBrief("2024", "year_to_date", material, briefBlock)
 	if !strings.Contains(prompt, briefBlock) {
 		t.Errorf("prompt missing brief block")
 	}
@@ -41,7 +41,7 @@ func TestBuildChapterUserPrompt_closingLineRulesQuality(t *testing.T) {
 	material := domain.ChapterMaterial{
 		Thread: domain.MaterialThread{Label: "Katha", Summary: "Local writer setup"},
 	}
-	p := BuildChapterUserPrompt("Jan 2024", "chapter", 1, material, nil, nil, nil)
+	p := BuildChapterUserPrompt("Jan 2024", "chapter", material)
 	if !strings.Contains(p, "28 words") || !strings.Contains(p, "10") {
 		t.Errorf("expected closingLine word band in prompt")
 	}

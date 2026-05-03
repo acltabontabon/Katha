@@ -1,3 +1,23 @@
+// Package generation drives Katha's chapter writing against a local Ollama
+// instance.
+//
+// Stateless contract:
+//
+//   - Ollama does not persist memory between HTTP calls. Every Katha request
+//     to /api/generate is fully self-contained: each call carries its own
+//     `system` and `prompt` payload, and Ollama returns a response that is
+//     not retained on the server beyond loaded model weights.
+//   - Katha never uses /api/chat. There is no message history, no chat
+//     transcript, and no carry-over between requests.
+//   - Any "continuity" the user perceives across runs would have to be
+//     injected by Katha into the next prompt. Katha intentionally injects
+//     none: prompts only describe the currently selected range's activity
+//     (plus, during in-run repair, the current draft).
+//
+// Recent chapter titles, closing lines, narrative excerpts, and dedup
+// metadata are NOT loaded from SQLite into prompts and are NOT consulted
+// by validators. The repository methods that expose them remain available
+// for the archive UI but are no longer wired into the generation path.
 package generation
 
 import (

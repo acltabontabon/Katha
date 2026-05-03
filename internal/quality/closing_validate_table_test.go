@@ -3,7 +3,6 @@ package quality
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/acltabontabon/katha/internal/domain"
 )
@@ -23,7 +22,6 @@ func testClosingMaterial() (domain.MaterialThread, []domain.MaterialFragment) {
 
 func TestValidateClosingLine_tableReject(t *testing.T) {
 	thread, frags := testClosingMaterial()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Now(), To: time.Now().Add(6 * 24 * time.Hour)}
 	cf := &domain.ChapterCarryForward{Version: domain.CarryForwardVersionV2, OneSentence: "A different panoramic sentence about the week and Katha work."}
 
 	cases := []struct {
@@ -53,7 +51,7 @@ func TestValidateClosingLine_tableReject(t *testing.T) {
 				ClosingLine: ptr(tc.line),
 				CarryForward: cf,
 			}
-			iss := validateClosingLine(ch, thread, frags, nil, tr, "chapter")
+			iss := validateClosingLine(ch, thread, frags, "chapter")
 			if len(iss) == 0 {
 				t.Fatalf("expected rejection, got none for line: %s", tc.line)
 			}
@@ -63,7 +61,6 @@ func TestValidateClosingLine_tableReject(t *testing.T) {
 
 func TestValidateClosingLine_tableAccept(t *testing.T) {
 	thread, frags := testClosingMaterial()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Now(), To: time.Now().Add(6 * 24 * time.Hour)}
 	cf := &domain.ChapterCarryForward{Version: domain.CarryForwardVersionV2, OneSentence: "A different panoramic sentence about the week and Katha work."}
 
 	cases := []struct {
@@ -89,7 +86,7 @@ func TestValidateClosingLine_tableAccept(t *testing.T) {
 				ClosingLine: ptr(tc.line),
 				CarryForward: cf,
 			}
-			iss := validateClosingLine(ch, thread, frags, nil, tr, "chapter")
+			iss := validateClosingLine(ch, thread, frags, "chapter")
 			if len(iss) > 0 {
 				t.Fatalf("expected accept, got issues %v for line: %s", iss, tc.line)
 			}
@@ -99,7 +96,6 @@ func TestValidateClosingLine_tableAccept(t *testing.T) {
 
 func TestValidateClosingLine_fieldNote_takeawayTooSimilar(t *testing.T) {
 	thread, frags := testClosingMaterial()
-	tr := domain.TimeRange{Preset: domain.RangeWeekly, From: time.Now(), To: time.Now().Add(48 * time.Hour)}
 	takeaway := "I tightened the Katha setup wizard so Ollama felt less mysterious after each pass through the flow."
 	line := strings.Join([]string{
 		"I tightened the Katha setup wizard so Ollama felt less mysterious after each pass through the flow",
@@ -114,7 +110,7 @@ func TestValidateClosingLine_fieldNote_takeawayTooSimilar(t *testing.T) {
 			Takeaway: takeaway,
 		},
 	}
-	iss := validateClosingLine(ch, thread, frags, nil, tr, "field_note")
+	iss := validateClosingLine(ch, thread, frags, "field_note")
 	if len(iss) == 0 {
 		t.Fatal("expected rejection for closing too similar to takeaway")
 	}
@@ -122,9 +118,6 @@ func TestValidateClosingLine_fieldNote_takeawayTooSimilar(t *testing.T) {
 
 func TestValidateClosingLine_monthlyArc_allowsTheMonth(t *testing.T) {
 	thread, frags := testClosingMaterial()
-	from := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
-	to := time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC)
-	tr := domain.TimeRange{Preset: domain.RangeMonthly, From: from, To: to}
 	line := "The month was less about new features and more about making the first run harder to break for Katha setup and Ollama paths."
 	ch := domain.ChapterNarrative{
 		Title:       "First run hardened",
@@ -135,7 +128,7 @@ func TestValidateClosingLine_monthlyArc_allowsTheMonth(t *testing.T) {
 			OneSentence: "April circled setup and writer edges across repos with a steadier first run story.",
 		},
 	}
-	iss := validateClosingLine(ch, thread, frags, nil, tr, "monthly_arc")
+	iss := validateClosingLine(ch, thread, frags, "monthly_arc")
 	for _, msg := range iss {
 		if strings.Contains(msg, "monthly framing") {
 			t.Fatalf("unexpected monthly rejection in monthly_arc: %v", iss)
