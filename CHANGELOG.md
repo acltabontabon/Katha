@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-05-07
+### Changed
+- **Dev mocks:** When `KATHA_DEV_MOCKS` is enabled, a non-empty `mockTheme` passed into generation is forwarded to the mock activity provider (themes unchanged when unset or empty).
+### Removed
+- **Internal:** Unused legacy GitHub `ActivityProvider` wrapper (`internal/activity/github`) and dead `App` provider fields that were never read. GitHub and GitLab generation still use the unified `internal/source` providers.
+- **Pipeline:** `PolishYTDAfterContentRepair` no-op hook and its call sites; behavior matches the previous always-`nil` path.
+
 ## [0.2.3] - 2026-05-06
 ### Changed
 - **Backend structure:** Refactored the Go backend to be more idiomatic and maintainable.
@@ -91,7 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.4
 [0.2.3]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.3
 [0.2.2]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.2
 [0.2.1]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.1

@@ -5,7 +5,6 @@ import (
 	"os"
 
 	"github.com/acltabontabon/katha/internal/activity"
-	activitygithub "github.com/acltabontabon/katha/internal/activity/github"
 	activitymock "github.com/acltabontabon/katha/internal/activity/mock"
 	"github.com/acltabontabon/katha/internal/credentials"
 	"github.com/acltabontabon/katha/internal/domain"
@@ -18,13 +17,11 @@ import (
 )
 
 type App struct {
-	ctx            context.Context
-	provider       activity.ActivityProvider
-	mockProvider   activity.ActivityProvider
-	githubProvider activity.ActivityProvider
-	normalizer     activity.ActivityNormalizer
-	aggregator     activity.ActivityAggregator
-	generator      domain.JournalGenerator
+	ctx          context.Context
+	mockProvider activity.ActivityProvider
+	normalizer   activity.ActivityNormalizer
+	aggregator   activity.ActivityAggregator
+	generator    domain.JournalGenerator
 	// Single chapter store: NewApp uses an in-memory placeholder until startup replaces it
 	// with SQLite (or a fresh in-memory repo on DB failure). Nothing is merged across both.
 	chapterRepo      store.ChapterRepository
@@ -46,13 +43,10 @@ func NewApp(version string) *App {
 	credentialStore := credentials.NewSourcePATStore(configDir)
 	githubClient := intgithub.NewClient()
 	mockProvider := activitymock.Provider{}
-	githubProvider := activitygithub.NewProvider(githubClient, credentialStore)
 	srcGH := srcgithub.NewProvider(githubClient)
 	srcGL := srcgitlab.NewProvider(nil)
 	return &App{
-		provider:         mockProvider,
 		mockProvider:     mockProvider,
-		githubProvider:   githubProvider,
 		sourceGitHub:     srcGH,
 		sourceGitLab:     srcGL,
 		normalizer:       activity.SimpleNormalizer{},

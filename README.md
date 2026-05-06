@@ -1,4 +1,4 @@
-# Katha
+![Katha](docs/resources/000_getting_started.png)
 
 ## The Idea
 
@@ -19,6 +19,9 @@ Each Katha is structured to be useful and reflective, typically including:
 - **Challenges**: where things were messy, blocked, or uncertain.
 - **Learnings**: what changed in your thinking or approach.
 - **Next chapter**: where the work appears to be heading.
+
+![First Chapter](docs/resources/100_first_chapter.png)
+![First Chapter](docs/resources/101_first_chapter.png)
 
 ## How It Works
 

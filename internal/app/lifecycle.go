@@ -59,11 +59,6 @@ func (a *App) Startup(ctx context.Context) {
 		activeBefore := strings.TrimSpace(settings.ActiveSourceProvider)
 		a.ensureActiveProviderDefaults()
 		needsActivePersist := activeBefore == "" && strings.TrimSpace(a.settings.ActiveSourceProvider) != ""
-		if a.settings.GitHubConnected {
-			a.provider = a.githubProvider
-		} else {
-			a.provider = a.mockProvider
-		}
 		if needsModelPersist || needsActivePersist {
 			_ = a.settingsStore.Save(ctx, a.settings)
 		}

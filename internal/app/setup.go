@@ -245,7 +245,6 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 			a.settings.GitHubUsername = profile.Username
 			a.settings.GitHubAvatarURL = profile.AvatarURL
 			a.settings.ActiveSourceProvider = source.IDGitHub
-			a.provider = a.githubProvider
 			_ = a.settingsStore.Save(a.ctx, a.settings)
 			return GitHubVerificationDTO{
 				Connected:            true,
@@ -265,7 +264,6 @@ func (a *App) VerifyGitHubToken(token string) (GitHubVerificationDTO, error) {
 	a.settings.GitHubUsername = profile.Username
 	a.settings.GitHubAvatarURL = profile.AvatarURL
 	a.settings.ActiveSourceProvider = source.IDGitHub
-	a.provider = a.githubProvider
 	if err := a.settingsStore.Save(a.ctx, a.settings); err != nil {
 		return GitHubVerificationDTO{}, err
 	}
@@ -283,7 +281,6 @@ func (a *App) RemoveGitHubToken() error {
 	a.settings.GitHubConnected = false
 	a.settings.GitHubUsername = ""
 	a.settings.GitHubAvatarURL = ""
-	a.provider = a.mockProvider
 	a.reconcileActiveProviderAfterDisconnect(source.IDGitHub)
 	return a.settingsStore.Save(a.ctx, a.settings)
 }

@@ -17,7 +17,6 @@ import (
 )
 
 func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme string) (KathaDTO, error) {
-	_ = mockTheme
 	tr, err := parseTimeRange(preset, fromISO, toISO)
 	if err != nil {
 		return KathaDTO{}, err
@@ -32,7 +31,11 @@ func (a *App) WriteKatha(preset string, fromISO string, toISO string, mockTheme 
 			Progress: 6,
 			Detail:   "Loading mock activity",
 		})
-		raw, fetchErr := a.mockProvider.Fetch(a.ctx, tr, domain.FetchOptions{})
+		fetchOpts := domain.FetchOptions{}
+		if t := strings.TrimSpace(mockTheme); t != "" {
+			fetchOpts.MockTheme = domain.MockTheme(t)
+		}
+		raw, fetchErr := a.mockProvider.Fetch(a.ctx, tr, fetchOpts)
 		if fetchErr != nil {
 			a.emitGenerationFailed(6, fetchErr.Error())
 			return KathaDTO{}, fetchErr

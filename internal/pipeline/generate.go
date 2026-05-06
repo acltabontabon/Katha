@@ -276,24 +276,10 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		repairedFields = append(repairedFields, closingFields...)
 		afterIssues := validateCh(nil)
 		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
-
-		if writingMode == "year_to_date" && afterIssues.Any() {
-			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, afterIssues, &diag)
-			if opts != nil {
-				_ = validateCh(opts)
-			}
-		}
 	} else if firstIssues.Any() || len(repairedFields) > 0 {
 		diag.ContentRepairDiagnostics = contentRepairDiags
 		afterIssues := validateCh(nil)
 		applyContentRepairDiagnostics(&diag, firstIssues, afterIssues, repairedFields)
-
-		if writingMode == "year_to_date" && afterIssues.Any() {
-			opts := yearbrief.PolishYTDAfterContentRepair(&ch, &mat, brief, afterIssues, &diag)
-			if opts != nil {
-				_ = validateCh(opts)
-			}
-		}
 	} else {
 		diag.ContentRepairDiagnostics = contentRepairDiags
 		diag.ContentRepairSucceeded = "none_needed"
