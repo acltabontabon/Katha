@@ -66,6 +66,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
       # go:embed requires frontend/dist; wails generate module compiles main and also needs dist.
       # frontend/wailsjs/ is gitignored; tsc needs those bindings before the real Vite build.
       - name: Placeholder web dist (for embed + Wails generate)
@@ -83,10 +87,31 @@ jobs:
       - name: Run Go tests
         run: go test ./...
 
-      # Default: Apple Silicon binary. To try a universal binary instead, use:
-      #   wails build -platform darwin/universal
+      # Universal binary: ships both Apple Silicon (arm64) and Intel (amd64) in a single .app.
+      # Fallback if `darwin/universal` ever breaks on macos-latest: build twice with `-clean`
+      # (`-platform darwin/arm64` and `-platform darwin/amd64`), package each as
+      # `Katha-macos-arm64-<tag>.zip` / `Katha-macos-amd64-<tag>.zip`, and upload both.
       - name: Build macOS app
-        run: wails build -platform darwin/arm64
+        run: wails build -platform darwin/universal
+
+      - name: Verify universal binary
+        run: |
+          BIN_PATH=$(find build/bin -maxdepth 4 -path "*.app/Contents/MacOS/*" -type f | head -n 1)
+          if [ -z "$BIN_PATH" ]; then
+            echo "::error::No app binary found under build/bin"
+            find build -maxdepth 5 \( -type f -o -type d \)
+            exit 1
+          fi
+          echo "Inspecting: $BIN_PATH"
+          ARCHS=$(lipo -archs "$BIN_PATH")
+          echo "Architectures: $ARCHS"
+          case "$ARCHS" in
+            *arm64*x86_64*|*x86_64*arm64*) ;;
+            *)
+              echo "::error::Expected universal binary with arm64 + x86_64; got: $ARCHS"
+              exit 1
+              ;;
+          esac
 
       - name: Package app
         id: package
@@ -99,8 +124,8 @@ jobs:
             find build -maxdepth 4 \( -type f -o -type d \)
             exit 1
           fi
-          ZIP="Katha-macos-${RELEASE_TAG}.zip"
-          ART="Katha-macos-${RELEASE_TAG}"
+          ZIP="Katha-macos-universal-${RELEASE_TAG}.zip"
+          ART="Katha-macos-universal-${RELEASE_TAG}"
           echo "Packaging: $APP_PATH -> $ZIP"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP"
           echo "zip_path=$ZIP" >> "$GITHUB_OUTPUT"
