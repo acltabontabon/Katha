@@ -9,7 +9,24 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
-// MemoryChapterRepository implements domain.ChapterRepository in-process (fallback when SQLite fails).
+type ChapterRepository interface {
+	Path() string
+	Close() error
+	SaveChapter(ctx context.Context, k *domain.Katha, counts domain.SourceActivityCounts) error
+	ListRecentChapters(ctx context.Context, limit int) ([]domain.ChapterSummary, error)
+	GetChapter(ctx context.Context, id string) (domain.Katha, error)
+	DeleteChapter(ctx context.Context, id string) error
+	DeleteAllChapters(ctx context.Context) error
+	RecentChapterTitles(ctx context.Context, limit int) ([]string, error)
+	// RecentChapterClosingLines returns non-null chapter.closingLine values from recent saved chapters (newest first).
+	RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error)
+	// RecentChapterNarrativeHints returns compact excerpt lines for writer deduplication (newest first).
+	RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error)
+	// RecentChaptersForDedup returns recent chapters with range and material keys for overlap scoring (newest first).
+	RecentChaptersForDedup(ctx context.Context, limit int) ([]domain.RecentChapterDedup, error)
+}
+
+// MemoryChapterRepository implements ChapterRepository in-process (fallback when SQLite fails).
 type MemoryChapterRepository struct {
 	store *MemoryJournalStore
 }
@@ -185,5 +202,5 @@ func (m *MemoryChapterRepository) RecentChaptersForDedup(ctx context.Context, li
 	return out, nil
 }
 
-// Ensure MemoryChapterRepository satisfies domain.ChapterRepository.
-var _ domain.ChapterRepository = (*MemoryChapterRepository)(nil)
+// Ensure MemoryChapterRepository satisfies ChapterRepository.
+var _ ChapterRepository = (*MemoryChapterRepository)(nil)

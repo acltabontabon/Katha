@@ -65,4 +65,4 @@ func ComputeSimilarityRelaxContext(current domain.TimeRange, currentFrags []doma
 }
 
 func NormalizeChapterCarryForwardInPlace(ch *domain.ChapterNarrative) {}
-func ScrubCarryForwardInPlace(ch *domain.ChapterNarrative) {}
+func ScrubCarryForwardInPlace(ch *domain.ChapterNarrative)            {}

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/acltabontabon/katha/internal/domain"
-	"github.com/acltabontabon/katha/internal/generation"
+	"github.com/acltabontabon/katha/internal/generation/modeljson"
 )
 
 const titleRepairTimeout = 45 * time.Second
@@ -24,7 +24,7 @@ Use the same full-send hostile dev-journal voice—nasty hooks, bleak comedy, pe
 // title, body, and material-derived brief. No prior chapter titles are sent.
 func RepairChapterTitle(
 	ctx context.Context,
-	caller generation.ModelCaller,
+	caller modeljson.ModelCaller,
 	model string,
 	ch domain.ChapterNarrative,
 	titleIssues []string,
@@ -32,8 +32,8 @@ func RepairChapterTitle(
 	rangeLabel string,
 	currentRange domain.TimeRange,
 	briefBlock string,
-	extractJSON func(string) (string, generation.JSONExtractionDiagnostics, error),
-	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, generation.JSONExtractionDiagnostics, string),
+	extractJSON func(string) (string, modeljson.JSONExtractionDiagnostics, error),
+	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, modeljson.JSONExtractionDiagnostics, string),
 ) (domain.ChapterNarrative, []domain.GenerationStageDiagnostics, error) {
 	if len(titleIssues) == 0 {
 		return ch, nil, nil
@@ -82,8 +82,8 @@ chapterBody (for grounding only; do not rewrite):
 		TimeoutMs:   int64(titleRepairTimeout / time.Millisecond),
 	}
 	start := time.Now()
-	res, err := caller(ctx, model, titleRepairSystem, user, nil, titleRepairTimeout, diag.Stage, generation.OllamaCallOpts{
-		Format:          generation.RepairTitleSchema(),
+	res, err := caller(ctx, model, titleRepairSystem, user, nil, titleRepairTimeout, diag.Stage, modeljson.OllamaCallOpts{
+		Format:          modeljson.RepairTitleJSONSchema,
 		ThinkFalse:      true,
 		Stage3Narrative: true,
 	})
@@ -92,12 +92,12 @@ chapterBody (for grounding only; do not rewrite):
 	diag.ResponseStatus = res.Status
 	if err != nil {
 		diag.ErrorType = "http_error"
-		diag.RawError = generation.SanitizeRawError(err)
+		diag.RawError = modeljson.SanitizeRawError(err)
 		return ch, []domain.GenerationStageDiagnostics{diag}, err
 	}
 
 	extJ, extDiag, jerr := extractJSON(strings.TrimSpace(res.Text))
-	generation.ApplyJSONExtractionToStageDiagnostics(&diag, res.Text, extDiag, extJ)
+	modeljson.ApplyJSONExtractionToStageDiagnostics(&diag, res.Text, extDiag, extJ)
 	if jerr != nil {
 		diag.ParseError = jerr.Error()
 		return ch, []domain.GenerationStageDiagnostics{diag}, jerr
@@ -118,6 +118,5 @@ chapterBody (for grounding only; do not rewrite):
 		return ch, []domain.GenerationStageDiagnostics{diag}, fmt.Errorf("empty title from repair")
 	}
 	diag.FinalResult = "success"
-	applyJSONDiag(&diag, res.Text, extDiag, extJ)
 	return out, []domain.GenerationStageDiagnostics{diag}, nil
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/acltabontabon/katha/internal/domain"
 	"github.com/acltabontabon/katha/internal/generation"
+	"github.com/acltabontabon/katha/internal/generation/modeljson"
 	"github.com/acltabontabon/katha/internal/material"
 	"github.com/acltabontabon/katha/internal/ollama"
 	"github.com/acltabontabon/katha/internal/prompt"
@@ -66,7 +67,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 			if material.FragmentGroupNeedsPhraseHop(mat.Fragments[i]) {
 				raws := rawSummariesForRepo(rangeActivity, mat.Fragments[i].Source)
 				phrases, d, err := material.RefineFragmentPhrases(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, timeout time.Duration, stageName string, opts material.OllamaCallOpts) (material.StageResult, error) {
-					res, err := g.CallOllama(ctx, modelName, systemPrompt, userPrompt, nil, timeout, stageName, generation.OllamaCallOpts{
+					res, err := g.CallOllama(ctx, modelName, systemPrompt, userPrompt, nil, timeout, stageName, modeljson.OllamaCallOpts{
 						Format:                    opts.Format,
 						ThinkFalse:                opts.ThinkFalse,
 						Stage3Narrative:           opts.Stage3Narrative,
@@ -74,9 +75,9 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 					})
 					return material.StageResult{Text: res.Text, Status: res.Status}, err
 				}, modelName, mat.Fragments[i].Source, raws, func(s string) (string, domain.GenerationStageDiagnostics, error) {
-					jsonStr, diag, err := generation.ExtractJSONFromModelOutput(s)
+					jsonStr, diag, err := modeljson.ExtractJSONFromModelOutput(s)
 					d := domain.GenerationStageDiagnostics{}
-					generation.ApplyJSONExtractionToStageDiagnostics(&d, s, diag, jsonStr)
+					modeljson.ApplyJSONExtractionToStageDiagnostics(&d, s, diag, jsonStr)
 					return jsonStr, d, err
 				}, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag any, extJSON string) {
 					ed, ok := extDiag.(domain.GenerationStageDiagnostics)
@@ -120,8 +121,8 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		emit(domain.GenerationProgress{Stage: "generation", Label: "Generating your journal chapter..."})
 	}
 	startGen := time.Now()
-	res, err := g.CallOllama(ctx, modelName, prompt.KathaChapterSystemPrompt(), userPrompt, nil, generation.OllamaStage3Timeout, stage1Diag.Stage, generation.OllamaCallOpts{
-		Format:          generation.OllamaChapterGenerateFormat(yearTD),
+	res, err := g.CallOllama(ctx, modelName, prompt.KathaChapterSystemPrompt(), userPrompt, nil, generation.OllamaStage3Timeout, stage1Diag.Stage, modeljson.OllamaCallOpts{
+		Format:          modeljson.ChapterGenerateFormat(yearTD),
 		ThinkFalse:      true,
 		Stage3Narrative: true,
 	})
@@ -131,16 +132,16 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 	if err != nil {
 		diag.Stage1.FinalResult = "failed"
 		diag.Stage1.ErrorType = "http_error"
-		diag.Stage1.RawError = generation.SanitizeRawError(err)
+		diag.Stage1.RawError = modeljson.SanitizeRawError(err)
 		diag.FinalResult = "failed"
 		diag.FailedStage = "chapter"
 		diag.DurationMs = time.Since(startedAt).Milliseconds()
-		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, err)
+		return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, err
 	}
 
 	rawModel := res.Text
-	extJ, extDiag, jerr := generation.ExtractJSONFromModelOutput(rawModel)
-	generation.ApplyJSONExtractionToStageDiagnostics(&diag.Stage1, rawModel, extDiag, extJ)
+	extJ, extDiag, jerr := modeljson.ExtractJSONFromModelOutput(rawModel)
+	modeljson.ApplyJSONExtractionToStageDiagnostics(&diag.Stage1, rawModel, extDiag, extJ)
 
 	if jerr != nil {
 		diag.Stage1.FinalResult = "failed"
@@ -149,11 +150,11 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 			emit(domain.GenerationProgress{Stage: "repair:json", Label: "Repairing JSON structure..."})
 		}
 		diag.RepairAttempted = true
-		repairSchema := generation.OllamaChapterRepairSchema(yearTD)
-		repaired, rdiag, rerr := generation.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+		repairSchema := modeljson.ChapterRepairSchema(yearTD)
+		repaired, rdiag, rerr := modeljson.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts modeljson.OllamaCallOpts) (modeljson.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, rawModel, repairSchema, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
-			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
+		}, modelName, rawModel, repairSchema, modeljson.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag modeljson.JSONExtractionDiagnostics, extJSON string) {
+			modeljson.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
 		})
 		diag.JSONRepair = rdiag
 		if rerr != nil {
@@ -161,7 +162,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 			diag.FinalResult = "failed"
 			diag.FailedStage = "json_repair"
 			diag.DurationMs = time.Since(startedAt).Milliseconds()
-			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, rerr)
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(rerr)
 		}
 		diag.RepairSucceeded = true
 		extJ = repaired
@@ -177,11 +178,11 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 			emit(domain.GenerationProgress{Stage: "repair:json", Label: "Repairing JSON structure..."})
 		}
 		diag.RepairAttempted = true
-		repairSchema := generation.OllamaChapterRepairSchema(yearTD)
-		repaired, rdiag, rerr := generation.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+		repairSchema := modeljson.ChapterRepairSchema(yearTD)
+		repaired, rdiag, rerr := modeljson.RepairJSON(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts modeljson.OllamaCallOpts) (modeljson.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, extJ, repairSchema, generation.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
-			generation.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
+		}, modelName, extJ, repairSchema, modeljson.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag modeljson.JSONExtractionDiagnostics, extJSON string) {
+			modeljson.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
 		})
 		diag.JSONRepair = rdiag
 		if rerr != nil {
@@ -189,7 +190,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 			diag.FinalResult = "failed"
 			diag.FailedStage = "json_repair"
 			diag.DurationMs = time.Since(startedAt).Milliseconds()
-			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, rerr)
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(rerr)
 		}
 		diag.RepairSucceeded = true
 		extJ = repaired
@@ -202,7 +203,7 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 			diag.FinalResult = "failed"
 			diag.FailedStage = "chapter"
 			diag.DurationMs = time.Since(startedAt).Milliseconds()
-			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.WithGenerationDiagnostics(diag, err)
+			return domain.Katha{Generation: domain.GenerationInfo{Diagnostics: diag}}, generation.ClassifyGenerationError(err)
 		}
 	}
 	diag.Stage1.FinalResult = "success"
@@ -231,10 +232,10 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		if emit != nil {
 			emit(domain.GenerationProgress{Stage: "repair:title", Label: "Refining chapter title..."})
 		}
-		chTitle, titleDiags, titleErr := quality.RepairChapterTitle(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+		chTitle, titleDiags, titleErr := quality.RepairChapterTitle(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts modeljson.OllamaCallOpts) (modeljson.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, ch, firstIssues.Title, writingMode, rangeLabel, rangeActivity.Range, briefBlock, generation.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
-			generation.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
+		}, modelName, ch, firstIssues.Title, writingMode, rangeLabel, rangeActivity.Range, briefBlock, modeljson.ExtractJSONFromModelOutput, func(d *domain.GenerationStageDiagnostics, rawModel string, extDiag modeljson.JSONExtractionDiagnostics, extJSON string) {
+			modeljson.ApplyJSONExtractionToStageDiagnostics(d, rawModel, extDiag, extJSON)
 		})
 		contentRepairDiags = append(contentRepairDiags, titleDiags...)
 		if titleErr != nil {
@@ -259,10 +260,10 @@ func (p *Pipeline) Generate(ctx context.Context, rangeActivity domain.RangeActiv
 		}
 		matJSON, _ := json.Marshal(mat)
 		bodyJoined := strings.Join(ch.Body, "\n\n")
-		repairedCh, closingFields, repairDiags, repairErr := quality.RepairChapter(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts generation.OllamaCallOpts) (generation.StageResult, error) {
+		repairedCh, closingFields, repairDiags, repairErr := quality.RepairChapter(ctx, func(ctx context.Context, modelName string, systemPrompt string, userPrompt string, keepAlive any, timeout time.Duration, stageName string, opts modeljson.OllamaCallOpts) (modeljson.StageResult, error) {
 			return g.CallOllama(ctx, modelName, systemPrompt, userPrompt, keepAlive, timeout, stageName, opts)
-		}, modelName, ch, midIssues, writingMode, rangeLabel, rangeActivity.Range, string(matJSON), mat.Fragments, strings.TrimSpace(ch.Title), strings.TrimSpace(ch.OpeningLine), bodyJoined, briefBlock, generation.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag generation.JSONExtractionDiagnostics, extJSON string) {
-			generation.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
+		}, modelName, ch, midIssues, writingMode, rangeLabel, rangeActivity.Range, string(matJSON), mat.Fragments, strings.TrimSpace(ch.Title), strings.TrimSpace(ch.OpeningLine), bodyJoined, briefBlock, modeljson.ExtractJSONFromModelOutput, func(diag *domain.GenerationStageDiagnostics, rawModel string, extDiag modeljson.JSONExtractionDiagnostics, extJSON string) {
+			modeljson.ApplyJSONExtractionToStageDiagnostics(diag, rawModel, extDiag, extJSON)
 		})
 		contentRepairDiags = append(contentRepairDiags, repairDiags...)
 		diag.ContentRepairDiagnostics = contentRepairDiags

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/acltabontabon/katha/internal/domain"
-	"github.com/acltabontabon/katha/internal/generation"
+	"github.com/acltabontabon/katha/internal/generation/modeljson"
 )
 
 const repairTimeout = 60 * time.Second
@@ -51,7 +51,7 @@ Return only: {"closingLine": "..."} or {"closingLine": null}.`
 // banned-shape rules in closingRepairSystem.
 func RepairChapter(
 	ctx context.Context,
-	caller generation.ModelCaller,
+	caller modeljson.ModelCaller,
 	model string,
 	ch domain.ChapterNarrative,
 	issues ChapterValidationIssues,
@@ -61,8 +61,8 @@ func RepairChapter(
 	materialJSON string,
 	frags []domain.MaterialFragment,
 	chapterTitle, openingLine, bodyJoined, yearBriefPromptBlock string,
-	extractJSON func(string) (string, generation.JSONExtractionDiagnostics, error),
-	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, generation.JSONExtractionDiagnostics, string),
+	extractJSON func(string) (string, modeljson.JSONExtractionDiagnostics, error),
+	applyJSONDiag func(*domain.GenerationStageDiagnostics, string, modeljson.JSONExtractionDiagnostics, string),
 ) (domain.ChapterNarrative, []string, []domain.GenerationStageDiagnostics, error) {
 	if !ClosingRepairEligible(issues) {
 		return ch, nil, nil, nil
@@ -130,8 +130,8 @@ Return JSON only: {"closingLine": "<one sentence, 8–28 words, or null>"}`,
 		TimeoutMs:   int64(repairTimeout / time.Millisecond),
 	}
 	start := time.Now()
-	res, err := caller(ctx, model, closingRepairSystem, user, nil, repairTimeout, diag.Stage, generation.OllamaCallOpts{
-		Format:          generation.RepairClosingLineSchema(),
+	res, err := caller(ctx, model, closingRepairSystem, user, nil, repairTimeout, diag.Stage, modeljson.OllamaCallOpts{
+		Format:          modeljson.RepairClosingJSONSchema,
 		ThinkFalse:      true,
 		Stage3Narrative: true,
 	})
@@ -140,12 +140,12 @@ Return JSON only: {"closingLine": "<one sentence, 8–28 words, or null>"}`,
 	diag.ResponseStatus = res.Status
 	if err != nil {
 		diag.ErrorType = "http_error"
-		diag.RawError = generation.SanitizeRawError(err)
+		diag.RawError = modeljson.SanitizeRawError(err)
 		return ch, nil, []domain.GenerationStageDiagnostics{diag}, err
 	}
 
 	extJ, extDiag, jerr := extractJSON(strings.TrimSpace(res.Text))
-	generation.ApplyJSONExtractionToStageDiagnostics(&diag, res.Text, extDiag, extJ)
+	modeljson.ApplyJSONExtractionToStageDiagnostics(&diag, res.Text, extDiag, extJ)
 	if jerr != nil {
 		diag.ParseError = jerr.Error()
 		return ch, nil, []domain.GenerationStageDiagnostics{diag}, jerr

@@ -10,12 +10,12 @@ import (
 )
 
 type AppSettings struct {
-	SetupCompleted       bool   `json:"setupCompleted"`
-	LocalAIReady         bool   `json:"localAIReady"`
-	GitHubConnected      bool   `json:"githubConnected"`
-	SelectedDefaultRange string `json:"selectedDefaultRange"`
-	ModelName     string `json:"modelName"`
-	GitHubUsername string `json:"githubUsername"`
+	SetupCompleted        bool   `json:"setupCompleted"`
+	LocalAIReady          bool   `json:"localAIReady"`
+	GitHubConnected       bool   `json:"githubConnected"`
+	SelectedDefaultRange  string `json:"selectedDefaultRange"`
+	ModelName             string `json:"modelName"`
+	GitHubUsername        string `json:"githubUsername"`
 	GitHubAvatarURL       string `json:"githubAvatarUrl"`
 	LastLocalAIReadyAt    string `json:"lastLocalAIReadyAt"`
 	LastLocalAIReadyModel string `json:"lastLocalAIReadyModel"`

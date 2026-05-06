@@ -12,7 +12,22 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
-// Repository implements domain.ChapterRepository against SQLite.
+type ChapterRepository interface {
+	SaveChapter(ctx context.Context, k *domain.Katha, counts domain.SourceActivityCounts) error
+	GetChapter(ctx context.Context, id string) (domain.Katha, error)
+	ListRecentChapters(ctx context.Context, limit int) ([]domain.ChapterSummary, error)
+	DeleteChapter(ctx context.Context, id string) error
+	DeleteAllChapters(ctx context.Context) error
+
+	RecentChapterTitles(ctx context.Context, limit int) ([]string, error)
+	RecentChapterClosingLines(ctx context.Context, limit int) ([]string, error)
+	RecentChapterNarrativeHints(ctx context.Context, limit int) ([]string, error)
+	RecentChaptersForDedup(ctx context.Context, limit int) ([]domain.RecentChapterDedup, error)
+
+	Close() error
+}
+
+// Repository implements ChapterRepository against SQLite.
 type Repository struct {
 	*DB
 }
@@ -387,4 +402,4 @@ func nullSQLString(ns sql.NullString) string {
 	return ns.String
 }
 
-var _ domain.ChapterRepository = (*Repository)(nil)
+// var _ domain.ChapterRepository = (*Repository)(nil)

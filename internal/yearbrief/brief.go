@@ -113,7 +113,10 @@ func BuildYearBrief(ra domain.RangeActivity, provider string) (YearBrief, domain
 }
 
 func monthsActiveForRepo(ra domain.RangeActivity, repo string) []string {
-	type monthKey struct{ y int; m int }
+	type monthKey struct {
+		y int
+		m int
+	}
 	seen := map[monthKey]struct{}{}
 	for _, a := range ra.Activities {
 		if strings.TrimSpace(a.Repo) != repo {

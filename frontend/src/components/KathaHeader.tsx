@@ -24,7 +24,7 @@ export function KathaHeader({ trailing, version }: Props) {
           >
             <BookOpen className="h-5 w-5 text-ink-500/85" strokeWidth={1.35} />
           </motion.div>
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-0">
             <motion.h1
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
@@ -45,10 +45,9 @@ export function KathaHeader({ trailing, version }: Props) {
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.08, duration: 0.28 }}
-              className="max-w-lg font-sans text-sm leading-relaxed text-ink-500/95 sm:text-[0.95rem]"
+              className="max-w-lg font-sans text-sm leading-snug text-ink-500/95 sm:text-[0.95rem]"
             >
-              Your work already has a story—hidden in commits, notes, and fixes. Katha gathers those
-              fragments and shapes them into a chapter you can revisit when it matters.
+              Your work, told as a story.
             </motion.p>
           </div>
         </div>

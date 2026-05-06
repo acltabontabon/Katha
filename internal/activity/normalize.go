@@ -7,6 +7,18 @@ import (
 	"github.com/acltabontabon/katha/internal/domain"
 )
 
+type ActivityProvider interface {
+	Fetch(ctx context.Context, tr domain.TimeRange, opts domain.FetchOptions) ([]domain.RawActivity, error)
+}
+
+type ActivityNormalizer interface {
+	Normalize(ctx context.Context, activities []domain.RawActivity) ([]domain.NormalizedActivity, error)
+}
+
+type ActivityAggregator interface {
+	Aggregate(ctx context.Context, tr domain.TimeRange, activities []domain.NormalizedActivity) (domain.RangeActivity, domain.WeeklyActivity, error)
+}
+
 // SimpleNormalizer maps raw activities into normalized records for aggregation.
 type SimpleNormalizer struct{}
 

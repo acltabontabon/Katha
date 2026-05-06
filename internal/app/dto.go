@@ -3,14 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/acltabontabon/katha/internal/credentials"
-	"github.com/acltabontabon/katha/internal/domain"
-	intgithub "github.com/acltabontabon/katha/internal/integration/github"
 	"github.com/acltabontabon/katha/internal/ollama"
-	srcgithub "github.com/acltabontabon/katha/internal/source/github"
-	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
-	"github.com/acltabontabon/katha/internal/store"
-
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -26,29 +19,6 @@ type wailsGitLabLogger struct{ ctx context.Context }
 
 func (w wailsGitLabLogger) Debugf(format string, args ...any) {
 	wailsruntime.LogInfof(w.ctx, format, args...)
-}
-
-type App struct {
-	ctx            context.Context
-	provider       domain.ActivityProvider
-	mockProvider   domain.ActivityProvider
-	githubProvider domain.ActivityProvider
-	normalizer     domain.ActivityNormalizer
-	aggregator     domain.ActivityAggregator
-	generator      domain.JournalGenerator
-	// Single chapter store: NewApp uses an in-memory placeholder until startup replaces it
-	// with SQLite (or a fresh in-memory repo on DB failure). Nothing is merged across both.
-	chapterRepo      domain.ChapterRepository
-	bootstrapper     ollama.OllamaBootstrapper
-	settingsStore    store.SettingsStore
-	credentialStore  credentials.Store
-	githubClient     intgithub.Client
-	sourceGitHub     *srcgithub.Provider
-	sourceGitLab     *srcgitlab.Provider
-	settings         store.AppSettings
-	setupCompleted   bool
-	defaultModelName string
-	appVersion       string
 }
 
 type TimeRangeDTO struct {
@@ -106,8 +76,8 @@ type GenerationDiagnosticsDTO struct {
 	RangeOverlapMax               float64                         `json:"rangeOverlapMax,omitempty"`
 	MaterialOverlapMax            float64                         `json:"materialOverlapMax,omitempty"`
 	SimilarityWarnings            []string                        `json:"similarityWarnings,omitempty"`
-	Stage1                        *GenerationStageDiagnosticsDTO `json:"stage1,omitempty"`
-	JSONRepair                    *GenerationStageDiagnosticsDTO `json:"jsonRepair,omitempty"`
+	Stage1                        *GenerationStageDiagnosticsDTO  `json:"stage1,omitempty"`
+	JSONRepair                    *GenerationStageDiagnosticsDTO  `json:"jsonRepair,omitempty"`
 }
 
 type GenerationStageDiagnosticsDTO struct {

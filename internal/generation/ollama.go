@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/generation/modeljson"
 	"github.com/acltabontabon/katha/internal/ollama"
 )
 
@@ -77,7 +78,7 @@ func OllamaCloneInferenceOptions() map[string]any {
 	}
 }
 
-func OllamaInferenceOptions(modelName string, opts OllamaCallOpts) map[string]any {
+func OllamaInferenceOptions(modelName string, opts modeljson.OllamaCallOpts) map[string]any {
 	o := OllamaCloneInferenceOptions()
 	if !OllamaThinkFalseForModel(modelName) {
 		return o

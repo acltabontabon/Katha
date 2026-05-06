@@ -1,15 +1,5 @@
 # Katha
 
-**Katha = your work, told as a story.**
-
-## Overview
-
-Katha is a macOS-native app that turns raw developer activity into something readable: a narrative of your work across time.
-
-It takes fragmented signals like commits, pull requests, and issues, then shapes them into a journal you can actually reflect on. Not just what changed, but what happened.
-
-Katha sits between technical activity and human understanding. It helps you see the arc of your work, week by week, month by month, year by year.
-
 ## The Idea
 
 Your work already has a story.
@@ -17,13 +7,6 @@ Your work already has a story.
 It is just hidden in your development activity.
 
 Katha reveals that story by gathering the fragments and turning them into a coherent narrative you can revisit, learn from, and use when it matters.
-
-## How It Works
-
-- Pulls activity from GitHub and GitLab.
-- Processes and groups work by timeframe.
-- Uses local AI (Ollama) to generate a narrative.
-- Produces a weekly, monthly, or yearly Katha.
 
 ## What is a "Katha"?
 
@@ -37,15 +20,12 @@ Each Katha is structured to be useful and reflective, typically including:
 - **Learnings**: what changed in your thinking or approach.
 - **Next chapter**: where the work appears to be heading.
 
-## Philosophy
+## How It Works
 
-Katha is built on a simple belief: work is more than commits.
-
-- Reflection matters, especially in technical work.
-- Narrative creates meaning from scattered effort.
-- Understanding your work is different from tracking your output.
-- This is not a productivity scoreboard.
-- This is a storytelling layer for your engineering life.
+- Pulls activity from GitHub and GitLab.
+- Processes and groups work by timeframe.
+- Uses local AI (Ollama) to generate a narrative.
+- Produces a weekly, monthly, or yearly Katha.
 
 ## Tech Stack
 
@@ -55,14 +35,3 @@ Katha is built on a simple belief: work is more than commits.
 - Tailwind CSS
 - Framer Motion
 - Ollama (local AI)
-
-## Status
-
-Early stage. Built for personal use first.
-
-## Future Direction
-
-- Better storytelling quality and consistency.
-- Smarter activity grouping and aggregation.
-- Richer, calmer reading experience in the UI.
-

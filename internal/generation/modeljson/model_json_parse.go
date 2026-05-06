@@ -1,4 +1,4 @@
-package generation
+package modeljson
 
 import (
 	"encoding/json"
@@ -102,7 +102,7 @@ func ParseModelJSONFromModelText(modelText string) (map[string]interface{}, erro
 func ParseModelJSONObjectFromModelText(modelText string) (map[string]interface{}, JSONExtractionDiagnostics, error) {
 	rawTrim := strings.TrimSpace(modelText)
 	diag := JSONExtractionDiagnostics{
-		DetectedThinkingBlock: ThinkingTraceRE.MatchString(rawTrim) || ModelTextHasRedactedThinking(rawTrim),
+		DetectedThinkingBlock: ThinkingTraceRE.MatchString(rawTrim),
 		DetectedMarkdownFence: ModelTextHasMarkdownFence(rawTrim),
 	}
 	sanitized := SanitizeModelOutput(modelText)

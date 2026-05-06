@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-05-06
+### Changed
+- **Backend structure:** Refactored the Go backend to be more idiomatic and maintainable.
+- **JSON handling:** Isolated model JSON extraction, parsing, and repair logic into a dedicated `internal/generation/modeljson` package to improve modularity and break import cycles.
+- **Internal cleanup:** Consolidated interfaces, removed redundant filename prefixes, and grouped quality validation and repair logic together.
+
 ## [0.2.2] - 2026-05-06
 ### Changed
 - **Chapter voice (full send):** prompts push a harsher, maximally “unhinged” dev-journal bite—melodrama and venom aimed at merges, repos, tooling, and the week’s slips, with bleak self-own allowed only when evidenced in the activity. Stronger profanity when it earns a line; prompts only (same JSON schema).
@@ -85,7 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.3
 [0.2.2]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.2
 [0.2.1]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.1
 [0.2.0]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.0

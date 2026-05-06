@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/generation/modeljson"
 )
 
 type GenerationError struct {
@@ -103,12 +104,5 @@ func IsTransientError(code string) bool {
 }
 
 func SanitizeRawError(err error) string {
-	if err == nil {
-		return ""
-	}
-	msg := err.Error()
-	if len(msg) > 800 {
-		msg = msg[:800]
-	}
-	return msg
+	return modeljson.SanitizeRawError(err)
 }

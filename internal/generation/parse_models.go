@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/acltabontabon/katha/internal/domain"
+	"github.com/acltabontabon/katha/internal/generation/modeljson"
 )
 
 type chapterLLMEnvelope struct {
@@ -13,7 +14,7 @@ type chapterLLMEnvelope struct {
 }
 
 func parseChapterLLMOutput(raw string, chapterNumber int, writingMode string) (domain.ChapterNarrative, error) {
-	j, _, err := ExtractJSONFromModelOutput(strings.TrimSpace(raw))
+	j, _, err := modeljson.ExtractJSONFromModelOutput(strings.TrimSpace(raw))
 	if err != nil {
 		return domain.ChapterNarrative{}, err
 	}

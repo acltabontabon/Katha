@@ -18,9 +18,9 @@ func (noopSettingsStore) Save(context.Context, store.AppSettings) error { return
 
 func TestSetActiveSourceProvider_invalid(t *testing.T) {
 	a := &App{
-		ctx:            context.Background(),
-		settings:       store.AppSettings{GitHubConnected: true, GitLabConnected: true},
-		settingsStore:  noopSettingsStore{},
+		ctx:           context.Background(),
+		settings:      store.AppSettings{GitHubConnected: true, GitLabConnected: true},
+		settingsStore: noopSettingsStore{},
 	}
 	err := a.SetActiveSourceProvider("bitbucket")
 	if err == nil {
@@ -30,9 +30,9 @@ func TestSetActiveSourceProvider_invalid(t *testing.T) {
 
 func TestSetActiveSourceProvider_notConnected(t *testing.T) {
 	a := &App{
-		ctx:            context.Background(),
-		settings:       store.AppSettings{GitHubConnected: false, GitLabConnected: true},
-		settingsStore:  noopSettingsStore{},
+		ctx:           context.Background(),
+		settings:      store.AppSettings{GitHubConnected: false, GitLabConnected: true},
+		settingsStore: noopSettingsStore{},
 	}
 	err := a.SetActiveSourceProvider(source.IDGitHub)
 	if err == nil {
@@ -44,9 +44,9 @@ func TestSetActiveSourceProvider_switchesWhenBothConnected(t *testing.T) {
 	a := &App{
 		ctx: context.Background(),
 		settings: store.AppSettings{
-			GitHubConnected:          true,
-			GitLabConnected:          true,
-			ActiveSourceProvider:     source.IDGitLab,
+			GitHubConnected:      true,
+			GitLabConnected:      true,
+			ActiveSourceProvider: source.IDGitLab,
 		},
 		settingsStore: noopSettingsStore{},
 	}

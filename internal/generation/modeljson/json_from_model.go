@@ -1,12 +1,19 @@
-package generation
+package modeljson
 
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/acltabontabon/katha/internal/domain"
+)
+
+var ThinkingTraceRE = regexp.MustCompile(
+	`(?is)\x3cthink\x3e.*?\x3c/think\x3e|` +
+		`\x3cthinking\x3e.*?\x3c/thinking\x3e|` +
+		`\x3credacted\x5fthinking\x3e.*?\x3c/redacted\x5fthinking\x3e`,
 )
 
 const OllamaLogPreviewRunes = 1000
@@ -17,6 +24,27 @@ type JSONExtractionDiagnostics struct {
 	DetectedMarkdownFence bool
 	DetectedJSONCandidate bool
 	ExtractedJSONPreview  string
+}
+
+func StripThinkingTraces(s string) string {
+	s = strings.TrimSpace(s)
+	s = ThinkingTraceRE.ReplaceAllString(s, "")
+	s = strings.TrimSpace(s)
+	low := strings.ToLower(s)
+	for _, key := range []string{"```thinking", "```reasoning"} {
+		idx := strings.Index(low, key)
+		if idx < 0 {
+			continue
+		}
+		rest := s[idx+len(key):]
+		closeIdx := strings.Index(rest, "```")
+		if closeIdx < 0 {
+			continue
+		}
+		s = strings.TrimSpace(rest[closeIdx+3:])
+		low = strings.ToLower(s)
+	}
+	return strings.TrimSpace(s)
 }
 
 func PreviewRunes(s string, maxRunes int) string {
@@ -116,7 +144,7 @@ func extractBalancedJSONValue(s string, start int) (end int, err error) {
 // the first balanced JSON object or array substring.
 func ExtractJSONFromModelOutput(raw string) (json string, diag JSONExtractionDiagnostics, err error) {
 	rawTrim := strings.TrimSpace(raw)
-	diag.DetectedThinkingBlock = ThinkingTraceRE.MatchString(rawTrim) || ModelTextHasRedactedThinking(rawTrim)
+	diag.DetectedThinkingBlock = ThinkingTraceRE.MatchString(rawTrim)
 	diag.DetectedMarkdownFence = ModelTextHasMarkdownFence(rawTrim)
 	sanitized := SanitizeModelOutput(raw)
 	out, err := ExtractJSON(sanitized)

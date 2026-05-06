@@ -46,9 +46,9 @@ func TestValidateClosingLine_tableReject(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ch := domain.ChapterNarrative{
-				Title:       "Different title about seams",
-				OpeningLine: "I opened the week expecting noise and found a few sharp threads instead.",
-				ClosingLine: ptr(tc.line),
+				Title:        "Different title about seams",
+				OpeningLine:  "I opened the week expecting noise and found a few sharp threads instead.",
+				ClosingLine:  ptr(tc.line),
 				CarryForward: cf,
 			}
 			iss := validateClosingLine(ch, thread, frags, "chapter")
@@ -81,9 +81,9 @@ func TestValidateClosingLine_tableAccept(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ch := domain.ChapterNarrative{
-				Title:       "Different title about seams",
-				OpeningLine: "I opened the week expecting noise and found a few sharp threads instead.",
-				ClosingLine: ptr(tc.line),
+				Title:        "Different title about seams",
+				OpeningLine:  "I opened the week expecting noise and found a few sharp threads instead.",
+				ClosingLine:  ptr(tc.line),
 				CarryForward: cf,
 			}
 			iss := validateClosingLine(ch, thread, frags, "chapter")

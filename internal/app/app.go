@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"os"
 
 	"github.com/acltabontabon/katha/internal/activity"
 	activitygithub "github.com/acltabontabon/katha/internal/activity/github"
 	activitymock "github.com/acltabontabon/katha/internal/activity/mock"
 	"github.com/acltabontabon/katha/internal/credentials"
+	"github.com/acltabontabon/katha/internal/domain"
 	intgithub "github.com/acltabontabon/katha/internal/integration/github"
 	"github.com/acltabontabon/katha/internal/ollama"
 	"github.com/acltabontabon/katha/internal/pipeline"
@@ -14,6 +16,29 @@ import (
 	srcgitlab "github.com/acltabontabon/katha/internal/source/gitlab"
 	"github.com/acltabontabon/katha/internal/store"
 )
+
+type App struct {
+	ctx            context.Context
+	provider       activity.ActivityProvider
+	mockProvider   activity.ActivityProvider
+	githubProvider activity.ActivityProvider
+	normalizer     activity.ActivityNormalizer
+	aggregator     activity.ActivityAggregator
+	generator      domain.JournalGenerator
+	// Single chapter store: NewApp uses an in-memory placeholder until startup replaces it
+	// with SQLite (or a fresh in-memory repo on DB failure). Nothing is merged across both.
+	chapterRepo      store.ChapterRepository
+	bootstrapper     ollama.OllamaBootstrapper
+	settingsStore    store.SettingsStore
+	credentialStore  credentials.Store
+	githubClient     intgithub.Client
+	sourceGitHub     *srcgithub.Provider
+	sourceGitLab     *srcgitlab.Provider
+	settings         store.AppSettings
+	setupCompleted   bool
+	defaultModelName string
+	appVersion       string
+}
 
 func NewApp(version string) *App {
 	settingsPath := defaultSettingsPath()
