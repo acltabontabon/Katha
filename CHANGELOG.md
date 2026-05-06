@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-05-06
+### Changed
+- **Chapter voice (full send):** prompts push a harsher, maximally “unhinged” dev-journal bite—melodrama and venom aimed at merges, repos, tooling, and the week’s slips, with bleak self-own allowed only when evidenced in the activity. Stronger profanity when it earns a line; prompts only (same JSON schema).
+- **Repair prompts:** closing-line and title repairs match the sharper voice instead of drifting toward neutral copy.
+- Grounding and safety: still only real activity (repos/commits/PRs/issues/dates); no invented incidents. Hard rails retained in prompts (no slurs, hate toward groups, gratuitous coworker pile-ons, or sexual degradation).
+
 ## [0.2.1] - 2026-05-06
 ### Changed
 - **Chapter voice:** generation uses a single “unhinged dev journal” style—funnier, sharper, slightly chaotic narration while staying strictly anchored to repos, commits, PRs, issues, and dates in the activity input (no invented drama or outcomes). Implemented via prompt wording only; same JSON chapter schema and parsing as before.
@@ -79,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.2
 [0.2.1]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.1
 [0.2.0]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.0
 [0.1.6]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.6

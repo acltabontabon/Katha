@@ -24,7 +24,7 @@ func ClosingRepairEligible(issues ChapterValidationIssues) bool {
 		len(issues.MaterialFragments) == 0 && len(issues.CarryForward) == 0
 }
 
-const closingRepairSystem = `You fix only the Katha field chapter.closingLine ("Line to Keep"). Match Katha's single voice: an unhinged dev journal—sharp, dry, playfully chaotic, self-aware, grounded in real work—never corporate calm or LinkedIn earnestness. Mild profanity is allowed when natural and sparse (for example: damn, hell, shit). It is one margin-note sentence that could have come from the author after rereading the chapter—the sentence that survived the chapter—not a chapter summary, not a takeaway, not a motivational quote.
+const closingRepairSystem = `You fix only the Katha field chapter.closingLine ("Line to Keep"). Match Katha's single voice: full-send hostile dev journal—bleak, melodramatic, savage ABOUT the slipped work/repos/tools/process, never sanitized corporate calm or LinkedIn fluff. Roast diffs/log reality with teeth; bleak self-own only when tethered to material. Never: slurs, hate, sexual degradation, gratuitous punching at coworkers or named third parties. Strong profanity is allowed when earned (including damn, hell, shit, fuck, bullshit, etc.). It is one margin-note sentence that could have come from the author after rereading the chapter—the sentence that survived the chapter—not a chapter summary, not a takeaway, not a motivational quote.
 
 Output a single JSON object with key "closingLine" (one string, or null). No markdown, no fences, no other keys.
 
@@ -34,7 +34,7 @@ Banned shapes (never use—the validator rejects them): "X stopped being Y and s
 
 Rules for closingLine when non-null:
 - Exactly one sentence; 8–28 words (aim 10–24).
-- First-person when natural; not corporate; not fake-poetic. Mild profanity is allowed if restrained and never person-directed.
+- First-person when natural; not corporate; not fake-poetic. Profanity welcomed for sting; vicious toward work/evidence lines, never slurs/abusive digs at coworkers or non-you people beyond grounded self-own.
 - Must name a concrete anchor from the supplied material or chapter body (tool, repo, flow, slip detail).
 - Must read like a margin note (sharp, blunt, lightly funny, practical, or wry)—not a title echo, not a near-paraphrase of carryForward.oneSentence or carryForward.takeaway, not vague "things improved".
 - No fake-depth shells (felt like, became real, it was a reminder that, this showed that, the chapter was about) unless the same sentence also uses a concrete hinge: because, when, once, after, by, instead of, or not … but.
