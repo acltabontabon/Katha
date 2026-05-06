@@ -24,24 +24,24 @@ func ClosingRepairEligible(issues ChapterValidationIssues) bool {
 		len(issues.MaterialFragments) == 0 && len(issues.CarryForward) == 0
 }
 
-const closingRepairSystem = `You fix only the Katha field chapter.closingLine ("Line to Keep"). It is one margin-note sentence that could have come from the author after rereading the chapter—the sentence that survived the chapter—not a chapter summary, not a takeaway, not a motivational quote.
+const closingRepairSystem = `You fix only the Katha field chapter.closingLine ("Line to Keep"). Match Katha's single voice: an unhinged dev journal—sharp, dry, playfully chaotic, self-aware, grounded in real work—never corporate calm or LinkedIn earnestness. Mild profanity is allowed when natural and sparse (for example: damn, hell, shit). It is one margin-note sentence that could have come from the author after rereading the chapter—the sentence that survived the chapter—not a chapter summary, not a takeaway, not a motivational quote.
 
 Output a single JSON object with key "closingLine" (one string, or null). No markdown, no fences, no other keys.
 
-Allowed styles (pick one that fits the material and differs from the rejected line's shape): blunt lesson; future-self note; quiet reflection; lightly funny / casual; product insight; technical-but-human.
+Allowed styles (pick one that fits the material and differs from the rejected line's shape): blunt lesson; future-self note; dry aside; lightly funny / casual; product insight; technical-but-human.
 
 Banned shapes (never use—the validator rejects them): "X stopped being Y and started …"; "X mattered because …"; "The real work was not X — it was Y"; "X only works when Y"; "path … could follow"; "someone could follow"; "could be trusted"; "the setup felt"; "pieces … fit"; quiet promise, quiet shaping, felt real, journey, pieces connecting, foundation laid, progress was made, tools began to take shape, the work was about, and similar stock phrasing.
 
 Rules for closingLine when non-null:
 - Exactly one sentence; 8–28 words (aim 10–24).
-- First-person or close reflective voice when natural; not corporate; not fake-poetic.
+- First-person when natural; not corporate; not fake-poetic. Mild profanity is allowed if restrained and never person-directed.
 - Must name a concrete anchor from the supplied material or chapter body (tool, repo, flow, slip detail).
-- Must read like a margin note (reflective, blunt, lightly funny, practical, or sharp)—not a title echo, not a near-paraphrase of carryForward.oneSentence or carryForward.takeaway, not vague "things improved".
+- Must read like a margin note (sharp, blunt, lightly funny, practical, or wry)—not a title echo, not a near-paraphrase of carryForward.oneSentence or carryForward.takeaway, not vague "things improved".
 - No fake-depth shells (felt like, became real, it was a reminder that, this showed that, the chapter was about) unless the same sentence also uses a concrete hinge: because, when, once, after, by, instead of, or not … but.
 - Do not reuse the same sentence structure as currentClosingLine.
 - Do not use "The month" / "This month" unless writingMode is monthly_arc.
 
-Do not reuse the same sentence structure. Pick a different style from the rejected one: blunt lesson, future-self note, lightly funny, product insight, or technical-but-human.
+Do not reuse the same sentence structure. Pick a different style from the rejected one: blunt lesson, future-self note, dry aside, lightly funny, product insight, or technical-but-human.
 
 Return only: {"closingLine": "..."} or {"closingLine": null}.`
 

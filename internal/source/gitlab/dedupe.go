@@ -56,21 +56,21 @@ func dedupeGitLabExtras(out *source.NormalizedActivityResult, candidates []domai
 		switch r.Type {
 		case domain.ActivityCommit:
 			if sha, ok := r.Metadata["pushSha"].(string); ok && strings.TrimSpace(sha) != "" {
-				key := r.Repo + "|sha|" + strings.TrimSpace(sha)
+				key := canonicalRepoForRaw(r) + "|sha|" + strings.TrimSpace(sha)
 				if _, clash := normalizedKeys[key]; clash {
 					continue
 				}
 			}
 		case domain.ActivityPR:
 			if n, ok := intFromMeta(r.Metadata, "target_iid"); ok && n > 0 {
-				key := fmt.Sprintf("%s|pr|%d", r.Repo, n)
+				key := fmt.Sprintf("%s|pr|%d", canonicalRepoForRaw(r), n)
 				if _, clash := normalizedKeys[key]; clash {
 					continue
 				}
 			}
 		case domain.ActivityIssue:
 			if n, ok := intFromMeta(r.Metadata, "target_iid"); ok && n > 0 {
-				key := fmt.Sprintf("%s|iss|%d", r.Repo, n)
+				key := fmt.Sprintf("%s|iss|%d", canonicalRepoForRaw(r), n)
 				if _, clash := normalizedKeys[key]; clash {
 					continue
 				}
@@ -79,4 +79,14 @@ func dedupeGitLabExtras(out *source.NormalizedActivityResult, candidates []domai
 		outList = append(outList, r)
 	}
 	return outList
+}
+
+func canonicalRepoForRaw(r domain.RawActivity) string {
+	if v, ok := r.Metadata["canonical_repo"].(string); ok {
+		v = strings.TrimSpace(v)
+		if v != "" {
+			return v
+		}
+	}
+	return strings.TrimSpace(r.Repo)
 }

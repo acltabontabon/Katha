@@ -46,13 +46,20 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 	}
 	action := strings.TrimSpace(strings.ToLower(ev.ActionName))
 	targetType := strings.TrimSpace(ev.TargetType)
+	displayRepo := strings.TrimSpace(ev.TargetTitle)
+	if displayRepo == "" {
+		displayRepo = repoFull
+	}
+	canonicalRepo := strings.TrimSpace(repoFull)
 
 	meta := map[string]interface{}{
-		"origin":        "gitlab_event",
-		"gitlabEventId": ev.ID,
-		"action_name":   ev.ActionName,
-		"target_type":   targetType,
-		"project_id":    ev.ProjectID,
+		"origin":         "gitlab_event",
+		"gitlabEventId":  ev.ID,
+		"action_name":    ev.ActionName,
+		"target_type":    targetType,
+		"target_title":   ev.TargetTitle,
+		"project_id":     ev.ProjectID,
+		"canonical_repo": canonicalRepo,
 	}
 	if ev.AuthorID != 0 {
 		meta["author_id"] = ev.AuthorID
@@ -64,7 +71,7 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 	base := strings.TrimRight(strings.TrimSpace(projectWebURL), "/")
 
 	switch {
-	case ev.PushData != nil && (action == "pushed" || action == "pushed new" || strings.Contains(action, "push")):
+	case ev.PushData != nil && isPushLikeAction(action):
 		title := strings.TrimSpace(ev.PushData.CommitTitle)
 		if title == "" && ev.PushData.Ref != "" {
 			title = fmt.Sprintf("Push to %s", ev.PushData.Ref)
@@ -88,22 +95,51 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 			Source:      "gitlab",
 			Type:        domain.ActivityCommit,
 			Title:       title,
-			Description: "Repository activity (push).",
-			Repo:        repoFull,
+			Description: strings.TrimSpace(ev.ActionName),
+			Repo:        displayRepo,
 			URL:         web,
 			Timestamp:   ts,
 			Metadata:    meta,
 			Tags:        []string{"gitlab"},
 		}, true
 
-	case targetType == "MergeRequest" && ev.TargetIID > 0:
+	case targetType == "Project" && isPushLikeAction(action):
 		title := strings.TrimSpace(ev.TargetTitle)
 		if title == "" {
-			title = fmt.Sprintf("Merge request !%d", ev.TargetIID)
+			title = "Project push activity"
 		}
-		meta["target_iid"] = ev.TargetIID
+		sha := strconv.Itoa(ev.ID)
+		meta["pushSha"] = sha
 		web := ""
 		if base != "" {
+			web = base + "/-/commits"
+		}
+		return domain.RawActivity{
+			ID:          fmt.Sprintf("gl-ev-project-push-%d-%d", ev.ProjectID, ev.ID),
+			Source:      "gitlab",
+			Type:        domain.ActivityCommit,
+			Title:       title,
+			Description: strings.TrimSpace(ev.ActionName),
+			Repo:        displayRepo,
+			URL:         web,
+			Timestamp:   ts,
+			Metadata:    meta,
+			Tags:        []string{"gitlab"},
+		}, true
+
+	case targetType == "MergeRequest":
+		title := strings.TrimSpace(ev.TargetTitle)
+		if title == "" && ev.TargetIID > 0 {
+			title = fmt.Sprintf("Merge request !%d", ev.TargetIID)
+		}
+		if title == "" {
+			title = "Merge request activity"
+		}
+		if ev.TargetIID > 0 {
+			meta["target_iid"] = ev.TargetIID
+		}
+		web := ""
+		if base != "" && ev.TargetIID > 0 {
 			web = fmt.Sprintf("%s/-/merge_requests/%d", base, ev.TargetIID)
 		}
 		return domain.RawActivity{
@@ -112,7 +148,7 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 			Type:        domain.ActivityPR,
 			Title:       title,
 			Description: "Merge request activity: " + ev.ActionName,
-			Repo:        repoFull,
+			Repo:        displayRepo,
 			URL:         web,
 			Timestamp:   ts,
 			Metadata:    meta,
@@ -135,7 +171,7 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 			Type:        domain.ActivityIssue,
 			Title:       title,
 			Description: "Issue activity: " + ev.ActionName,
-			Repo:        repoFull,
+			Repo:        displayRepo,
 			URL:         web,
 			Timestamp:   ts,
 			Metadata:    meta,
@@ -172,7 +208,7 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 				Type:        domain.ActivityPR,
 				Title:       title,
 				Description: body,
-				Repo:        repoFull,
+				Repo:        displayRepo,
 				URL:         web,
 				Timestamp:   ts,
 				Metadata:    meta,
@@ -197,7 +233,7 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 				Type:        domain.ActivityIssue,
 				Title:       title,
 				Description: body,
-				Repo:        repoFull,
+				Repo:        displayRepo,
 				URL:         web,
 				Timestamp:   ts,
 				Metadata:    meta,
@@ -220,12 +256,20 @@ func eventToRaw(ev gitlabEvent, repoFull, projectWebURL string) (domain.RawActiv
 		Type:        domain.ActivityFeature,
 		Title:       title,
 		Description: ev.ActionName,
-		Repo:        repoFull,
+		Repo:        displayRepo,
 		URL:         base,
 		Timestamp:   ts,
 		Metadata:    meta,
 		Tags:        []string{"gitlab"},
 	}, true
+}
+
+func isPushLikeAction(action string) bool {
+	action = strings.TrimSpace(strings.ToLower(action))
+	if action == "" {
+		return false
+	}
+	return action == "pushed" || action == "pushed new" || strings.Contains(action, "push")
 }
 
 func truncateRunes(s string, max int) string {

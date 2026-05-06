@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-05-06
+### Changed
+- **Chapter voice:** generation uses a single “unhinged dev journal” style—funnier, sharper, slightly chaotic narration while staying strictly anchored to repos, commits, PRs, issues, and dates in the activity input (no invented drama or outcomes). Implemented via prompt wording only; same JSON chapter schema and parsing as before.
+- **Repair prompts:** title and closing-line (`Line to Keep`) repairs follow the same voice so fixes do not snap back to flat corporate prose.
+### Added
+- **Voice guardrails:** anti-chaos-crutch wording, variety hints for openings and metaphors, and sparse optional mild profanity when it improves tone (work-directed only; no slurs or insults aimed at people).
+
 ## [0.2.0] - 2026-05-03
 ### Added
 - **Year-to-date:** activity compressed into a Year Brief before generation; JSON repair and diagnostics when checks fail.
@@ -72,7 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Narrative structure:** each Katha aims to include summary, key moments, challenges, learnings, and where the work is heading—presented in a calm reading UI (timeline, raw view, focus mode).
 - **macOS distribution:** native Wails app with version shown in the header; **GitHub Actions** builds and attaches **`Katha-macos-v*`** zips when a **GitHub Release** is published (unsigned; Gatekeeper may prompt on first open).
 
-[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/acltabontabon/Katha/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.1
 [0.2.0]: https://github.com/acltabontabon/Katha/releases/tag/v0.2.0
 [0.1.6]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.6
 [0.1.5]: https://github.com/acltabontabon/Katha/releases/tag/v0.1.5

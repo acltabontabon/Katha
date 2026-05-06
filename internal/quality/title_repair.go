@@ -15,7 +15,8 @@ const titleRepairTimeout = 45 * time.Second
 
 const titleRepairSystem = `You rewrite only the Katha chapter title. Output a single JSON object with key "title" (string). No markdown, no fences, no other keys.
 The title must read like a human journal chapter name: grounded, specific, not corporate, not a comma-separated list of repositories or projects.
-Do not list project names. Capture movement: what became clearer, less fragile, more connected, more usable, or more real. Prefer concrete verbs and nouns.`
+Do not list project names. Capture movement: what became clearer, less fragile, more connected, more usable, or more real. Prefer concrete verbs and nouns.
+Use the same unhinged dev-journal voice—sharper, drier, or playfully self-aware—never a repo roll-call, never corporate, never a generic chaos cliché spine ("the codebase", "tiny fire", "goblin", "void", "chaos", "meanwhile", "somehow").`
 
 // RepairChapterTitle calls the model once to replace an invalid title. Body and carryForward are unchanged.
 //
