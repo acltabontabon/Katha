@@ -1,0 +1,38 @@
+# Build the Katha frontend + Spring Boot backend, and (on macOS) a GraalVM native image.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [created]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GraalVM (Java 25)
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: "25"
+          distribution: graalvm
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The Maven build runs the React build itself (frontend-maven-plugin downloads its own Node),
+      # so no separate Node setup / npm steps are needed.
+      - name: Build & test backend + frontend (JVM)
+        working-directory: katha-server
+        run: ./mvnw -B package
+
+      - name: Build native image
+        working-directory: katha-server
+        run: ./mvnw -B -Pnative native:compile -DskipTests -Dfrontend.skip=true
+
+      - name: Upload native binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: katha-server-native-macos
+          path: katha-server/target/katha-server
