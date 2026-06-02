@@ -1,0 +1,40 @@
+{
+  "name": "katha-desktop",
+  "version": "0.3.0",
+  "description": "Electron desktop shell for Katha — spawns the native katha-server backend and shows the UI in a native window.",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac --arm64",
+    "build": "bash scripts/build.sh"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.katha.desktop",
+    "productName": "Katha",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/katha-server",
+        "to": "katha-server"
+      }
+    ],
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "identity": null
+    }
+  }
+}

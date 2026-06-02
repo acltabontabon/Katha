@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,7 +33,11 @@ import tools.jackson.databind.json.JsonMapper;
  * aggregate with diagnostics. Ports the core of Go {@code internal/pipeline/generate.go} including the
  * quality-repair pass (validate → targeted repair → re-validate → optional-drop closing).
  */
+// ChapterWrapper is parsed from the model's JSON by the hand-built `modelJson` mapper below, which
+// Spring AOT cannot see (unlike @RequestBody types). Register it for binding so its record components
+// (and the nested ChapterNarrativeDTO graph) survive native compilation.
 @Component
+@RegisterReflectionForBinding(GenerationPipeline.ChapterWrapper.class)
 public class GenerationPipeline {
 
     private static final Logger log = LoggerFactory.getLogger(GenerationPipeline.class);
@@ -66,7 +71,8 @@ public class GenerationPipeline {
         this.yearBrief = yearBrief;
     }
 
-    private record ChapterWrapper(ChapterNarrativeDTO chapter) {
+    // Package-private (not private) so @RegisterReflectionForBinding on the class can reference it.
+    record ChapterWrapper(ChapterNarrativeDTO chapter) {
     }
 
     public Katha generate(List<RawActivity> activities, String provider, String host, TimeRange range,

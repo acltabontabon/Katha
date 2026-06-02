@@ -247,11 +247,15 @@ public class SetupService {
     }
 
     private void browse(String url) {
+        // The UI now opens external links directly from the renderer; this server-side fallback is
+        // best-effort. Catch Throwable, not Exception: in the GraalVM native image java.awt has no
+        // backing library and Desktop touches it via an UnsatisfiedLinkError (an Error), which would
+        // otherwise escape as a 500.
         try {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                 Desktop.getDesktop().browse(URI.create(url));
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
             log.warn("browse {} failed: {}", url, e.getMessage());
         }
     }

@@ -54,6 +54,13 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
+        <!-- Actuator: only /actuator/health is exposed (see application.properties) — the canonical
+             liveness probe used by the native-image smoke test in CI. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- Spring AI — Ollama (sole Ollama integration path) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
@@ -102,6 +109,17 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- Native build args (read by `native:compile` under the parent's `native`
+                         profile). ReportExceptionStackTraces turns opaque native failures into real
+                         stack traces; the verbose flag aids stabilization and can be dropped later. -->
+                    <image>
+                        <buildArgs>
+                            <buildArg>-H:+ReportExceptionStackTraces</buildArg>
+                            <buildArg>--verbose</buildArg>
+                        </buildArgs>
+                    </image>
+                </configuration>
             </plugin>
 
             <!--

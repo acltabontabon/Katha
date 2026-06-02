@@ -166,7 +166,11 @@ export function SetWriterModel(model: string): Promise<void> {
 }
 
 export function OpenGitHubTokenSettings(): Promise<void> {
-  return postJson(`/setup/open-github-token`, {});
+  // Open directly from the renderer: in the Electron shell this is routed to the system browser by
+  // the main process's window-open handler; in a plain browser it opens a new tab. (The old backend
+  // round-trip used java.awt.Desktop, which is unavailable in the GraalVM native image and 500s.)
+  window.open("https://github.com/settings/tokens", "_blank", "noopener,noreferrer");
+  return Promise.resolve();
 }
 
 // ---- Source providers ------------------------------------------------------

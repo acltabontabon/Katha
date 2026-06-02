@@ -1,5 +1,6 @@
 package com.katha.config;
 
+import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
@@ -39,6 +40,8 @@ public class KathaRuntimeHints {
                 com.katha.generation.GenerationProgress.class,
         };
 
+        private final BindingReflectionHintsRegistrar binding = new BindingReflectionHintsRegistrar();
+
         @Override
         public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
             for (Class<?> type : REFLECT) {
@@ -48,6 +51,11 @@ public class KathaRuntimeHints {
                         MemberCategory.INVOKE_PUBLIC_METHODS,
                         MemberCategory.INVOKE_DECLARED_METHODS,
                         MemberCategory.DECLARED_FIELDS);
+                // Adds record-component reflection + transitive binding surface that Jackson needs to
+                // *deserialize* these types in native (records read by hand-built mappers, e.g. StoryJson
+                // from SQLite, are invisible to Spring AOT). The member-category registration above is
+                // kept for serialization; this hardens the read path.
+                binding.registerReflectionHints(hints.reflection(), type);
             }
             // Bundled React SPA served from the classpath.
             hints.resources().registerPattern("static/*");
