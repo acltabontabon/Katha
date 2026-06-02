@@ -40,7 +40,7 @@ Katha is designed to be **local-first** and **private by default**.
 - **Direct Integration**: Katha communicates directly with GitHub/GitLab APIs from your machine. There is no middleman server.
 - **No Telemetry**: Katha does not include tracking, analytics, or "phone-home" telemetry.
 
-For more details, see [Privacy Policy](PRIVACY.md).
+For more details, see the [Privacy Policy](PRIVACY.md) and [Accessibility Statement](docs/accessibility.md).
 
 ## Tech Stack
 
