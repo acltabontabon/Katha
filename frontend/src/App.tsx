@@ -29,8 +29,8 @@ import {
   VerifyGitHubToken,
   VerifyGitLabToken,
   WriteKatha,
-} from "../wailsjs/go/app/App";
-import { EventsOff, EventsOn } from "../wailsjs/runtime/runtime";
+} from "./lib/api";
+import { EventsOff, EventsOn } from "./lib/events";
 import { archiveChapterPlacing } from "./lib/chapterUtils";
 import { scrollIntoNestedScrollContainer } from "./lib/scrollIntoNestedContainer";
 import { AppShell } from "./components/AppShell";

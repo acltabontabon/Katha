@@ -1,0 +1,86 @@
+# Build the Katha frontend + Spring Boot backend, and (on macOS) a GraalVM native image.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [created]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up GraalVM (Java 25)
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: "25"
+          distribution: graalvm
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The Maven build runs the React build itself (frontend-maven-plugin downloads its own Node),
+      # so no separate Node setup / npm steps are needed.
+      - name: Build & test backend + frontend (JVM)
+        working-directory: katha-server
+        run: ./mvnw -B package
+
+      - name: Build native image
+        working-directory: katha-server
+        run: ./mvnw -B -Pnative native:compile -DskipTests -Dfrontend.skip=true
+
+      # Boot the native binary and exercise the paths that historically broke under native
+      # (SQLite load + read, SPA resource bundling, settings deserialization). Ollama is not
+      # available on the runner, so the LLM generation path is not exercised here.
+      - name: Smoke-test native binary
+        working-directory: katha-server
+        run: |
+          ./target/katha-server > /tmp/katha-smoke.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8765/actuator/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          set -e
+          curl -fsS http://127.0.0.1:8765/actuator/health | grep -q '"status":"UP"'   # liveness
+          curl -fsS http://127.0.0.1:8765/ | grep -qi 'id="root"'                       # SPA + resource hints
+          curl -fsS http://127.0.0.1:8765/api/chapters >/dev/null                       # SQLite load + migrate + read
+          curl -fsS http://127.0.0.1:8765/api/startup >/dev/null                        # AppSettings deserialization
+          echo "Native smoke test PASSED"
+          kill "$PID" || true
+
+      - name: Dump smoke log on failure
+        if: failure()
+        run: cat /tmp/katha-smoke.log || true
+
+      - name: Stage dated artifact
+        working-directory: katha-server
+        run: cp target/katha-server "target/katha-server-macos-arm64-$(date +%Y%m%d)-${GITHUB_SHA::7}"
+
+      - name: Upload native binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: katha-server-native-macos
+          path: katha-server/target/katha-server-macos-arm64-*
+
+      # Package the Electron desktop app (unsigned, arm64): bundle the native binary and build a .dmg.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build desktop .dmg (Electron, unsigned arm64)
+        working-directory: desktop
+        run: |
+          mkdir -p resources
+          cp ../katha-server/target/katha-server resources/katha-server
+          npm ci
+          CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist
+
+      - name: Upload desktop .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: katha-desktop-macos-arm64
+          path: desktop/dist/*.dmg

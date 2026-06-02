@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-05-31
+### Changed
+- **Backend rewritten on the JVM:** the Go + Wails 2 backend was replaced with **Spring Boot 4.0.6 on Java 25**, serving a REST + SSE API and the bundled UI at `http://localhost:8765`. The existing `katha.db` and `settings.json` remain compatible.
+- **Local AI via Spring AI:** all Ollama access now goes through Spring AI's `OllamaChatModel` / `OllamaApi` (default model `qwen3:8b`), reproducing the prior structured-output + `think` fallback (schema/json × think-off/on) and per-stage tuning rather than a hand-rolled HTTP client.
+- **Frontend retained, rewired:** the React app is kept; Wails IPC bindings were swapped for an HTTP/SSE client (`src/lib/api.ts`) and an event shim (`src/lib/events.ts`). Generation and setup progress stream over SSE.
+- **One-command build/run:** `./mvnw clean spring-boot:run` now builds the React app (via `frontend-maven-plugin`, pinned Node) and serves it; a Maven wrapper is included. Skip the frontend with `-Dfrontend.skip=true`.
+### Added
+- **GraalVM native image** support (`./mvnw -Pnative native:compile`) with reflection/resource hints for the Jackson DTOs and bundled SPA.
+- Ported the full chapter pipeline: material builder, verbatim prompts/schemas, JSON extraction + structural repair, **title/closing-line validators with targeted LLM repair**, the **Year Brief** (YTD) compression, GitHub + GitLab source clients (incl. the GitLab **Events API** path), SQLite persistence, settings store, and macOS Keychain credentials.
+### Removed
+- The Go/Wails codebase (`main.go`, `internal/`, `go.mod`/`go.sum`, `wails.json`, Wails scripts and CI workflow).
+
 ## [0.2.4] - 2026-05-07
 ### Changed
 - **Dev mocks:** When `KATHA_DEV_MOCKS` is enabled, a non-empty `mockTheme` passed into generation is forwarded to the mock activity provider (themes unchanged when unset or empty).

@@ -44,25 +44,46 @@ For more details, see [Privacy Policy](PRIVACY.md).
 
 ## Tech Stack
 
-- Go
-- Wails
-- React
-- Tailwind CSS
-- Framer Motion
-- Ollama (local AI)
+- **Backend**: Spring Boot 4.0.6 on Java 25 (REST + SSE), buildable as a GraalVM native image
+- **Local AI**: [Spring AI](https://spring.io/projects/spring-ai) talking to local [Ollama](https://ollama.com) (default model `qwen3:8b`)
+- **Persistence**: SQLite (xerial JDBC + JdbcTemplate); credentials in the macOS Keychain
+- **Frontend**: React 18 + Vite + TypeScript + Tailwind CSS + Framer Motion
+- The backend serves the built React app and the API on `http://localhost:8765`
 
-## Releases & Install
+## Building & Running
 
-### Supported platforms
+Katha is split into `katha-server/` (Spring Boot backend) and `frontend/` (React UI). The backend
+expects the GraalVM JDK 25 (e.g. via SDKMAN at `~/.sdkman/candidates/java/current`); set `JAVA_HOME`
+to it when running Maven.
 
-- **macOS (universal)** — Apple Silicon and Intel. Each release attaches a single `Katha-macos-universal-<tag>.zip` to the corresponding [GitHub Release](https://github.com/acltabontabon/Katha/releases).
+### Run it (one command — the build compiles the UI and serves it)
 
-To install:
+```bash
+cd katha-server && JAVA_HOME=~/.sdkman/candidates/java/current ./mvnw clean spring-boot:run
+```
 
-1. Download `Katha-macos-universal-<tag>.zip` from the latest release.
-2. Unzip and move `Katha.app` into `/Applications`.
-3. Builds are currently **unsigned**, so the first launch may be blocked by Gatekeeper. Right-click `Katha.app` → **Open**, or allow it from **System Settings → Privacy & Security**.
+The Maven build downloads a pinned Node (into `.frontend-toolchain/`, first run only), runs the React
+build into the backend's static resources, and serves the UI + API at `http://localhost:8765`.
+Iterating on the backend only? Skip the frontend build with `-Dfrontend.skip=true`.
 
-### Not supported yet
+### Develop (hot-reload UI against the backend)
 
-- **Windows** and **Linux** — no official builds. Several runtime paths and UX flows in Katha are macOS-first (Keychain credentials, Ollama setup hints, app data layout), so cross-platform builds are not produced or tested in CI today.
+```bash
+cd katha-server && JAVA_HOME=~/.sdkman/candidates/java/current ./mvnw spring-boot:run -Dfrontend.skip=true   # terminal 1
+cd frontend && npm run dev                                                                                    # terminal 2 (Vite proxies /api → :8765)
+```
+
+### GraalVM native image
+
+```bash
+cd katha-server && JAVA_HOME=~/.sdkman/candidates/java/current ./mvnw -Pnative native:compile
+./target/katha-server
+```
+
+### Prerequisites
+
+- [Ollama](https://ollama.com) running locally with a model pulled (default `qwen3:8b`: `ollama pull qwen3:8b`).
+- A GitHub and/or GitLab personal access token (entered in-app; stored in the macOS Keychain).
+
+macOS is the primary target (Keychain credentials, Ollama launch hints, app-data layout under
+`~/Library/Application Support/Katha`).

@@ -1,6 +1,6 @@
 import { format, isValid, parseISO } from "date-fns";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DeleteAllChapters, DeleteChapter, RecentChapters } from "../../../wailsjs/go/app/App";
+import { DeleteAllChapters, DeleteChapter, RecentChapters } from "../../lib/api";
 import type { ChapterSummary } from "../../types";
 
 function rangeLabelFromSummary(s: ChapterSummary): string {

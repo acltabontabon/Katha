@@ -1,18 +1,17 @@
+# --- Java / Maven ---
+katha-server/target/
+*.class
+# Node toolchain downloaded by frontend-maven-plugin (kept out of target/ to avoid re-download on clean)
+.frontend-toolchain/
+
+# --- Frontend build output (regenerated into the backend's static dir) ---
+katha-server/src/main/resources/static/
+
 # --- Build outputs ---
 build/
 dist/
 tmp/
 temp/
-*.out
-*.test
-*.exe
-*.dll
-*.so
-*.dylib
-
-# --- Go ---
-coverage.out
-*.coverprofile
 
 # --- Frontend / Node ---
 node_modules/
@@ -23,9 +22,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-
-# --- Wails generated / transient ---
-frontend/wailsjs/
 
 # --- Environment / secrets ---
 .env

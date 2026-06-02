@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { GetSourceProviderState } from "../../../wailsjs/go/app/App";
+import { GetSourceProviderState } from "../../lib/api";
 import type {
   GitHubVerificationResult,
   GitLabVerificationResult,

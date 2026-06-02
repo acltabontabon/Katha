@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { AnimatePresence } from "../ui/AnimatePresence";
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { GetLocalDataPath } from "../../../wailsjs/go/app/App";
+import { GetLocalDataPath } from "../../lib/api";
 import { useSourceProvider } from "../../hooks/useSourceProvider";
 import {
   parseLocalWriterStatus,
